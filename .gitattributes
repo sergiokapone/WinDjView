@@ -1,0 +1,4 @@
+# Sources mix cp1251/UTF-8 and CRLF/LF: keep every byte as is
+* -text
+*.cpp diff=cpp
+*.h diff=cpp

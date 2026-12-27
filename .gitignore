@@ -1,0 +1,9 @@
+/Release/
+/Release_x64/
+/libdjvu/Objs*/
+/libdjvu/*.lib
+/tests/out*/
+*.aps
+*.ncb
+*.suo
+*.user
