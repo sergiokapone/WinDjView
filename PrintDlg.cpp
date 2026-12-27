@@ -432,7 +432,7 @@ void CPrintDlg::OnPaint()
 	if (m_bDrawPreview)
 	{
 		CRect rcPreview = m_rcPreview - m_rcPreview.TopLeft();
-		m_offscreenDC.FillSolidRect(rcPreview, ::GetSysColor(COLOR_BTNFACE));
+		m_offscreenDC.FillSolidRect(rcPreview, UiColor(COLOR_BTNFACE));
 
 		if (m_pPrinter != NULL && m_pPaper != NULL && m_pPaper->size.cx != 0 && m_pPaper->size.cy != 0)
 		{
@@ -455,7 +455,7 @@ void CPrintDlg::OnPaint()
 			ptTopLeft.Offset((rcPreview.Width() - szPage.cx) / 2, (rcPreview.Height() - szPage.cy) / 2);
 			CRect rcPage(ptTopLeft, szPage);
 
-			m_offscreenDC.FillSolidRect(rcPage + CPoint(6, 6), ::GetSysColor(COLOR_BTNSHADOW));
+			m_offscreenDC.FillSolidRect(rcPage + CPoint(6, 6), UiColor(COLOR_BTNSHADOW));
 			m_offscreenDC.FillSolidRect(rcPage, ::GetSysColor(COLOR_WINDOW));
 
 			CRect rcFrame = rcPage;
@@ -815,6 +815,7 @@ void CPrintDlg::OnProperties()
 
 	UpdateData();
 
+	CSuspendDarkDialogs suspend;
 	::DocumentProperties(m_hWnd, m_hPrinter, m_pPrinter->strPrinterName.GetBuffer(0),
 			m_pDevMode, m_pDevMode, DM_IN_PROMPT | DM_IN_BUFFER | DM_OUT_BUFFER);
 

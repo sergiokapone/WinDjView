@@ -85,7 +85,7 @@ protected:
 	bool PtInTab(int nTab, CPoint point);
 	CToolTipCtrl m_toolTip;
 	CImageList m_imgClose, m_imgSettings;
-	CImageList m_imgSettingsDark;
+	CImageList m_imgCloseDark, m_imgSettingsDark;
 	CRect m_rcClose, m_rcSettings;
 	HTHEME m_hTheme;
 

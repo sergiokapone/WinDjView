@@ -91,7 +91,7 @@ HBRUSH CInstallDicDlg::OnCtlColor(CDC* pDC, CWnd* pWnd, UINT nCtlColor)
 
 	if (pWnd->GetDlgCtrlID() == IDC_CUSTOM_LOCATION && m_strDictLocation.IsEmpty())
 	{
-		pDC->SetTextColor(::GetSysColor(COLOR_GRAYTEXT));
+		pDC->SetTextColor(UiColor(COLOR_GRAYTEXT));
 	}
 
 	return brush;

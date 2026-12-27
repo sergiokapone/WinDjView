@@ -164,7 +164,15 @@ void CNavPaneWnd::OnPaint()
 		if (m_bClosePressed)
 			ptOffset.Offset(1, m_hTheme != NULL ? 0 : 1);
 
-		m_imgClose.Draw(&dc, 0, ptOffset, ILD_NORMAL);
+		if (IsDarkMode() && m_imgCloseDark.m_hImageList == NULL)
+		{
+			CBitmap bitmap;
+			bitmap.Attach(LoadUiBitmap(IDB_CLOSE));
+			m_imgCloseDark.Create(10, 10, ILC_COLOR24 | ILC_MASK, 0, 1);
+			m_imgCloseDark.Add(&bitmap, RGB(192, 192, 192));
+		}
+
+		(IsDarkMode() ? m_imgCloseDark : m_imgClose).Draw(&dc, 0, ptOffset, ILD_NORMAL);
 
 		// Settings button
 		if (m_nActiveTab != -1 && m_tabs[m_nActiveTab].bHasSettings)

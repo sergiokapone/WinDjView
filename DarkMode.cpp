@@ -103,8 +103,14 @@ BOOL CALLBACK ApplyToChild(HWND hWnd, LPARAM lParam)
 
 BOOL CALLBACK ApplyToTopWindow(HWND hWnd, LPARAM lParam)
 {
+	TCHAR szClass[64] = { 0 };
+	::GetClassName(hWnd, szClass, 63);
+
 	ApplyDarkTheme(hWnd);
-	::EnumChildWindows(hWnd, ApplyToChild, 0);
+	if (_tcscmp(szClass, _T("#32770")) == 0)
+		ApplyDarkDialog(hWnd);
+	else
+		::EnumChildWindows(hWnd, ApplyToChild, 0);
 
 	// Make Windows repaint the title bar immediately
 	if (::IsWindowVisible(hWnd))
@@ -129,6 +135,8 @@ bool IsDarkMode()
 void SetDarkMode(bool bDark)
 {
 	s_bDarkMode = bDark;
+	if (bDark && HasDarkModeSupport())
+		InstallDarkDialogHook();
 
 	// SetPreferredAppMode: 0 = default, 2 = force dark
 	typedef int (WINAPI *pfSetPreferredAppMode)(int);
@@ -204,6 +212,9 @@ COLORREF UiColor(int nIndex)
 	case COLOR_HIGHLIGHT:     return RGB(38, 90, 140);
 	case COLOR_HIGHLIGHTTEXT: return RGB(255, 255, 255);
 	case COLOR_HOTLIGHT:      return RGB(110, 180, 255);
+	case COLOR_MENU:          return RGB(45, 45, 45);
+	case COLOR_MENUTEXT:      return RGB(222, 222, 222);
+	case COLOR_MENUHILIGHT:   return RGB(38, 90, 140);
 	case COLOR_INFOBK:        return RGB(50, 50, 50);
 	case COLOR_INFOTEXT:      return RGB(222, 222, 222);
 	}
@@ -236,6 +247,14 @@ void ApplyDarkTheme(HWND hWnd)
 				&& CWnd::FromHandlePermanent(hWnd)->IsKindOf(RUNTIME_CLASS(CView)))
 		pszTheme = L"DarkMode_Explorer";
 	else
+		return;
+
+	SetWindowDarkTheme(hWnd, pszTheme);
+}
+
+void SetWindowDarkTheme(HWND hWnd, LPCWSTR pszTheme)
+{
+	if (!HasDarkModeSupport())
 		return;
 
 	typedef BOOL (WINAPI *pfAllowDarkModeForWindow)(HWND, BOOL);

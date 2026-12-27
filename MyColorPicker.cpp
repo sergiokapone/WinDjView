@@ -415,14 +415,14 @@ void CMyColorPicker::DrawItem(LPDRAWITEMSTRUCT lpDrawItemStruct)
 	{
 		if (bDefault)
 		{
-			FrameRect(&m_offscreenDC, rcDraw, ::GetSysColor(COLOR_WINDOWFRAME));
+			FrameRect(&m_offscreenDC, rcDraw, UiColor(COLOR_WINDOWFRAME));
 			rcDraw.DeflateRect(1, 1);
 		}
 
 		// Draw outer edge
 		if (bSelected)
 		{
-			FrameRect(&m_offscreenDC, rcDraw, ::GetSysColor(COLOR_BTNSHADOW));
+			FrameRect(&m_offscreenDC, rcDraw, UiColor(COLOR_BTNSHADOW));
 		}
 		else
 		{
@@ -451,19 +451,22 @@ void CMyColorPicker::DrawItem(LPDRAWITEMSTRUCT lpDrawItemStruct)
 	rcArrow.top = rcDraw.CenterPoint().y - c_nArrowSizeY / 2;
 	rcArrow.bottom = rcDraw.CenterPoint().y + c_nArrowSizeY / 2;
 
-	DrawArrow(&m_offscreenDC, ARR_DOWN, rcArrow, ::GetSysColor(bDisabled ? COLOR_GRAYTEXT : COLOR_WINDOWTEXT));
+	DrawArrow(&m_offscreenDC, ARR_DOWN, rcArrow, UiColor(bDisabled ? COLOR_GRAYTEXT : COLOR_WINDOWTEXT));
 
 	rcDraw.right = rcArrow.left - ::GetSystemMetrics(SM_CXEDGE) / 2 - 2;
 
 	// Draw separator
-	m_offscreenDC.DrawEdge(rcDraw, EDGE_ETCHED, BF_RIGHT | (m_bFlatMenus ? BF_FLAT : 0));
+	if (IsDarkMode())
+		m_offscreenDC.FillSolidRect(rcDraw.right - 1, rcDraw.top, 1, rcDraw.Height(), UiColor(COLOR_BTNHIGHLIGHT));
+	else
+		m_offscreenDC.DrawEdge(rcDraw, EDGE_ETCHED, BF_RIGHT | (m_bFlatMenus ? BF_FLAT : 0));
 	rcDraw.right -= ::GetSystemMetrics(SM_CXEDGE) * 2 + 1;
 
 	// Draw color
 	if (!bDisabled)
 	{
 		m_offscreenDC.FillSolidRect(rcDraw, m_color == CLR_DEFAULT ? m_colorDefault : m_color);
-		FrameRect(&m_offscreenDC, rcDraw, ::GetSysColor(COLOR_WINDOWTEXT));
+		FrameRect(&m_offscreenDC, rcDraw, UiColor(COLOR_WINDOWTEXT));
 	}
 
 	rcDraw = lpDrawItemStruct->rcItem;
@@ -1072,13 +1075,13 @@ void CMyColorPopup::DrawCell(CDC* pDC, int nIndex)
 		szHiBorder = s_szBoxHiBorder;
 	}
 
-	COLORREF clrBackground = ::GetSysColor(COLOR_MENU);
-	COLORREF clrMenuText = ::GetSysColor(COLOR_MENUTEXT);
-	COLORREF clrHighlightText = ::GetSysColor(COLOR_HIGHLIGHTTEXT);
+	COLORREF clrBackground = UiColor(COLOR_MENU);
+	COLORREF clrMenuText = UiColor(COLOR_MENUTEXT);
+	COLORREF clrHighlightText = UiColor(COLOR_HIGHLIGHTTEXT);
 
-	COLORREF clrSelection = ::GetSysColor(COLOR_HIGHLIGHT);
+	COLORREF clrSelection = UiColor(COLOR_HIGHLIGHT);
 	if (IsWinXPOrLater())
-		clrSelection = ::GetSysColor(COLOR_MENUHILIGHT);
+		clrSelection = UiColor(COLOR_MENUHILIGHT);
 
 	COLORREF clrOrigSelection = AlphaCombine(clrBackground, clrSelection, 50);
 	clrSelection = AlphaCombine(clrBackground, clrSelection, 200);
@@ -1093,16 +1096,16 @@ void CMyColorPopup::DrawCell(CDC* pDC, int nIndex)
 		bSelected = true;
 		clrFrame = clrSelection;
 		clrText = (m_bFlatMenus ? clrHighlightText : clrMenuText);
-		clr3dTopLeft = ::GetSysColor(COLOR_BTNHIGHLIGHT);
-		clr3dBottomRight = ::GetSysColor(COLOR_3DSHADOW);
+		clr3dTopLeft = UiColor(COLOR_BTNHIGHLIGHT);
+		clr3dBottomRight = UiColor(COLOR_3DSHADOW);
 	}
 	else if (m_nOrigSel == nIndex)
 	{
 		bSelected = true;
 		clrFrame = clrOrigSelection;
 		clrText = clrMenuText;
-		clr3dTopLeft = ::GetSysColor(COLOR_3DSHADOW);
-		clr3dBottomRight = ::GetSysColor(COLOR_3DHIGHLIGHT);
+		clr3dTopLeft = UiColor(COLOR_3DSHADOW);
+		clr3dBottomRight = UiColor(COLOR_3DHIGHLIGHT);
 	}
 	else
 	{
@@ -1117,7 +1120,7 @@ void CMyColorPopup::DrawCell(CDC* pDC, int nIndex)
 	{
 		if (m_bFlatMenus)
 		{
-			CPen pen(PS_SOLID, 1, ::GetSysColor(COLOR_3DSHADOW));
+			CPen pen(PS_SOLID, 1, UiColor(COLOR_3DSHADOW));
 			CPen* pOldPen = pDC->SelectObject(&pen);
 
 			CBrush brush(clrFrame);
@@ -1146,7 +1149,7 @@ void CMyColorPopup::DrawCell(CDC* pDC, int nIndex)
 	}
 	else
 	{
-		CPen pen(PS_SOLID, 1, ::GetSysColor(COLOR_3DSHADOW));
+		CPen pen(PS_SOLID, 1, UiColor(COLOR_3DSHADOW));
 		CPen* pOldPen = pDC->SelectObject(&pen);
 
 		CBrush brush(m_colors[nIndex].color);
@@ -1171,7 +1174,7 @@ void CMyColorPopup::DrawBorder(CDC* pDC, CRect rect, UINT nEdge, UINT nBorder)
 {
 	if (m_bFlatMenus)
 	{
-		CPen pen(PS_SOLID, 1, ::GetSysColor(COLOR_GRAYTEXT));
+		CPen pen(PS_SOLID, 1, UiColor(COLOR_GRAYTEXT));
 		CPen* pOldPen = pDC->SelectObject(&pen);
 
 		rect.DeflateRect(0, 0, 1, 1);

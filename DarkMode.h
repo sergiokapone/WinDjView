@@ -24,6 +24,21 @@ COLORREF UiColor(int nIndex);
 // Dark (or standard) scroll bars, combo boxes and title bar of one window
 void ApplyDarkTheme(HWND hWnd);
 
+// Sets the given dark theme, or the standard one if the dark mode is off
+void SetWindowDarkTheme(HWND hWnd, LPCWSTR pszTheme);
+
+// Makes a dialog and all its controls dark (or standard again). Dialogs which
+// are opened in dark mode are found by the hook automatically.
+void ApplyDarkDialog(HWND hWnd);
+void InstallDarkDialogHook();
+
+// Leaves dialogs of foreign code (printer drivers) alone
+struct CSuspendDarkDialogs
+{
+	CSuspendDarkDialogs();
+	~CSuspendDarkDialogs();
+};
+
 // Updates and repaints all windows of the current thread
 void ApplyDarkModeToWindows();
 

@@ -67,6 +67,7 @@ LINK_OBJS = \
 	"$(INTDIR)\BookmarkDlg.obj" \
 	"$(INTDIR)\BookmarksView.obj" \
 	"$(INTDIR)\CropPagesDlg.obj" \
+	"$(INTDIR)\DarkDialogs.obj" \
 	"$(INTDIR)\DarkMode.obj" \
 	"$(INTDIR)\DjVuDoc.obj" \
 	"$(INTDIR)\DjVuSource.obj" \
@@ -126,6 +127,7 @@ $(OUT) : "$(INTDIR)" $(LINK_OBJS)
 "$(INTDIR)\BookmarkDlg.obj" : BookmarkDlg.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\BookmarksView.obj" : BookmarksView.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\CropPagesDlg.obj" : CropPagesDlg.cpp "$(INTDIR)" $(PCH)
+"$(INTDIR)\DarkDialogs.obj" : DarkDialogs.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\DarkMode.obj" : DarkMode.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\DjVuDoc.obj" : DjVuDoc.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\DjVuSource.obj" : DjVuSource.cpp "$(INTDIR)" $(PCH)

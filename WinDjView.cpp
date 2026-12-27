@@ -554,7 +554,7 @@ HBRUSH CAboutDlg::OnCtlColor(CDC* pDC, CWnd* pWnd, UINT nCtlColor)
 	if (pWnd->GetSafeHwnd() == m_weblink.m_hWnd
 			|| pWnd->GetSafeHwnd() == m_weblinkLibrary.m_hWnd)
 	{
-		pDC->SetTextColor(RGB(0, 0, 204));
+		pDC->SetTextColor(IsDarkMode() ? UiColor(COLOR_HOTLIGHT) : RGB(0, 0, 204));
 	}
 
 	return brush;

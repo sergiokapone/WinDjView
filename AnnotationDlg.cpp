@@ -174,7 +174,17 @@ void CAnnotationDlg::ToggleDialog(bool bExpand, bool bCenterWindow)
 	CRect rcPos;
 	GetDlgItem(bExpand ? IDC_STATIC_MORE : IDC_STATIC_LESS)->GetWindowRect(rcPos);
 
-	rcWindow.bottom = rcPos.bottom + ::GetSystemMetrics(SM_CYBORDER);
+	// Cut the client area right above the separator
+	CRect rcClient = ::GetClientRect(this);
+	ClientToScreen(rcClient);
+	rcWindow.bottom = rcPos.top + (rcWindow.bottom - rcClient.bottom);
+
+	// Do not let the expanded part go below the screen
+	MONITORINFO mi = { sizeof(mi) };
+	if (::GetMonitorInfo(::MonitorFromWindow(m_hWnd, MONITOR_DEFAULTTONEAREST), &mi)
+			&& rcWindow.bottom > mi.rcWork.bottom)
+		rcWindow.OffsetRect(0, max(mi.rcWork.bottom - rcWindow.bottom, mi.rcWork.top - rcWindow.top));
+
 	MoveWindow(rcWindow);
 
 	if (bCenterWindow)

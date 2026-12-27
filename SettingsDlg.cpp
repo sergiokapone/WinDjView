@@ -108,7 +108,7 @@ HBRUSH CSettingsDlg::OnCtlColor(CDC* pDC, CWnd* pWnd, UINT nCtlColor)
 
 	if (pWnd->GetDlgCtrlID() == IDC_STATIC_ABOUT)
 	{
-		pDC->SetTextColor(::GetSysColor(COLOR_GRAYTEXT));
+		pDC->SetTextColor(UiColor(COLOR_GRAYTEXT));
 	}
 
 	return brush;
