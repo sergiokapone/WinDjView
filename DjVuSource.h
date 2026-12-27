@@ -19,6 +19,7 @@
 #pragma once
 
 #include "Global.h"
+#include "DocEdit.h"
 struct XMLNode;
 
 
@@ -281,7 +282,24 @@ public:
 	bool HasText() const { return m_bHasText; }
 	int GetPageFromId(const GUTF8String& strPageId) const;
 
-	GP<DjVmNav> GetContents() { return m_pDjVuDoc->get_djvm_nav(); }
+	GP<DjVmNav> GetContents()
+		{ return m_edits.bOutline ? BuildOutline(m_edits.outline) : m_pDjVuDoc->get_djvm_nav(); }
+
+	// Editing. The changes are kept in memory until SaveChanges() is called.
+	// Observers of the document settings get TEXT_CHANGED and OUTLINE_CHANGED.
+	bool CanEdit() const;
+	bool IsModified() const { return m_bModified; }
+	bool GetTextZones(int nPage, TextZone& root);
+	void SetTextZones(int nPage, const TextZone& root);
+	void GetOutline(vector<OutlineItem>& items);
+	bool SetOutline(const vector<OutlineItem>& items);
+	bool CanUndo() const { return !m_undo.empty(); }
+	void Undo();
+	void DiscardChanges() { m_bModified = false; }
+
+	// The original file is kept with the added extension ".bak", if there is
+	// no such file yet. The document stays open.
+	bool SaveChanges();
 	GP<DjVuDocument> GetDjVuDoc() { return m_pDjVuDoc; }
 
 	CString GetFileName() const { return m_strFileName; }
@@ -332,6 +350,23 @@ protected:
 	PageInfo ReadPageInfo(int nPage, bool bNeedText = false, bool bNeedAnno = false);
 	void ReadAnnotations(GP<ByteStream> pInclStream, set<GUTF8String>& processed, GP<ByteStream> pAnnoStream);
 	void FindDocMetaData();
+	struct UndoItem
+	{
+		int nPage;  // -1 for the outline
+		bool bExisted;
+		TextZone text;
+		vector<OutlineItem> outline;
+		bool bModified;
+	};
+	list<UndoItem> m_undo;
+	DocumentEdits m_edits;
+	bool m_bModified;
+	bool m_bSaved;  // The file is different from what was opened
+	void AddUndo(int nPage);
+	void ReloadText(int nPage);
+	void NotifyChanged(int nPage);
+	bool WriteCopy(const CString& strTarget);
+
 	bool CheckMatchTitle(CString strNewTitle, int& nPage, int nLastPage);
 
 	GP<DjVuDocument> m_pDjVuDoc;

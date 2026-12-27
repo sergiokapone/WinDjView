@@ -165,6 +165,8 @@ inline CSize GetClientSize(const CWnd& wnd)
 #define EXPORT_PAGES 29
 #define SETTINGS_NOT_SAVED 30
 #define SAVE_PAGES_DJVU 31
+#define TEXT_CHANGED 32
+#define OUTLINE_CHANGED 33
 
 class CDIB;
 struct Bookmark;

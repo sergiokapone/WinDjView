@@ -1070,7 +1070,7 @@ static const char pszLangToKey[] = "language-to";
 
 DjVuSource::DjVuSource(const CString& strFileName, GP<DjVuDocument> pDoc, DocSettings* pSettings)
 	: m_strFileName(strFileName), m_pDjVuDoc(pDoc), m_nPageCount(0), m_bHasText(false),
-	  m_pSettings(pSettings)
+	  m_bModified(false), m_bSaved(false), m_pSettings(pSettings)
 {
 	m_nPageCount = m_pDjVuDoc->get_pages_num();
 	ASSERT(m_nPageCount > 0);
@@ -1786,7 +1786,17 @@ PageInfo DjVuSource::ReadPageInfo(int nPage, bool bNeedText, bool bNeedAnno)
 			iff->seek_close_chunk();
 		}
 
-		if (bNeedText && pTextStream->tell())
+		map<int, TextZone>::const_iterator itEdit = m_edits.text.find(nPage);
+		if (itEdit != m_edits.text.end())
+		{
+			pageInfo.bHasText = true;
+			if (bNeedText)
+			{
+				pageInfo.pText = BuildText(itEdit->second);
+				pageInfo.bTextDecoded = true;
+			}
+		}
+		else if (bNeedText && pTextStream->tell())
 			pageInfo.DecodeText(pTextStream);
 
 		if (bNeedAnno && pAnnoStream->tell())
@@ -1807,8 +1817,210 @@ PageInfo DjVuSource::ReadPageInfo(int nPage, bool bNeedText, bool bNeedAnno)
 	return pageInfo;
 }
 
+bool DjVuSource::CanEdit() const
+{
+	int nType = m_pDjVuDoc->get_doc_type();
+	return nType == DjVuDocument::BUNDLED || nType == DjVuDocument::SINGLE_PAGE;
+}
+
+bool DjVuSource::GetTextZones(int nPage, TextZone& root)
+{
+	// Read the page again, zones in the cache can be moved because of cropping
+	CSingleLock lock(&m_lock, true);
+	map<int, TextZone>::const_iterator it = m_edits.text.find(nPage);
+	if (it != m_edits.text.end())
+	{
+		root = it->second;
+		return true;
+	}
+	return LoadTextZones(ReadPageInfo(nPage, true).pText, root);
+}
+
+void DjVuSource::AddUndo(int nPage)
+{
+	const size_t nMaxUndo = 200;
+	if (m_undo.size() >= nMaxUndo)
+		m_undo.pop_front();
+
+	m_undo.push_back(UndoItem());
+	UndoItem& item = m_undo.back();
+	item.nPage = nPage;
+	item.bModified = m_bModified;
+	if (nPage == -1)
+	{
+		item.bExisted = m_edits.bOutline;
+		item.outline = m_edits.outline;
+	}
+	else
+	{
+		map<int, TextZone>::const_iterator it = m_edits.text.find(nPage);
+		item.bExisted = (it != m_edits.text.end());
+		if (item.bExisted)
+			item.text = it->second;
+	}
+}
+
+void DjVuSource::ReloadText(int nPage)
+{
+	PageInfo& info = m_pages[nPage].info;
+	info.pText = NULL;
+	info.bTextDecoded = false;
+	info.bTextCropped = false;
+
+	// Do it now, otherwise the text can be taken from the decoded image
+	GetPageInfo(nPage, true);
+}
+
+void DjVuSource::NotifyChanged(int nPage)
+{
+	if (nPage == -1)
+		m_pSettings->UpdateObservers(OUTLINE_CHANGED);
+	else
+		m_pSettings->UpdateObservers(PageMsg(TEXT_CHANGED, nPage));
+}
+
+void DjVuSource::SetTextZones(int nPage, const TextZone& root)
+{
+	{
+		CSingleLock lock(&m_lock, true);
+		AddUndo(nPage);
+		m_edits.text[nPage] = root;
+		m_bModified = true;
+		ReloadText(nPage);
+	}
+	NotifyChanged(nPage);
+}
+
+void DjVuSource::GetOutline(vector<OutlineItem>& items)
+{
+	if (m_edits.bOutline)
+		items = m_edits.outline;
+	else
+		LoadOutline(m_pDjVuDoc->get_djvm_nav(), items);
+}
+
+bool DjVuSource::SetOutline(const vector<OutlineItem>& items)
+{
+	if (!IsValidOutline(items))
+		return false;
+
+	AddUndo(-1);
+	m_edits.bOutline = true;
+	m_edits.outline = items;
+	m_bModified = true;
+	NotifyChanged(-1);
+	return true;
+}
+
+void DjVuSource::Undo()
+{
+	if (m_undo.empty())
+		return;
+
+	int nPage = m_undo.back().nPage;
+	{
+		CSingleLock lock(&m_lock, true);
+		UndoItem& item = m_undo.back();
+		if (nPage == -1)
+		{
+			m_edits.bOutline = item.bExisted;
+			m_edits.outline = item.outline;
+			if (!item.bExisted && m_bSaved)
+			{
+				// The file already has the change, so write the original again
+				LoadOutline(m_pDjVuDoc->get_djvm_nav(), m_edits.outline);
+				m_edits.bOutline = true;
+			}
+		}
+		else
+		{
+			if (item.bExisted)
+				m_edits.text[nPage] = item.text;
+			else
+				m_edits.text.erase(nPage);
+			if (!item.bExisted && m_bSaved)
+			{
+				TextZone original;
+				LoadTextZones(ReadPageInfo(nPage, true).pText, original);
+				m_edits.text[nPage] = original;
+			}
+			ReloadText(nPage);
+		}
+		m_bModified = item.bModified;
+		m_undo.pop_back();
+	}
+	NotifyChanged(nPage);
+}
+
+bool DjVuSource::WriteCopy(const CString& strTarget)
+{
+	CString strTemp;
+	if (!GetTempNameNear(strTarget, strTemp))
+		return false;
+
+	bool bResult = WriteEditedDocument(m_strFileName, strTemp, m_edits);
+	GURL urlTemp = GURL::Filename::UTF8(MakeUTF8String(strTemp));
+	GURL urlTarget = GURL::Filename::UTF8(MakeUTF8String(strTarget));
+	try
+	{
+		// Close open files. If this is our own file, the rest of it is loaded
+		// into memory, so that the open document can be used as before.
+		DataPool::load_file(urlTemp);
+		if (bResult)
+			DataPool::load_file(urlTarget);
+	}
+	catch (GException&)
+	{
+		bResult = false;
+	}
+
+	if (bResult)
+		bResult = !!::MoveFileEx(strTemp, strTarget, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+	if (!bResult)
+		::DeleteFile(strTemp);
+	return bResult;
+}
+
+bool DjVuSource::SaveChanges()
+{
+	if (!m_bModified)
+		return true;
+
+	CSingleLock lock(&m_lock, true);
+	CString strBackup = m_strFileName + _T(".bak");
+	if (!PathFileExists(strBackup) && !::CopyFile(m_strFileName, strBackup, true))
+		return false;
+	if (!WriteCopy(m_strFileName))
+		return false;
+
+	m_bModified = false;
+	m_bSaved = true;
+	// Undoing a saved change makes the document different from the file
+	for (list<UndoItem>::iterator it = m_undo.begin(); it != m_undo.end(); ++it)
+		it->bModified = true;
+	return true;
+}
+
 bool DjVuSource::SavePagesAs(const CString& strFileName, const set<int>& pages)
 {
+	if (m_bModified)
+	{
+		// Take the pages from a temporary copy with all changes
+		CString strCopy;
+		if (!GetTempNameNear(strFileName, strCopy))
+			return false;
+		bool bResult = WriteCopy(strCopy);
+		if (bResult)
+		{
+			DjVuSource* pCopy = DjVuSource::FromFile(strCopy);
+			bResult = (pCopy != NULL && pCopy->SavePagesAs(strFileName, pages));
+			if (pCopy != NULL)
+				pCopy->Release();
+		}
+		::DeleteFile(strCopy);
+		return bResult;
+	}
+
 	TCHAR szTarget[MAX_PATH] = { 0 };
 	DWORD nLength = ::GetFullPathName(strFileName, MAX_PATH, szTarget, NULL);
 	if (pages.empty() || nLength == 0 || nLength >= MAX_PATH)
@@ -1899,6 +2111,9 @@ bool DjVuSource::SaveAs(const CString& strFileName)
 
 		// Close open files for this url
 		DataPool::load_file(url);
+
+		if (m_bModified)
+			return WriteCopy(strFileName);
 
 		if (!CopyFile(m_strFileName, strFileName, false))
 			return false;

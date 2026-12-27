@@ -924,6 +924,137 @@ static void TestWriteEdited()
 	DeleteFile(strSingle);
 }
 
+struct ChangeCounter : public Observer
+{
+	ChangeCounter() : nText(0), nOutline(0) {}
+	virtual void OnUpdate(const Observable*, const Message* message)
+	{
+		if (message->code == TEXT_CHANGED)
+			++nText;
+		else if (message->code == OUTLINE_CHANGED)
+			++nOutline;
+	}
+	int nText, nOutline;
+};
+
+static void TestSourceEditing()
+{
+	CString strFile = TempFile("", 0), strCopy = TempFile("", 0), strBackup = strFile + _T(".bak");
+	CHECK(CopyFile(_T("data\\djvu2spec.djvu"), strFile, false));
+	string original = DumpFile(strFile);
+	string bytes = ReadAll(CT2A(strFile));
+
+	DjVuSource* p = DjVuSource::FromFile(strFile);
+	ChangeCounter counter;
+	p->GetSettings()->AddObserver(&counter);
+	CHECK(p->CanEdit() && !p->IsModified() && !p->CanUndo());
+	p->GetPageInfo(6, true);
+
+	TextZone root;
+	CHECK(p->GetTextZones(6, root));
+	TextPath path;
+	GP<DjVuTXT> pText = BuildText(root);
+	CHECK(FindTextPath(pText->page_zone, pText->textUTF8.length()/2, path));
+	CHECK(SetTextZone(root, path, GUTF8String("Correction")));
+	p->SetTextZones(6, root);
+	CHECK(p->IsModified() && counter.nText == 1);
+
+	// Everybody can see the change, also after the image is decoded
+	CHECK(p->GetPage(6) != NULL);
+	CHECK(p->GetPageInfo(6, true).pText->textUTF8.search("Correction") >= 0);
+
+	vector<OutlineItem> outline;
+	p->GetOutline(outline);
+	size_t nItems = outline.size();
+	CHECK(nItems > 3);
+	outline.push_back(Item("Added", "#3"));
+	CHECK(p->SetOutline(outline) && counter.nOutline == 1);
+	CHECK(p->GetContents() != NULL && ReadAll(CT2A(strFile)) == bytes);
+
+	// Undo
+	p->Undo();
+	p->GetOutline(outline);
+	CHECK(outline.size() == nItems && p->IsModified());
+	p->Undo();
+	CHECK(!p->IsModified() && !p->CanUndo() && counter.nText == 2 && counter.nOutline == 2);
+	CHECK(p->GetPageInfo(6, true).pText->textUTF8.search("Correction") < 0);
+	CHECK(!PathFileExists(strBackup));
+
+	// Save, the document is still open
+	outline.push_back(Item("Added", "#3"));
+	p->SetTextZones(6, root);
+	CHECK(p->SetOutline(outline));
+
+	// Copies have the changes, the original does not
+	CHECK(p->SaveAs(strCopy) && p->IsModified());
+	string copy = DumpFile(strCopy);
+	CHECK(copy.find("Added -> #3") != string::npos);
+	set<int> pages;
+	pages.insert(6);
+	CHECK(p->SavePagesAs(strCopy, pages));
+	CHECK(RawText(strCopy, 0)->textUTF8.search("Correction") >= 0);
+	CHECK(ReadAll(CT2A(strFile)) == bytes);
+
+	CHECK(p->SaveChanges() && !p->IsModified());
+	CHECK(ReadAll(CT2A(strBackup)) == bytes);
+	string saved1 = ReadAll(CT2A(strFile));
+	CHECK(saved1 != bytes);
+	for (int nPage = 0; nPage < 39; nPage += 5)
+		CHECK(p->GetPage(nPage) != NULL && p->GetPageInfo(nPage, true).pText != NULL);
+
+	// Pages are taken from the new file
+	CHECK(p->SavePagesAs(strCopy, pages));
+	CHECK(RawText(strCopy, 0)->textUTF8.search("Correction") >= 0);
+
+	// Undo after saving, and save again: the backup has the very first version
+	p->Undo();
+	p->Undo();
+	CHECK(p->IsModified());
+	CHECK(p->SaveChanges());
+	CHECK(ReadAll(CT2A(strBackup)) == bytes);
+	p->GetSettings()->RemoveObserver(&counter);
+	p->Release();
+	CHECK(DumpFile(strFile) == original);
+
+	// The file cannot be replaced: nothing is lost
+	p = DjVuSource::FromFile(strFile);
+	p->SetTextZones(6, root);
+	bytes = ReadAll(CT2A(strFile));
+	HANDLE hFile = CreateFile(strFile, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+	CHECK(!p->SaveChanges() && p->IsModified());
+	CloseHandle(hFile);
+	CHECK(ReadAll(CT2A(strFile)) == bytes);
+	CHECK(p->SaveChanges() && !p->IsModified());
+	p->Release();
+	CHECK(RawText(strFile, 6)->textUTF8.search("Correction") >= 0);
+
+	// No temporary files are left
+	WIN32_FIND_DATA fd;
+	int nLeft = 0;
+	HANDLE hFind = FindFirstFile(strFile.Left(strFile.ReverseFind('\\') + 1) + _T("wdv*.tmp"), &fd);
+	if (hFind != INVALID_HANDLE_VALUE)
+	{
+		FILETIME ft;
+		CFileStatus status;
+		HANDLE hOurs = CreateFile(strBackup, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+		GetFileTime(hOurs, &ft, NULL, NULL);
+		CloseHandle(hOurs);
+		do
+		{
+			CString strName = fd.cFileName;
+			if (CompareFileTime(&fd.ftCreationTime, &ft) > 0 && strFile.Right(strName.GetLength()).CompareNoCase(strName) != 0
+					&& strCopy.Right(strName.GetLength()).CompareNoCase(strName) != 0)
+				++nLeft;
+		} while (FindNextFile(hFind, &fd));
+		FindClose(hFind);
+	}
+	CHECK(nLeft == 0);
+
+	DeleteFile(strFile);
+	DeleteFile(strCopy);
+	DeleteFile(strBackup);
+}
+
 static void TestDamagedDocuments()
 {
 	ifstream in("data\\synthetic.djvu", ios::binary);
@@ -1021,6 +1152,7 @@ int wmain(int argc, wchar_t** argv)
 		{ "Save pages", TestSavePages },
 		{ "Text zones", TestTextZones },
 		{ "Write edited", TestWriteEdited },
+		{ "Source editing", TestSourceEditing },
 		{ "Damaged documents", TestDamagedDocuments },
 		{ "Truncated documents", TestTruncatedDocuments },
 	};
