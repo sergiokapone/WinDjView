@@ -1692,6 +1692,7 @@ BEGIN
     IDS_TEXT_WORD "Word %d"
     IDS_ADD_OUTLINE_ITEM "Add to Contents"
     IDS_RENAME_OUTLINE_ITEM "Rename Item"
+    IDS_LANGUAGE_OTHER_BUILD "The language file is from another build of the program, so English is used:\n%s\n\nCopy this file from the same folder as WinDjView.exe."
     IDS_OUTLINE_TOO_LARGE "Could not change the contents: there are too many items (at most 255 on one level), or they have an unknown structure."
     IDS_EXPORT_BOOKMARKS    "Export Bookmarks and Annotations"
     IDS_IMPORT_BOOKMARKS    "Import Bookmarks and Annotations"

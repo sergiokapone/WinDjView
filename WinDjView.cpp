@@ -2034,6 +2034,19 @@ void CDjViewApp::OnSetLanguage(UINT nID)
 	SetLanguage(nLangIndex);
 }
 
+// A library from another build has the same version, but not all strings
+static bool HasAllStrings(HINSTANCE hLibrary)
+{
+	const UINT nMaxID = 1000;
+	TCHAR szText[4];
+	for (UINT nID = 1; nID <= nMaxID; ++nID)
+	{
+		if (::LoadString(AfxGetInstanceHandle(), nID, szText, 4) > 0 && ::LoadString(hLibrary, nID, szText, 4) == 0)
+			return false;
+	}
+	return true;
+}
+
 void CDjViewApp::SetLanguage(UINT nLangIndex)
 {
 	if (nLangIndex < 0 || nLangIndex >= m_languages.size())
@@ -2046,6 +2059,13 @@ void CDjViewApp::SetLanguage(UINT nLangIndex)
 		if (info.hInstance == NULL)
 		{
 			AfxMessageBox(_T("Could not change the language to ") + info.strLanguage);
+			return;
+		}
+		if (!HasAllStrings(info.hInstance))
+		{
+			::FreeLibrary(info.hInstance);
+			info.hInstance = NULL;
+			AfxMessageBox(FormatString(IDS_LANGUAGE_OTHER_BUILD, info.strLibraryPath), MB_ICONEXCLAMATION | MB_OK);
 			return;
 		}
 	}

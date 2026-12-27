@@ -1695,6 +1695,7 @@ BEGIN
     IDS_TEXT_WORD "Слово %d"
     IDS_ADD_OUTLINE_ITEM "Добавить в содержание"
     IDS_RENAME_OUTLINE_ITEM "Переименовать пункт"
+    IDS_LANGUAGE_OTHER_BUILD "Файл языка от другой сборки программы, поэтому язык не изменён:\n%s\n\nСкопируйте этот файл из той же папки, что и WinDjView.exe."
     IDS_OUTLINE_TOO_LARGE "Не удалось изменить содержание: слишком много пунктов (не больше 255 на одном уровне) или неизвестная структура."
     IDS_EXPORT_BOOKMARKS    "Экспорт закладок и аннотаций"
     IDS_IMPORT_BOOKMARKS    "Импорт закладок и аннотаций"

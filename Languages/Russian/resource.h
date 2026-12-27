@@ -224,6 +224,7 @@
 #define IDS_ADD_OUTLINE_ITEM            369
 #define IDS_RENAME_OUTLINE_ITEM         370
 #define IDS_OUTLINE_TOO_LARGE           371
+#define IDS_LANGUAGE_OTHER_BUILD        372
 #define IDS_SELECT_EDITOR               354
 #define IDC_COMBO_PRINTER               1000
 #define IDC_COMBO_PAPER                 1001

@@ -273,7 +273,7 @@ CString CTextLayerView::GetLabel(const TextZone& zone, const TextPath& path) con
 void CTextLayerView::AddZone(const TextZone& zone, const TextPath& path, HTREEITEM hParent)
 {
 	HTREEITEM hItem = InsertItem(GetLabel(zone, path), hParent);
-	CString strLink(_T("text"));  // Items without links are gray
+	CString strLink(_T(" "));  // Items without links are gray; it is also shown in the status bar
 	SetItemData(hItem, m_paths.size(), strLink);
 	m_paths.push_back(path);
 	m_nodes.push_back(reinterpret_cast<TreeNode*>(hItem));
