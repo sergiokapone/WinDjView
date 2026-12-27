@@ -244,7 +244,8 @@ void CThumbnailsView::DrawPage(CDC* pDC, int nPage)
 
 	CFont* pOldFont = pDC->SelectObject(&m_font);
 	pDC->SetBkMode(TRANSPARENT);
-	pDC->SetTextColor(clrWindowText);
+	// The current page is marked with yellow in both color modes
+	pDC->SetTextColor(nPage == m_nCurrentPage ? RGB(0, 0, 0) : clrWindowText);
 	pDC->DrawText(FormatString(_T("%d"), nPage + 1), rcNumber - ptScroll,
 		DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 	pDC->SelectObject(pOldFont);
