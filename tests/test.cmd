@@ -14,7 +14,7 @@ call "D:\Programs\Programming\MSVC\%VCVARS%" || exit /b 1
 cd /d "%~dp0"
 if not exist out mkdir out
 set "DEFS=/D_UNICODE /DUNICODE /DWIN32 /D_CONSOLE /D_WINDOWS"
-set "SRC=tests.cpp ..\DjVuSource.cpp ..\Global.cpp ..\XMLParser.cpp ..\Session.cpp ..\MyTheme.cpp ..\DarkMode.cpp ..\DarkDialogs.cpp ..\stdafx.cpp"
+set "SRC=tests.cpp ..\DocEdit.cpp ..\DjVuSource.cpp ..\Global.cpp ..\XMLParser.cpp ..\Session.cpp ..\MyTheme.cpp ..\DarkMode.cpp ..\DarkDialogs.cpp ..\stdafx.cpp"
 set "LIBS=msimg32.lib version.lib shlwapi.lib"
 set "LINKOPTS=/subsystem:console /entry:wmainCRTStartup /nodefaultlib:msvcrt.lib"
 set "EXE=out\tests%SUF%.exe"

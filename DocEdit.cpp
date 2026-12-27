@@ -1,0 +1,905 @@
+//	WinDjView
+//	Copyright (C) 2004-2012 Andrew Zhezherun
+//
+//	This program is free software; you can redistribute it and/or modify
+//	it under the terms of the GNU General Public License as published by
+//	the Free Software Foundation; either version 2 of the License, or
+//	(at your option) any later version.
+//
+//	This program is distributed in the hope that it will be useful,
+//	but WITHOUT ANY WARRANTY; without even the implied warranty of
+//	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+//	GNU General Public License for more details.
+//
+//	You should have received a copy of the GNU General Public License along
+//	with this program; if not, write to the Free Software Foundation, Inc.,
+//	51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+//	http://www.gnu.org/copyleft/gpl.html
+
+#include "stdafx.h"
+#include "DocEdit.h"
+#include "libdjvu/BSByteStream.h"
+#include "libdjvu/DataPool.h"
+#include "libdjvu/DjVmDir.h"
+#include "libdjvu/DjVmDoc.h"
+#include "libdjvu/IFFByteStream.h"
+
+#ifdef _DEBUG
+#define new DEBUG_NEW
+#endif
+
+
+static bool IsTextSeparator(char c)
+{
+	return c == ' ' || c == '\r' || c == '\t' || c == DjVuTXT::end_of_column || c == DjVuTXT::end_of_region
+			|| c == DjVuTXT::end_of_paragraph || c == DjVuTXT::end_of_line;
+}
+
+static GUTF8String MakeText(const string& text)
+{
+	return text.empty() ? GUTF8String() : GUTF8String(text.c_str(), static_cast<unsigned int>(text.length()));
+}
+
+static GUTF8String DefaultTail(int nType)
+{
+	switch (nType)
+	{
+	case DjVuTXT::COLUMN: return GUTF8String(&DjVuTXT::end_of_column, 1);
+	case DjVuTXT::REGION: return GUTF8String(&DjVuTXT::end_of_region, 1);
+	case DjVuTXT::PARAGRAPH: return GUTF8String(&DjVuTXT::end_of_paragraph, 1);
+	case DjVuTXT::LINE: return GUTF8String(&DjVuTXT::end_of_line, 1);
+	case DjVuTXT::WORD: return GUTF8String(" ");
+	default: return GUTF8String();
+	}
+}
+
+static void LoadZone(const DjVuTXT::Zone& zone, const string& text, TextZone& result)
+{
+	int nLength = static_cast<int>(text.length());
+	int nStart = max(0, min(zone.text_start, nLength));
+	int nEnd = max(nStart, min(nLength, nStart + max(0, zone.text_length)));
+
+	result.nType = zone.ztype;
+	result.rect = zone.rect;
+	result.children.resize(zone.children.size());
+
+	bool bChildText = false;
+	int nChildEnd = nStart, i = 0;
+	for (GPosition pos = zone.children; pos; ++pos, ++i)
+	{
+		const DjVuTXT::Zone& child = zone.children[pos];
+		LoadZone(child, text, result.children[i]);
+		if (child.text_length > 0)
+		{
+			bChildText = true;
+			nChildEnd = max(nChildEnd, min(nEnd, child.text_start + child.text_length));
+		}
+	}
+
+	if (!bChildText)
+	{
+		nChildEnd = nEnd;
+		while (nChildEnd > nStart && IsTextSeparator(text[nChildEnd - 1]))
+			--nChildEnd;
+		result.strText = MakeText(text.substr(nStart, nChildEnd - nStart));
+	}
+	result.strTail = MakeText(text.substr(nChildEnd, nEnd - nChildEnd));
+}
+
+bool LoadTextZones(const GP<DjVuTXT>& pText, TextZone& root)
+{
+	root = TextZone();
+	if (pText == NULL)
+		return false;
+
+	LoadZone(pText->page_zone, string((const char*) pText->textUTF8, pText->textUTF8.length()), root);
+	return true;
+}
+
+static void BuildZone(const TextZone& zone, DjVuTXT::Zone& result, string& text, bool bHasText)
+{
+	result.ztype = static_cast<DjVuTXT::ZoneType>(zone.nType);
+	result.rect = zone.rect;
+	result.text_start = (bHasText ? static_cast<int>(text.length()) : 0);
+
+	if (bHasText)
+		text.append((const char*) zone.strText, zone.strText.length());
+	for (size_t i = 0; i < zone.children.size(); ++i)
+		BuildZone(zone.children[i], *result.append_child(), text, bHasText && !zone.HasOwnText());
+	if (bHasText)
+		text.append((const char*) zone.strTail, zone.strTail.length());
+
+	result.text_length = (bHasText ? static_cast<int>(text.length()) - result.text_start : 0);
+}
+
+GP<DjVuTXT> BuildText(const TextZone& root)
+{
+	GP<DjVuTXT> pText = DjVuTXT::create();
+	string text;
+	BuildZone(root, pText->page_zone, text, true);
+	pText->textUTF8 = MakeText(text);
+	return pText;
+}
+
+static void CollectText(const TextZone& zone, string& text)
+{
+	text.append((const char*) zone.strText, zone.strText.length());
+	if (!zone.HasOwnText())
+	{
+		for (size_t i = 0; i < zone.children.size(); ++i)
+			CollectText(zone.children[i], text);
+	}
+	text.append((const char*) zone.strTail, zone.strTail.length());
+}
+
+static void SplitWords(const string& text, vector<string>& words)
+{
+	words.clear();
+	bool bInWord = false;
+	for (size_t i = 0; i < text.length(); ++i)
+	{
+		// All control characters are separators
+		if (IsTextSeparator(text[i]) || (unsigned char) text[i] < ' ')
+		{
+			bInWord = false;
+			continue;
+		}
+		if (!bInWord)
+			words.push_back(string());
+		bInWord = true;
+		words.back() += text[i];
+	}
+}
+
+static string JoinWords(const vector<string>& words)
+{
+	string text;
+	for (size_t i = 0; i < words.size(); ++i)
+		text += (i == 0 ? "" : " ") + words[i];
+	return text;
+}
+
+GUTF8String TextZone::GetText() const
+{
+	string text;
+	CollectText(*this, text);
+	vector<string> words;
+	SplitWords(text, words);
+	return MakeText(JoinWords(words));
+}
+
+static string ZoneText(const TextZone& zone)
+{
+	return string((const char*) zone.GetText());
+}
+
+TextZone* FindTextZone(TextZone& root, const TextPath& path)
+{
+	TextZone* pZone = &root;
+	for (size_t i = 0; i < path.size(); ++i)
+	{
+		if (path[i] < 0 || path[i] >= static_cast<int>(pZone->children.size()))
+			return NULL;
+		pZone = &pZone->children[path[i]];
+	}
+	return pZone;
+}
+
+const DjVuTXT::Zone* FindTextZone(const DjVuTXT::Zone& root, const TextPath& path)
+{
+	const DjVuTXT::Zone* pZone = &root;
+	for (size_t i = 0; i < path.size(); ++i)
+	{
+		if (path[i] < 0 || path[i] >= pZone->children.size())
+			return NULL;
+		pZone = &pZone->children[pZone->children.nth(path[i])];
+	}
+	return pZone;
+}
+
+bool FindTextPath(const DjVuTXT::Zone& root, int x, int y, TextPath& path)
+{
+	// Zones can overlap, prefer the deepest one
+	TextPath best;
+	bool bFound = false;
+	int i = 0;
+	for (GPosition pos = root.children; pos; ++pos, ++i)
+	{
+		const DjVuTXT::Zone& child = root.children[pos];
+		if (!child.rect.contains(x, y))
+			continue;
+
+		TextPath deeper;
+		FindTextPath(child, x, y, deeper);
+		deeper.insert(deeper.begin(), i);
+		if (deeper.size() > best.size())
+			best = deeper;
+		bFound = true;
+	}
+	path = best;
+	return bFound;
+}
+
+bool FindTextPath(const DjVuTXT::Zone& root, int nPos, TextPath& path)
+{
+	path.clear();
+	const DjVuTXT::Zone* pZone = &root;
+	for (bool bFound = true; bFound;)
+	{
+		bFound = false;
+		int i = 0;
+		for (GPosition pos = pZone->children; pos; ++pos, ++i)
+		{
+			const DjVuTXT::Zone& child = pZone->children[pos];
+			if (nPos >= child.text_start && nPos < child.text_start + child.text_length)
+			{
+				path.push_back(i);
+				pZone = &child;
+				bFound = true;
+				break;
+			}
+		}
+	}
+	return !path.empty();
+}
+
+static bool HasChildText(const TextZone& zone)
+{
+	if (zone.HasOwnText())
+		return false;
+	for (size_t i = 0; i < zone.children.size(); ++i)
+		if (zone.children[i].GetText().length() > 0)
+			return true;
+	return false;
+}
+
+bool CanEditTextZone(TextZone& root, const TextPath& path)
+{
+	TextZone* pZone = FindTextZone(root, path);
+	return pZone != NULL && !path.empty()
+			&& (pZone->nType >= DjVuTXT::LINE || !HasChildText(*pZone));
+}
+
+// Rectangles of the parents must contain all their children
+static void UpdateParentRects(TextZone& root, TextPath path)
+{
+	while (!path.empty())
+	{
+		path.pop_back();
+		TextZone* pZone = FindTextZone(root, path);
+		if (pZone == NULL || pZone->nType == DjVuTXT::PAGE || pZone->children.empty())
+			continue;
+
+		GRect rect = pZone->children[0].rect;
+		for (size_t i = 1; i < pZone->children.size(); ++i)
+			rect.recthull(GRect(rect), pZone->children[i].rect);
+		pZone->rect = rect;
+	}
+}
+
+static vector<string> SplitChars(const string& text)
+{
+	vector<string> chars;
+	for (size_t i = 0; i < text.length(); ++i)
+	{
+		if ((text[i] & 0xC0) != 0x80 || chars.empty())
+			chars.push_back(string());
+		chars.back() += text[i];
+	}
+	return chars;
+}
+
+static void SetPlainText(TextZone& zone, const string& text)
+{
+	if (ZoneText(zone) == text)
+		return;
+
+	// Keep the places of characters if possible
+	vector<string> chars = SplitChars(text);
+	bool bChars = (HasChildText(zone) && chars.size() == zone.children.size());
+	for (size_t i = 0; bChars && i < zone.children.size(); ++i)
+		bChars = (zone.children[i].nType == DjVuTXT::CHARACTER && zone.children[i].children.empty());
+
+	if (bChars)
+	{
+		for (size_t i = 0; i < chars.size(); ++i)
+			zone.children[i].strText = MakeText(chars[i]);
+	}
+	else
+	{
+		zone.children.clear();
+		zone.strText = MakeText(text);
+	}
+	if (zone.strTail.length() == 0)
+		zone.strTail = DefaultTail(zone.nType);
+}
+
+// Divides the rectangle between the words, in proportion to their lengths
+static vector<TextZone> MakeWords(const GRect& rect, const vector<string>& words)
+{
+	int nTotal = static_cast<int>(words.size()) - 1;
+	for (size_t i = 0; i < words.size(); ++i)
+		nTotal += static_cast<int>(SplitChars(words[i]).size());
+
+	// Lines of rotated text go from top to bottom
+	bool bVertical = (rect.height() > 2*rect.width() && nTotal > 2);
+	int nSize = (bVertical ? rect.height() : rect.width());
+
+	vector<TextZone> result;
+	int nPos = 0;
+	for (size_t i = 0; i < words.size(); ++i)
+	{
+		int nLength = static_cast<int>(SplitChars(words[i]).size());
+		int nStart = MulDiv(nSize, nPos, nTotal);
+		int nEnd = max(nStart + 1, MulDiv(nSize, nPos + nLength, nTotal));
+		nPos += nLength + 1;
+
+		TextZone word(DjVuTXT::WORD);
+		word.strText = MakeText(words[i]);
+		word.strTail = DefaultTail(DjVuTXT::WORD);
+		word.rect = rect;
+		if (bVertical)
+		{
+			word.rect.ymax = rect.ymax - nStart;
+			word.rect.ymin = rect.ymax - nEnd;
+		}
+		else
+		{
+			word.rect.xmin = rect.xmin + nStart;
+			word.rect.xmax = rect.xmin + nEnd;
+		}
+		result.push_back(word);
+	}
+	return result;
+}
+
+static void SetLineText(TextZone& line, const vector<string>& words)
+{
+	vector<TextZone>& old = line.children;
+	for (size_t i = old.size(); i-- > 0;)
+		if (old[i].GetText().length() == 0)
+			old.erase(old.begin() + i);
+
+	// Find the words which were not changed
+	int nOld = static_cast<int>(old.size()), nNew = static_cast<int>(words.size());
+	int nStart = 0, nEnd = 0;
+	while (nStart < min(nOld, nNew) && ZoneText(old[nStart]) == words[nStart])
+		++nStart;
+	while (nEnd < min(nOld, nNew) - nStart && ZoneText(old[nOld - nEnd - 1]) == words[nNew - nEnd - 1])
+		++nEnd;
+
+	if (nOld == nNew)
+	{
+		for (int i = nStart; i < nNew - nEnd; ++i)
+			SetPlainText(old[i], words[i]);
+		return;
+	}
+
+	// There is no place for the added words, take a part of the neighbour
+	if (nOld - nStart - nEnd == 0)
+	{
+		if (nStart > 0)
+			--nStart;
+		else
+			--nEnd;
+	}
+
+	vector<TextZone> added;
+	if (nNew - nStart - nEnd > 0)
+	{
+		GRect rect = old[nStart].rect;
+		for (int i = nStart + 1; i < nOld - nEnd; ++i)
+			rect.recthull(GRect(rect), old[i].rect);
+		added = MakeWords(rect, vector<string>(words.begin() + nStart, words.end() - nEnd));
+	}
+	old.erase(old.begin() + nStart, old.end() - nEnd);
+	old.insert(old.begin() + nStart, added.begin(), added.end());
+}
+
+bool SetTextZone(TextZone& root, const TextPath& path, const GUTF8String& strText)
+{
+	if (!CanEditTextZone(root, path))
+		return false;
+
+	vector<string> words;
+	SplitWords(string((const char*) strText, strText.length()), words);
+	TextZone* pZone = FindTextZone(root, path);
+	string text = JoinWords(words);
+	if (text.empty() || text == ZoneText(*pZone))
+		return false;
+
+	bool bWords = HasChildText(*pZone);
+	for (size_t i = 0; bWords && i < pZone->children.size(); ++i)
+		bWords = (pZone->children[i].nType == DjVuTXT::WORD);
+
+	TextPath parent = path;
+	parent.pop_back();
+	TextZone* pParent = FindTextZone(root, parent);
+
+	if (bWords)
+	{
+		SetLineText(*pZone, words);
+	}
+	else if (pZone->nType == DjVuTXT::WORD && words.size() > 1 && pParent->nType != DjVuTXT::WORD)
+	{
+		// One word was split
+		vector<TextZone> added = MakeWords(pZone->rect, words);
+		added.back().strTail = pZone->strTail;
+		vector<TextZone>& siblings = pParent->children;
+		siblings.erase(siblings.begin() + path.back());
+		siblings.insert(siblings.begin() + path.back(), added.begin(), added.end());
+	}
+	else
+	{
+		SetPlainText(*pZone, text);
+	}
+	return true;
+}
+
+bool MergeTextZone(TextZone& root, TextPath& path)
+{
+	if (path.empty() || FindTextZone(root, path) == NULL)
+		return false;
+
+	TextPath parent = path;
+	parent.pop_back();
+	vector<TextZone>& siblings = FindTextZone(root, parent)->children;
+	int nFirst = min(path.back(), static_cast<int>(siblings.size()) - 2);
+	if (nFirst < 0)
+		return false;
+
+	TextZone& first = siblings[nFirst];
+	const TextZone& second = siblings[nFirst + 1];
+	bool bFirstText = HasChildText(first), bSecondText = HasChildText(second);
+	if (first.nType != second.nType)
+		return false;
+
+	if (bFirstText && bSecondText)
+	{
+		first.children.insert(first.children.end(), second.children.begin(), second.children.end());
+	}
+	else if (first.nType >= DjVuTXT::WORD || !bFirstText && !bSecondText)
+	{
+		string text1 = ZoneText(first), text2 = ZoneText(second);
+		bool bSpace = (first.nType < DjVuTXT::WORD && !text1.empty() && !text2.empty());
+		first.children.clear();
+		first.strText = MakeText(text1 + (bSpace ? " " : "") + text2);
+	}
+	else
+	{
+		return false;
+	}
+
+	first.rect.recthull(GRect(first.rect), second.rect);
+	first.strTail = second.strTail;
+	siblings.erase(siblings.begin() + nFirst + 1);
+	path.back() = nFirst;
+	return true;
+}
+
+bool DeleteTextZone(TextZone& root, TextPath& path)
+{
+	if (FindTextZone(root, path) == NULL)
+		return false;
+
+	for (;;)
+	{
+		if (path.empty())
+		{
+			// Nothing is left on the page
+			root.children.clear();
+			root.strText = root.strTail = GUTF8String();
+			return true;
+		}
+
+		int nIndex = path.back();
+		path.pop_back();
+		vector<TextZone>& siblings = FindTextZone(root, path)->children;
+		siblings.erase(siblings.begin() + nIndex);
+		if (!siblings.empty())
+		{
+			path.push_back(min(nIndex, static_cast<int>(siblings.size()) - 1));
+			UpdateParentRects(root, path);
+			return true;
+		}
+	}
+}
+
+
+// Outline
+
+static void LoadOutlineItems(const GPList<DjVmNav::DjVuBookMark>& list, GPosition& pos,
+		int nCount, int nDepth, vector<OutlineItem>& items)
+{
+	for (int i = 0; i < nCount && !!pos; ++i)
+	{
+		const GP<DjVmNav::DjVuBookMark> pBookmark = list[pos];
+		++pos;
+		items.push_back(OutlineItem());
+		items.back().strTitle = pBookmark->displayname;
+		items.back().strURL = pBookmark->url;
+		if (nDepth < 100)
+			LoadOutlineItems(list, pos, pBookmark->count, nDepth + 1, items.back().children);
+	}
+}
+
+void LoadOutline(const GP<DjVmNav>& pNav, vector<OutlineItem>& items)
+{
+	items.clear();
+	if (pNav == NULL)
+		return;
+
+	const GPList<DjVmNav::DjVuBookMark>& list = pNav->getBookMarkList();
+	GPosition pos = list;
+	LoadOutlineItems(list, pos, list.size(), 0, items);
+}
+
+static int CountOutline(const vector<OutlineItem>& items, bool bRoot)
+{
+	// The file format has one byte for the number of children
+	if (!bRoot && items.size() > 255)
+		return 0x10000;
+
+	int nCount = static_cast<int>(items.size());
+	for (size_t i = 0; i < items.size() && nCount <= 0xFFFF; ++i)
+		nCount += CountOutline(items[i].children, false);
+	return nCount;
+}
+
+bool IsValidOutline(const vector<OutlineItem>& items)
+{
+	return CountOutline(items, true) <= 0xFFFF;
+}
+
+static void AppendOutline(const vector<OutlineItem>& items, DjVmNav& nav)
+{
+	for (size_t i = 0; i < items.size(); ++i)
+	{
+		nav.append(DjVmNav::DjVuBookMark::create(static_cast<unsigned short>(items[i].children.size()),
+				items[i].strTitle, items[i].strURL));
+		AppendOutline(items[i].children, nav);
+	}
+}
+
+GP<DjVmNav> BuildOutline(const vector<OutlineItem>& items)
+{
+	if (items.empty() || !IsValidOutline(items))
+		return NULL;
+
+	GP<DjVmNav> pNav = DjVmNav::create();
+	AppendOutline(items, *pNav);
+	return pNav;
+}
+
+
+// Writing
+
+static void CopyChunk(const GP<IFFByteStream>& in, const GP<IFFByteStream>& out, const GUTF8String& chkid)
+{
+	out->put_chunk(chkid);
+	if (chkid.search(':') >= 0)
+	{
+		GUTF8String child;
+		while (in->get_chunk(child) != 0)
+		{
+			CopyChunk(in, out, child);
+			in->close_chunk();
+		}
+	}
+	else
+	{
+		out->copy(*in->get_bytestream());
+	}
+	out->close_chunk();
+}
+
+static void WriteTextChunk(const GP<IFFByteStream>& out, const TextZone& root)
+{
+	GP<DjVuTXT> pText = BuildText(root);
+	if (pText->textUTF8.length() == 0)
+		return;
+
+	out->put_chunk("TXTz");
+	{
+		GP<ByteStream> bzz = BSByteStream::create(out->get_bytestream(), 1024);
+		pText->encode(bzz);
+	}
+	out->close_chunk();
+}
+
+static bool IsTextChunk(const GUTF8String& chkid)
+{
+	return chkid == "TXTa" || chkid == "TXTz";
+}
+
+// All chunks of the page are copied as they are, and the text is replaced
+static GP<DataPool> ReplaceText(const GP<DataPool>& pPage, const TextZone& root)
+{
+	GP<IFFByteStream> in = IFFByteStream::create(pPage->get_stream());
+	GP<ByteStream> stream = ByteStream::create();
+	GUTF8String chkid;
+	if (in->get_chunk(chkid) == 0 || chkid.substr(0, 5) != "FORM:")
+		G_THROW("Not a page");
+
+	{
+		GP<IFFByteStream> out = IFFByteStream::create(stream);
+		out->put_chunk(chkid, 1);
+		bool bWritten = false;
+		while (in->get_chunk(chkid) != 0)
+		{
+			if (!IsTextChunk(chkid))
+			{
+				CopyChunk(in, out, chkid);
+			}
+			else if (!bWritten)
+			{
+				WriteTextChunk(out, root);
+				bWritten = true;
+			}
+			in->close_chunk();
+		}
+		if (!bWritten)
+			WriteTextChunk(out, root);
+		out->close_chunk();
+		out->flush();
+	}
+
+	stream->seek(0);
+	return DataPool::create(stream);
+}
+
+struct ChunkInfo
+{
+	GUTF8String id;
+	string data;
+	bool operator==(const ChunkInfo& rhs) const { return id == rhs.id && data == rhs.data; }
+};
+
+static string ReadStream(const GP<ByteStream>& stream)
+{
+	string data;
+	char buffer[4096];
+	for (size_t nRead; (nRead = stream->read(buffer, sizeof(buffer))) > 0;)
+		data.append(buffer, nRead);
+	return data;
+}
+
+static string ReadPool(const GP<DataPool>& pPool)
+{
+	string data = ReadStream(pPool->get_stream());
+	return data.substr(0, 4) == "AT&T" ? data.substr(4) : data;
+}
+
+static void ReadChunks(const GP<DataPool>& pPage, vector<ChunkInfo>& chunks, GP<DjVuTXT>& pText)
+{
+	GP<IFFByteStream> in = IFFByteStream::create(pPage->get_stream());
+	GUTF8String chkid;
+	in->get_chunk(chkid);
+	chunks.push_back(ChunkInfo());
+	chunks.back().id = chkid;
+	while (in->get_chunk(chkid) != 0)
+	{
+		if (IsTextChunk(chkid))
+		{
+			if (pText == NULL)
+			{
+				pText = DjVuTXT::create();
+				GP<ByteStream> data = in->get_bytestream();
+				pText->decode(chkid == "TXTz" ? BSByteStream::create(data) : data);
+			}
+		}
+		else
+		{
+			chunks.push_back(ChunkInfo());
+			chunks.back().id = chkid;
+			chunks.back().data = ReadStream(in->get_bytestream());
+		}
+		in->seek_close_chunk();
+	}
+}
+
+static bool IsSameZone(const DjVuTXT::Zone& a, const DjVuTXT::Zone& b)
+{
+	if (a.ztype != b.ztype || a.rect != b.rect || a.text_start != b.text_start
+			|| a.text_length != b.text_length || a.children.size() != b.children.size())
+		return false;
+	for (GPosition i = a.children, j = b.children; i && j; ++i, ++j)
+		if (!IsSameZone(a.children[i], b.children[j]))
+			return false;
+	return true;
+}
+
+static bool CheckPage(const GP<DataPool>& pOld, const GP<DataPool>& pNew, const TextZone& root)
+{
+	vector<ChunkInfo> oldChunks, newChunks;
+	GP<DjVuTXT> pOldText, pNewText, pExpected = BuildText(root);
+	ReadChunks(pOld, oldChunks, pOldText);
+	ReadChunks(pNew, newChunks, pNewText);
+	if (!(oldChunks == newChunks))
+		return false;
+
+	if (pExpected->textUTF8.length() == 0)
+		return pNewText == NULL;
+	return pNewText != NULL && pNewText->textUTF8 == pExpected->textUTF8
+			&& IsSameZone(pNewText->page_zone, pExpected->page_zone);
+}
+
+static bool IsSameOutline(const vector<OutlineItem>& a, const vector<OutlineItem>& b)
+{
+	if (a.size() != b.size())
+		return false;
+	for (size_t i = 0; i < a.size(); ++i)
+		if (a[i].strTitle != b[i].strTitle || a[i].strURL != b[i].strURL
+				|| !IsSameOutline(a[i].children, b[i].children))
+			return false;
+	return true;
+}
+
+struct DocumentFile
+{
+	GP<DjVmDoc> pDoc;  // NULL for a single page
+	GP<DataPool> pPool;
+	GP<DjVmNav> pNav;
+
+	void Read(const CString& strFileName)
+	{
+		pPool = DataPool::create(GURL::Filename::UTF8(MakeUTF8String(strFileName)));
+		GP<IFFByteStream> in = IFFByteStream::create(pPool->get_stream());
+		GUTF8String chkid;
+		in->get_chunk(chkid);
+		if (chkid == "FORM:DJVU" || chkid == "FORM:PM44" || chkid == "FORM:BM44")
+			return;
+
+		// Throws an exception if the pages are in separate files
+		pDoc = DjVmDoc::create();
+		pDoc->read(pPool);
+		while (in->get_chunk(chkid) != 0)
+		{
+			if (chkid == "NAVM")
+			{
+				pNav = DjVmNav::create();
+				pNav->decode(in->get_bytestream());
+				break;
+			}
+			if (chkid.substr(0, 5) == "FORM:")
+				break;
+			in->seek_close_chunk();
+		}
+	}
+};
+
+static bool CheckDocument(const CString& strSource, const CString& strTarget, const DocumentEdits& edits)
+{
+	DocumentFile before, after;
+	before.Read(strSource);
+	after.Read(strTarget);
+
+	vector<OutlineItem> outline, expected = edits.outline;
+	LoadOutline(after.pNav, outline);
+	if (!edits.bOutline)
+		LoadOutline(before.pNav, expected);
+	if (!IsSameOutline(outline, expected))
+		return false;
+
+	map<int, TextZone>::const_iterator it = edits.text.find(0);
+	if (before.pDoc == NULL)
+	{
+		GP<DataPool> pAfter = after.pPool;
+		if (after.pDoc != NULL)
+		{
+			if (after.pDoc->get_djvm_dir()->get_files_num() != 1)
+				return false;
+			pAfter = after.pDoc->get_data(after.pDoc->get_djvm_dir()->page_to_file(0)->get_load_name());
+		}
+		return it != edits.text.end() ? CheckPage(before.pPool, pAfter, it->second)
+				: ReadPool(before.pPool) == ReadPool(pAfter);
+	}
+	if (after.pDoc == NULL)
+		return false;
+
+	GPList<DjVmDir::File> oldFiles = before.pDoc->get_djvm_dir()->get_files_list();
+	GPList<DjVmDir::File> newFiles = after.pDoc->get_djvm_dir()->get_files_list();
+	if (oldFiles.size() != newFiles.size())
+		return false;
+
+	for (GPosition i = oldFiles, j = newFiles; i && j; ++i, ++j)
+	{
+		const GP<DjVmDir::File> pOld = oldFiles[i], pNew = newFiles[j];
+		if (pOld->get_load_name() != pNew->get_load_name() || pOld->get_title() != pNew->get_title()
+				|| pOld->get_page_num() != pNew->get_page_num() || pOld->is_page() != pNew->is_page()
+				|| pOld->is_include() != pNew->is_include() || pOld->is_thumbnails() != pNew->is_thumbnails()
+				|| pOld->is_shared_anno() != pNew->is_shared_anno())
+			return false;
+
+		GP<DataPool> pOldData = before.pDoc->get_data(pOld->get_load_name());
+		GP<DataPool> pNewData = after.pDoc->get_data(pNew->get_load_name());
+		it = (pOld->is_page() ? edits.text.find(pOld->get_page_num()) : edits.text.end());
+		if (it != edits.text.end() ? !CheckPage(pOldData, pNewData, it->second)
+				: ReadPool(pOldData) != ReadPool(pNewData))
+			return false;
+	}
+	return true;
+}
+
+bool WriteEditedDocument(const CString& strSource, const CString& strTarget, const DocumentEdits& edits)
+{
+	if (edits.bOutline && !IsValidOutline(edits.outline))
+		return false;
+
+	try
+	{
+		{
+			DocumentFile doc;
+			doc.Read(strSource);
+
+			GP<DataPool> pSingle;
+			map<int, TextZone>::const_iterator it;
+			if (doc.pDoc == NULL)
+			{
+				pSingle = doc.pPool;
+				it = edits.text.find(0);
+				if (edits.text.size() > (it != edits.text.end() ? 1u : 0u))
+					return false;
+				if (it != edits.text.end())
+					pSingle = ReplaceText(pSingle, it->second);
+				if (edits.bOutline && !edits.outline.empty())
+				{
+					// Only a document with a directory can have an outline
+					doc.pDoc = DjVmDoc::create();
+					doc.pDoc->insert_file(pSingle, DjVmDir::File::PAGE, "p0001.djvu", "p0001.djvu");
+					pSingle = NULL;
+				}
+			}
+			else
+			{
+				GP<DjVmDir> pDir = doc.pDoc->get_djvm_dir();
+				for (it = edits.text.begin(); it != edits.text.end(); ++it)
+				{
+					if (it->first < 0 || it->first >= pDir->get_pages_num())
+						return false;
+					GP<DjVmDir::File> pFile = pDir->page_to_file(it->first);
+					GUTF8String id = pFile->get_load_name();
+					GP<DataPool> pPage = ReplaceText(doc.pDoc->get_data(id), it->second);
+					int nPos = pDir->get_file_pos(pFile);
+					doc.pDoc->delete_file(id);
+					doc.pDoc->insert_file(pFile, pPage, nPos);
+				}
+			}
+
+			// The library may still have the old contents of this file
+			GURL urlTarget = GURL::Filename::UTF8(MakeUTF8String(strTarget));
+			DataPool::load_file(urlTarget);
+			GP<ByteStream> out = ByteStream::create(urlTarget, "wb");
+			if (pSingle != NULL)
+			{
+				out->writall("AT&T", 4);
+				string data = ReadPool(pSingle);
+				out->writall(data.data(), data.length());
+			}
+			else
+			{
+				doc.pDoc->set_djvm_nav(edits.bOutline ? BuildOutline(edits.outline) : doc.pNav);
+				doc.pDoc->write(out);
+			}
+			out->flush();
+		}
+
+		return CheckDocument(strSource, strTarget, edits);
+	}
+	catch (GException&)
+	{
+		return false;
+	}
+	catch (std::exception&)
+	{
+		return false;
+	}
+}
+
+bool GetTempNameNear(const CString& strPathName, CString& strTemp)
+{
+	CString strFolder = strPathName.Left(strPathName.ReverseFind('\\') + 1);
+	UINT nResult = ::GetTempFileName(strFolder, _T("wdv"), 0, strTemp.GetBuffer(MAX_PATH));
+	strTemp.ReleaseBuffer();
+	return nResult != 0;
+}

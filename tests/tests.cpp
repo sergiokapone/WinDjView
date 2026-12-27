@@ -7,6 +7,7 @@
 
 #include "stdafx.h"
 #include "DjVuSource.h"
+#include "DocEdit.h"
 #include "XMLParser.h"
 #include "Session.h"
 #include "libdjvu/MMRDecoder.h"
@@ -657,6 +658,272 @@ static void TestSavePages()
 	}
 }
 
+static GP<DjVuTXT> RawText(const TCHAR* strFile, int nPage)
+{
+	DjVuSource* p = DjVuSource::FromFile(strFile);
+	GP<DjVuTXT> pText = p->GetPageInfo(nPage, true).pText;
+	p->Release();
+	return pText;
+}
+
+static string TextDump(const GP<DjVuTXT>& pText)
+{
+	string zones;
+	DumpZone(pText->page_zone, zones);
+	return string((const char*) pText->textUTF8) + zones;
+}
+
+static TextPath Path(int a = -1, int b = -1, int c = -1)
+{
+	TextPath path;
+	if (a >= 0) path.push_back(a);
+	if (b >= 0) path.push_back(b);
+	if (c >= 0) path.push_back(c);
+	return path;
+}
+
+static TextZone Zone(int nType, int x1, int y1, int x2, int y2, const char* text = "", const char* tail = "")
+{
+	TextZone zone(nType);
+	zone.rect = GRect(x1, y1, x2 - x1, y2 - y1);
+	zone.strText = text;
+	zone.strTail = tail;
+	return zone;
+}
+
+// Page with one paragraph: "Tech ed" / "Mamu lova" (the second line has characters in the last word)
+static TextZone SampleText()
+{
+	TextZone page = Zone(DjVuTXT::PAGE, 0, 0, 1000, 1000);
+	TextZone para = Zone(DjVuTXT::PARAGRAPH, 100, 100, 500, 200, "", "\037");
+	TextZone line = Zone(DjVuTXT::LINE, 100, 160, 300, 200, "", "\n");
+	line.children.push_back(Zone(DjVuTXT::WORD, 100, 160, 180, 200, "Tech", " "));
+	line.children.push_back(Zone(DjVuTXT::WORD, 200, 160, 300, 200, "ed", " "));
+	para.children.push_back(line);
+	line = Zone(DjVuTXT::LINE, 100, 100, 500, 140, "", "\n");
+	line.children.push_back(Zone(DjVuTXT::WORD, 100, 100, 300, 140, "Mamu", " "));
+	TextZone word = Zone(DjVuTXT::WORD, 320, 100, 500, 140, "", " ");
+	word.children.push_back(Zone(DjVuTXT::CHARACTER, 320, 100, 400, 140, "l"));
+	word.children.push_back(Zone(DjVuTXT::CHARACTER, 400, 100, 500, 140, "o"));
+	line.children.push_back(word);
+	para.children.push_back(line);
+	page.children.push_back(para);
+	return page;
+}
+
+static string Raw(const TextZone& root) { return (const char*) BuildText(root)->textUTF8; }
+
+static void TestTextZones()
+{
+	// Nothing changes without editing
+	static const TCHAR* files[] = { _T("data\\synthetic.djvu"), _T("data\\djvu2spec.djvu"),
+			_T("data\\lizard2002.djvu"), _T("data\\lizard2007.djvu") };
+	int nWithText = 0;
+	for (int i = 0; i < 4; ++i)
+		for (int nPage = 0; nPage < 4; ++nPage)
+		{
+			if (i > 1 && nPage > 1)
+				break;
+			GP<DjVuTXT> pText = RawText(files[i], nPage);
+			if (pText == NULL)
+				continue;
+			++nWithText;
+			TextZone root;
+			CHECK(LoadTextZones(pText, root));
+			CHECK(TextDump(BuildText(root)) == TextDump(pText));
+		}
+	CHECK(nWithText >= 6);
+
+	const TextZone sample = SampleText();
+	CHECK(Raw(sample) == "Tech ed \nMamu lo \n\037");
+	CHECK(sample.GetText() == GUTF8String("Tech ed Mamu lo"));
+
+	// Search
+	GP<DjVuTXT> pText = BuildText(sample);
+	TextPath path;
+	CHECK(FindTextPath(pText->page_zone, 210, 170, path) && path == Path(0, 0, 1));
+	CHECK(FindTextPath(pText->page_zone, 190, 170, path) && path == Path(0, 0));
+	CHECK(!FindTextPath(pText->page_zone, 900, 900, path) && path.empty());
+	CHECK(FindTextPath(pText->page_zone, 5, path) && path == Path(0, 0, 1));
+	CHECK(!FindTextPath(pText->page_zone, 1000, path));
+	CHECK(FindTextZone(pText->page_zone, Path(0, 1, 0))->rect.xmax == 300);
+	CHECK(FindTextZone(pText->page_zone, Path(0, 5)) == NULL);
+
+	// One word
+	TextZone root = sample;
+	CHECK(SetTextZone(root, Path(0, 0, 0), GUTF8String("  \xD0\x98\xD0\xBC\xD1\x8F ")));
+	CHECK(Raw(root) == "\xD0\x98\xD0\xBC\xD1\x8F ed \nMamu lo \n\037");
+	CHECK(root.children[0].children[0].children[0].rect == sample.children[0].children[0].children[0].rect);
+	CHECK(!SetTextZone(root, Path(0, 0, 0), GUTF8String(" ")));
+	CHECK(!SetTextZone(root, Path(0, 0, 1), GUTF8String("ed")));
+	CHECK(!SetTextZone(root, Path(0), GUTF8String("a")));
+	CHECK(!SetTextZone(root, Path(), GUTF8String("a")));
+	CHECK(!SetTextZone(root, Path(0, 0, 7), GUTF8String("a")));
+
+	// Characters stay if their number is the same
+	root = sample;
+	CHECK(SetTextZone(root, Path(0, 1, 1), GUTF8String("\xD1\x8F" "a")));
+	CHECK(FindTextZone(root, Path(0, 1, 1))->children.size() == 2);
+	CHECK(SetTextZone(root, Path(0, 1, 1), GUTF8String("lova")));
+	CHECK(FindTextZone(root, Path(0, 1, 1))->children.empty());
+	CHECK(Raw(root) == "Tech ed \nMamu lova \n\037");
+
+	// Words can be split and joined
+	CHECK(MergeTextZone(root, path = Path(0, 1, 0)) && path == Path(0, 1, 0));
+	CHECK(Raw(root) == "Tech ed \nMamulova \n\037");
+	CHECK(FindTextZone(root, path)->rect == GRect(100, 100, 400, 40));
+	CHECK(!MergeTextZone(root, path));
+	CHECK(SetTextZone(root, path, GUTF8String("Mam u")));
+	CHECK(Raw(root) == "Tech ed \nMam u \n\037");
+	CHECK(FindTextZone(root, Path(0, 1, 0))->rect == GRect(100, 100, 240, 40));
+	CHECK(FindTextZone(root, Path(0, 1, 1))->rect == GRect(420, 100, 80, 40));
+
+	// A whole line
+	root = sample;
+	CHECK(SetTextZone(root, Path(0, 0), GUTF8String("Tech. ed")));
+	CHECK(FindTextZone(root, Path(0, 0, 1))->rect == GRect(200, 160, 100, 40));
+	CHECK(SetTextZone(root, Path(0, 0), GUTF8String("Tech. of ed")));
+	CHECK(Raw(root) == "Tech. of ed \nMamu lo \n\037");
+	CHECK(FindTextZone(root, Path(0, 0, 2))->rect == GRect(200, 160, 100, 40));
+	CHECK(FindTextZone(root, Path(0, 0, 1))->rect.xmax == 180);
+	CHECK(SetTextZone(root, Path(0, 0), GUTF8String("ed")));
+	CHECK(FindTextZone(root, Path(0, 0))->children.size() == 1);
+	CHECK(SetTextZone(root, Path(0, 0), GUTF8String("the ed")));
+	CHECK(FindTextZone(root, Path(0, 0))->children.size() == 2);
+
+	// Lines
+	root = sample;
+	CHECK(MergeTextZone(root, path = Path(0, 1)) && path == Path(0, 0));
+	CHECK(Raw(root) == "Tech ed Mamu lo \n\037");
+	CHECK(FindTextZone(root, path)->rect == GRect(100, 100, 400, 100));
+
+	// Deleting
+	root = sample;
+	CHECK(DeleteTextZone(root, path = Path(0, 1, 1)) && path == Path(0, 1, 0));
+	CHECK(FindTextZone(root, Path(0))->rect == GRect(100, 100, 200, 100));
+	CHECK(DeleteTextZone(root, path) && path == Path(0, 0));
+	CHECK(Raw(root) == "Tech ed \n\037");
+	CHECK(DeleteTextZone(root, path) && path.empty());
+	CHECK(Raw(root).empty() && root.children.empty());
+	CHECK(!DeleteTextZone(root, path = Path(3)));
+}
+
+static OutlineItem Item(const char* title, const char* url)
+{
+	OutlineItem item;
+	item.strTitle = title;
+	item.strURL = url;
+	return item;
+}
+
+// Everything except for the outline
+static string WithoutOutline(const string& dump)
+{
+	stringstream in(dump);
+	string line, result;
+	getline(in, line);
+	while (getline(in, line))
+		if (line.find("  outline ") != 0)
+			result += line + "\n";
+	return result;
+}
+
+static void TestWriteEdited()
+{
+	static const TCHAR* files[] = { _T("data\\synthetic.djvu"), _T("data\\djvu2spec.djvu"),
+			_T("data\\lizard2002.djvu"), _T("data\\lizard2007.djvu") };
+	for (int i = 0; i < 4; ++i)
+	{
+		string original = DumpFile(files[i]);
+		CString strFile = TempFile("", 0);
+		DocumentEdits edits;
+
+		// No changes
+		CHECK(WriteEditedDocument(files[i], strFile, edits));
+		string saved = DumpFile(strFile);
+		CHECK(saved.substr(saved.find('\n')) == original.substr(original.find('\n')));
+
+		// Text of one page and a new outline
+		int nPage = (i == 1 ? 6 : 0);
+		TextZone root = SampleText();
+		edits.text[nPage] = root;
+		edits.bOutline = true;
+		edits.outline.push_back(Item("\xD0\x93\xD0\xBB\xD0\xB0\xD0\xB2\xD0\xB0 1", "#1"));
+		edits.outline[0].children.push_back(Item("1.1", "#2"));
+		edits.outline.push_back(Item("End", ""));
+		CHECK(WriteEditedDocument(files[i], strFile, edits));
+		saved = DumpFile(strFile);
+		CHECK(TextDump(RawText(strFile, nPage)) == TextDump(BuildText(root)));
+		CHECK(saved.find("outline 1 \xD0\x93") != string::npos && saved.find("outline 0 1.1 -> #2") != string::npos);
+		for (int n = 1; !PageDump(original, n).empty(); ++n)
+			CHECK((PageDump(original, n) == PageDump(saved, n)) == (n != nPage + 1));
+
+		// Remove both
+		CString strAgain = TempFile("", 0);
+		edits.text[nPage] = TextZone();
+		edits.outline.clear();
+		CHECK(WriteEditedDocument(strFile, strAgain, edits));
+		saved = DumpFile(strAgain);
+		CHECK(saved.find("  outline ") == string::npos);
+		CHECK(PageDump(saved, nPage + 1).find("text=- ") != string::npos);
+
+		// And return the original text
+		edits.text.clear();
+		edits.bOutline = false;
+		LoadTextZones(RawText(files[i], nPage), root);
+		if (BuildText(root)->textUTF8.length() > 0)
+		{
+			edits.text[nPage] = root;
+			CHECK(WriteEditedDocument(strAgain, strFile, edits));
+			CHECK(WithoutOutline(DumpFile(strFile)) == WithoutOutline(original));
+		}
+
+		edits.text[1000] = root;
+		CHECK(!WriteEditedDocument(files[i], strFile, edits));
+		DeleteFile(strFile);
+		DeleteFile(strAgain);
+	}
+
+	DocumentEdits edits;
+	edits.bOutline = true;
+	edits.outline.push_back(Item("a", "#1"));
+	CString strFile = TempFile("", 0), strBad = TempFile("AT&TFORM garbage", 16);
+	CHECK(!WriteEditedDocument(strBad, strFile, edits));
+	CHECK(!WriteEditedDocument(_T("no such file.djvu"), strFile, edits));
+	CHECK(!WriteEditedDocument(files[0], _T("no such folder\\a.djvu"), edits));
+	edits.outline[0].children.resize(256);
+	CHECK(!WriteEditedDocument(files[0], strFile, edits));
+	edits.outline[0].children.resize(255);
+	CHECK(WriteEditedDocument(files[0], strFile, edits));
+
+	// A single page file
+	edits.outline[0].children.clear();
+	DjVuSource* p = DjVuSource::FromFile(files[2]);
+	GP<ByteStream> page = p->GetDjVuDoc()->get_djvu_file(0)->get_djvu_bytestream(true);
+	p->Release();
+	string data;
+	char c;
+	while (page->read(&c, 1) == 1)
+		data += c;
+	if (data.substr(0, 4) != "AT&T")
+		data = "AT&T" + data;
+	CString strSingle = TempFile(data.data(), data.length());
+	CHECK(data.substr(0, 4) == "AT&T" && data.substr(12, 4) == "DJVU");
+	edits.bOutline = false;
+	edits.text[0] = SampleText();
+	CHECK(WriteEditedDocument(strSingle, strFile, edits));
+	CHECK(ReadAll(CT2A(strFile)).substr(12, 4) == "DJVU");
+	CHECK(TextDump(RawText(strFile, 0)) == TextDump(BuildText(SampleText())));
+	edits.bOutline = true;
+	CHECK(WriteEditedDocument(strSingle, strFile, edits));
+	CHECK(ReadAll(CT2A(strFile)).substr(12, 4) == "DJVM");
+	CHECK(DumpFile(strFile).find("outline 0 a -> #1") != string::npos);
+
+	DeleteFile(strFile);
+	DeleteFile(strBad);
+	DeleteFile(strSingle);
+}
+
 static void TestDamagedDocuments()
 {
 	ifstream in("data\\synthetic.djvu", ios::binary);
@@ -752,6 +1019,8 @@ int wmain(int argc, wchar_t** argv)
 		{ "Page numbers", TestPageNumbers },
 		{ "Filter names", TestFilterNames },
 		{ "Save pages", TestSavePages },
+		{ "Text zones", TestTextZones },
+		{ "Write edited", TestWriteEdited },
 		{ "Damaged documents", TestDamagedDocuments },
 		{ "Truncated documents", TestTruncatedDocuments },
 	};
