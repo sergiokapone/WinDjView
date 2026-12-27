@@ -230,6 +230,7 @@ BEGIN_MESSAGE_MAP(CDjVuView, CMyScrollView)
 	ON_WM_LBUTTONDBLCLK()
 	ON_COMMAND(ID_PAGE_INFORMATION, OnPageInformation)
 	ON_COMMAND_RANGE(ID_EXPORT_PAGE, ID_EXPORT_SELECTION, OnExportPage)
+	ON_COMMAND(ID_SAVE_PAGE_DJVU, OnSavePageAsDjVu)
 	ON_UPDATE_COMMAND_UI(ID_EXPORT_SELECTION, OnUpdateExportSelection)
 	ON_COMMAND_RANGE(ID_MODE_DRAG, ID_MODE_ZOOM_RECT, OnChangeMode)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_MODE_DRAG, ID_MODE_ZOOM_RECT, OnUpdateMode)
@@ -8353,6 +8354,50 @@ CString FormatRange(const set<int>& pages)
 	return strRange;
 }
 
+void CDjVuView::OnSavePageAsDjVu()
+{
+	if (m_nClickedPage == -1)
+		return;
+
+	set<int> pages;
+	pages.insert(m_nClickedPage);
+	SavePagesAsDjVu(pages);
+}
+
+void CDjVuView::SavePagesAsDjVu(const set<int>& pages)
+{
+	if (pages.empty())
+		return;
+
+	CString strRange = FormatRange(pages);
+	if (strRange.GetLength() > 40)
+		strRange = FormatString(_T("%d-%d"), *pages.begin() + 1, *pages.rbegin() + 1);
+	CString strFileName = GetDocument()->GetTitle() + _T("_") + strRange;
+
+	CMyFileDialog dlg(false, _T("djvu"), strFileName, OFN_OVERWRITEPROMPT |
+		OFN_HIDEREADONLY | OFN_NOREADONLYRETURN | OFN_PATHMUSTEXIST,
+		LoadString(IDS_DJVU_FILTER));
+
+	CString strTitle = LoadString(IDS_SAVE_PAGES_DJVU);
+	dlg.m_ofn.lpstrTitle = strTitle;
+
+	UINT_PTR nResult = dlg.DoModal();
+	SetFocus();
+	if (nResult != IDOK)
+		return;
+
+	CWaitCursor wait;
+	strFileName = dlg.GetPathName();
+	if (AfxComparePath(strFileName, m_pSource->GetFileName()))
+	{
+		AfxMessageBox(IDS_CANNOT_SAVE_TO_ORIG, MB_ICONERROR | MB_OK);
+		return;
+	}
+
+	if (!m_pSource->SavePagesAs(strFileName, pages))
+		AfxMessageBox(IDS_SAVE_ERROR, MB_ICONERROR | MB_OK);
+}
+
 void CDjVuView::OnUpdate(const Observable* source, const Message* message)
 {
 	if (message->code == PAGE_RENDERED)
@@ -8438,6 +8483,11 @@ void CDjVuView::OnUpdate(const Observable* source, const Message* message)
 	{
 		const PageRangeMsg* msg = (const PageRangeMsg*) message;
 		ExportPages(msg->pages);
+	}
+	else if (message->code == SAVE_PAGES_DJVU)
+	{
+		const PageRangeMsg* msg = (const PageRangeMsg*) message;
+		SavePagesAsDjVu(msg->pages);
 	}
 	else if (message->code == SETTINGS_NOT_SAVED)
 	{

@@ -288,6 +288,10 @@ public:
 	CString GetFilePath() const { return m_strFileWithPath; }
 	bool SaveAs(const CString& strFileName);
 
+	// Copies the pages with their text, annotations and shared dictionaries to
+	// a new bundled document. Nothing is recompressed.
+	bool SavePagesAs(const CString& strFileName, const set<int>& pages);
+
 	DocSettings* GetSettings() { return m_pSettings; }
 	DictionaryInfo* GetDictionaryInfo() { return &m_dictInfo; }
 	bool IsDictionary() const { return m_dictInfo.strPageIndex.length() != 0; }

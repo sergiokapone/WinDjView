@@ -513,6 +513,77 @@ static void Fuzz(const string& original, int nSeed)
 	DeleteFile(strFile);
 }
 
+// Lines of the dump which describe one page, without its number and title
+static string PageDump(const string& dump, int nPage)
+{
+	ostringstream header;
+	header << "\n  page " << nPage << " ";
+	size_t nStart = dump.find(header.str());
+	if (nStart == string::npos)
+		return "";
+	nStart += header.str().length();
+	size_t nEnd = dump.find("\n  page ", nStart);
+	string page = dump.substr(nStart, nEnd == string::npos ? nEnd : nEnd - nStart);
+	size_t nTitle = page.find(" title="), nText = page.find(" text=");
+	if (nTitle != string::npos && nText != string::npos)
+		page.erase(nTitle, nText - nTitle);
+	while (!page.empty() && page[page.length() - 1] == '\n')
+		page.erase(page.length() - 1);
+	return page;
+}
+
+static void TestSavePages()
+{
+	static const struct { const TCHAR* name; int pages[4]; } docs[] = {
+		{ _T("data\\synthetic.djvu"), { 1, 3, 4, 0 } },
+		{ _T("data\\djvu2spec.djvu"), { 2, 7, 39, 0 } },
+		{ _T("data\\lizard2002.djvu"), { 2, 0, 0, 0 } },
+		{ _T("data\\lizard2007.djvu"), { 1, 2, 0, 0 } },
+	};
+
+	for (int i = 0; i < 4; ++i)
+	{
+		set<int> pages;
+		for (int j = 0; docs[i].pages[j] != 0; ++j)
+			pages.insert(docs[i].pages[j] - 1);
+
+		string original = DumpFile(docs[i].name);
+		CString strFile = TempFile("old contents", 12), strAgain = TempFile("", 0);
+
+		DjVuSource* p = DjVuSource::FromFile(docs[i].name);
+		CHECK(p->SavePagesAs(strFile, pages));
+		CHECK(!p->SavePagesAs(p->GetFileName(), pages));
+		set<int> wrong;
+		wrong.insert(p->GetPageCount());
+		CHECK(!p->SavePagesAs(strAgain, wrong));
+		CHECK(!p->SavePagesAs(_T("no such folder\\a.djvu"), pages));
+		CHECK(p->GetPage(0) != NULL);
+		p->Release();
+
+		string saved = DumpFile(strFile);
+		int nPage = 1;
+		for (set<int>::iterator it = pages.begin(); it != pages.end(); ++it, ++nPage)
+		{
+			CHECK(PageDump(original, *it + 1).length() > 50);
+			CHECK(PageDump(original, *it + 1) == PageDump(saved, nPage));
+		}
+		CHECK(PageDump(saved, nPage).empty());
+		CHECK(DumpFile(docs[i].name) == original);
+
+		// Pages can be taken from the result as well
+		p = DjVuSource::FromFile(strFile);
+		CHECK(p != NULL && p->GetPageCount() == static_cast<int>(pages.size()));
+		set<int> first;
+		first.insert(0);
+		CHECK(p->SavePagesAs(strAgain, first));
+		p->Release();
+		CHECK(PageDump(DumpFile(strAgain), 1) == PageDump(saved, 1));
+
+		DeleteFile(strFile);
+		DeleteFile(strAgain);
+	}
+}
+
 static void TestDamagedDocuments()
 {
 	ifstream in("data\\synthetic.djvu", ios::binary);
@@ -605,6 +676,7 @@ int wmain(int argc, wchar_t** argv)
 		{ "Crop rotation", TestCropRotation },
 		{ "MMR overflow (CVE-2025-53367)", TestMMROverflow },
 		{ "Documents", TestDocuments },
+		{ "Save pages", TestSavePages },
 		{ "Damaged documents", TestDamagedDocuments },
 		{ "Truncated documents", TestTruncatedDocuments },
 	};

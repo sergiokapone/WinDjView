@@ -393,6 +393,8 @@ protected:
 	};
 	static unsigned int __stdcall ExportThreadProc(void* pvData);
 	void ExportPages(const set<int>& pages);
+	void SavePagesAsDjVu(const set<int>& pages);
+	afx_msg void OnSavePageAsDjVu();
 	void DoExportPage(int nPage, bool bCrop = false, GRect rect = GRect());
 
 	int m_nMode, m_nType;

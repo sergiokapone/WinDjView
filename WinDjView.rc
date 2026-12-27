@@ -380,6 +380,7 @@ BEGIN
         MENUITEM "Page &Information...",        ID_PAGE_INFORMATION
         MENUITEM "Crop Pages &Margins",         ID_CROP_PAGES
         MENUITEM "&Export Page...",             ID_EXPORT_PAGE
+        MENUITEM "Save Page As Dj&Vu...",       ID_SAVE_PAGE_DJVU
     END
     POPUP "Bookmark"
     BEGIN
@@ -396,6 +397,7 @@ BEGIN
     BEGIN
         MENUITEM "&Print Pages...",             ID_THUMBNAILS_PRINT
         MENUITEM "E&xport Pages...",            ID_THUMBNAILS_EXPORT
+        MENUITEM "&Save Pages As DjVu...",      ID_THUMBNAILS_SAVE_DJVU
         MENUITEM "Export &All Pages...",        ID_EXPORT_ALL_PAGES
         MENUITEM SEPARATOR
         MENUITEM "&Enlarge Thumbnails",         ID_THUMBNAILS_ENLARGE
@@ -1332,6 +1334,7 @@ BEGIN
                             "Export bookmarks and annotations to a file\nExport Bookmarks and Annotations"
     ID_VIEW_TAB_BAR         "Show or hide the tab bar\nTab Bar"
     ID_THUMBNAILS_PRINT     "Print selected pages"
+    ID_THUMBNAILS_SAVE_DJVU "Save selected pages with their text to a new DjVu document"
     ID_THUMBNAILS_EXPORT    "Export selected pages to image files"
     ID_SELECT_ALL           "Select text in all pages\nSelect All"
 END
@@ -1442,6 +1445,7 @@ BEGIN
     ID_VIEW_LASTPAGE        "Go to last page\nLast Page"
     ID_PAGE_INFORMATION     "Display page information"
     ID_FILE_SETTINGS        "Change application settings\nSettings"
+    ID_SAVE_PAGE_DJVU       "Save this page with its text to a new DjVu document"
     ID_EXPORT_PAGE          "Export this page to an image file"
     ID_EXPORT_SELECTION     "Export selected part of the page to an image file"
     ID_VIEW_BACK            "Go to previous view\nPrevious View"
@@ -1588,6 +1592,7 @@ END
 STRINGTABLE 
 BEGIN
     IDS_BOOKMARKS_FILTER    "WinDjView Bookmarks (*.bookmarks)|*.bookmarks|All Files (*.*)|*.*||"
+    IDS_SAVE_PAGES_DJVU     "Save Pages As DjVu"
     IDS_EXPORT_BOOKMARKS    "Export Bookmarks and Annotations"
     IDS_IMPORT_BOOKMARKS    "Import Bookmarks and Annotations"
     IDS_CANNOT_OPEN_BOOKMARKS "Could not open bookmarks file for reading."

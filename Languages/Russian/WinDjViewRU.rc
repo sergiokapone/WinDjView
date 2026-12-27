@@ -380,6 +380,7 @@ BEGIN
         MENUITEM "&Информация о странице",      ID_PAGE_INFORMATION
         MENUITEM "О&брезать поля страниц",      ID_CROP_PAGES
         MENUITEM "&Экспорт страницы...",        ID_EXPORT_PAGE
+        MENUITEM "Со&хранить страницу в DjVu...", ID_SAVE_PAGE_DJVU
     END
     POPUP "Закладка"
     BEGIN
@@ -396,6 +397,7 @@ BEGIN
     BEGIN
         MENUITEM "&Печать страниц...",          ID_THUMBNAILS_PRINT
         MENUITEM "&Экспорт страниц...",         ID_THUMBNAILS_EXPORT
+        MENUITEM "&Сохранить страницы в DjVu...", ID_THUMBNAILS_SAVE_DJVU
         MENUITEM "Экспорт &всех страниц...",    ID_EXPORT_ALL_PAGES
         MENUITEM SEPARATOR
         MENUITEM "&Увеличить миниатюры",        ID_THUMBNAILS_ENLARGE
@@ -1336,6 +1338,7 @@ BEGIN
                             "Экспорт закладок и аннотаций в файл\nЭкспорт закладок и аннотаций"
     ID_VIEW_TAB_BAR         "Показать или скрыть панель вкладок\nПанель вкладок"
     ID_THUMBNAILS_PRINT     "Печать выделенных страниц"
+    ID_THUMBNAILS_SAVE_DJVU "Сохранить выделенные страницы вместе с текстом в новый документ DjVu"
     ID_THUMBNAILS_EXPORT    "Экспорт выделенных страниц в графические файлы"
     ID_SELECT_ALL           "Выделить текст на всех страницах\nВыделить всё"
 END
@@ -1445,6 +1448,7 @@ BEGIN
     ID_VIEW_LASTPAGE        "Перейти на последнюю страницу\nНа последнюю страницу"
     ID_PAGE_INFORMATION     "Показать служебную информацию о странице"
     ID_FILE_SETTINGS        "Изменить настройки программы"
+    ID_SAVE_PAGE_DJVU       "Сохранить данную страницу вместе с текстом в новый документ DjVu"
     ID_EXPORT_PAGE          "Экспорт данной страницы в файл картинки"
     ID_EXPORT_SELECTION     "Экспорт выделенной части страницы в файл картинки"
     ID_VIEW_BACK            "Перейти назад\nНазад"
@@ -1591,6 +1595,7 @@ END
 STRINGTABLE 
 BEGIN
     IDS_BOOKMARKS_FILTER    "Закладки WinDjView (*.bookmarks)|*.bookmarks|Все файлы (*.*)|*.*||"
+    IDS_SAVE_PAGES_DJVU     "Сохранить страницы в DjVu"
     IDS_EXPORT_BOOKMARKS    "Экспорт закладок и аннотаций"
     IDS_IMPORT_BOOKMARKS    "Импорт закладок и аннотаций"
     IDS_CANNOT_OPEN_BOOKMARKS 

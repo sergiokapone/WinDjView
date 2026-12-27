@@ -585,6 +585,7 @@ LRESULT CThumbnailsView::OnShowSettings(WPARAM wParam, LPARAM lParam)
 	{
 		pPopup->EnableMenuItem(ID_THUMBNAILS_PRINT, MF_BYCOMMAND | MF_DISABLED | MF_GRAYED);
 		pPopup->EnableMenuItem(ID_THUMBNAILS_EXPORT, MF_BYCOMMAND | MF_DISABLED | MF_GRAYED);
+		pPopup->EnableMenuItem(ID_THUMBNAILS_SAVE_DJVU, MF_BYCOMMAND | MF_DISABLED | MF_GRAYED);
 	}
 
 	int nID = ::TrackPopupMenuEx(pPopup->m_hMenu, TPM_LEFTBUTTON | TPM_RIGHTBUTTON | TPM_RETURNCMD,
@@ -598,6 +599,8 @@ LRESULT CThumbnailsView::OnShowSettings(WPARAM wParam, LPARAM lParam)
 		PrintSelectedPages();
 	else if (nID == ID_THUMBNAILS_EXPORT)
 		ExportSelectedPages();
+	else if (nID == ID_THUMBNAILS_SAVE_DJVU)
+		SaveSelectedPages();
 	else if (nID == ID_EXPORT_ALL_PAGES)
 		ExportAllPages();
 
@@ -1091,6 +1094,16 @@ void CThumbnailsView::ExportSelectedPages()
 			selection.insert(nPage);
 
 	UpdateObservers(PageRangeMsg(EXPORT_PAGES, selection));
+}
+
+void CThumbnailsView::SaveSelectedPages()
+{
+	set<int> selection;
+	for (int nPage = 0; nPage < m_nPageCount; ++nPage)
+		if (m_pages[nPage].bSelected)
+			selection.insert(nPage);
+
+	UpdateObservers(PageRangeMsg(SAVE_PAGES_DJVU, selection));
 }
 
 void CThumbnailsView::ExportAllPages()

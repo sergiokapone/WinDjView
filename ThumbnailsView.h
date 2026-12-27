@@ -102,6 +102,7 @@ protected:
 	void UpdateAllThumbnails();
 	void PrintSelectedPages();
 	void ExportSelectedPages();
+	void SaveSelectedPages();
 	void ExportAllPages();
 
 	struct Page

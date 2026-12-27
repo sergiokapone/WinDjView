@@ -20,6 +20,7 @@
 #include "DjVuSource.h"
 #include "XMLParser.h"
 #include "libdjvu/DjVmDir.h"
+#include "libdjvu/DjVuDocEditor.h"
 //#include "DocPropertiesDlg.h"
 
 
@@ -1804,6 +1805,86 @@ PageInfo DjVuSource::ReadPageInfo(int nPage, bool bNeedText, bool bNeedAnno)
 	}
 
 	return pageInfo;
+}
+
+bool DjVuSource::SavePagesAs(const CString& strFileName, const set<int>& pages)
+{
+	TCHAR szTarget[MAX_PATH] = { 0 };
+	DWORD nLength = ::GetFullPathName(strFileName, MAX_PATH, szTarget, NULL);
+	if (pages.empty() || nLength == 0 || nLength >= MAX_PATH)
+		return false;
+
+	// Do not replace a file which is shown now, by this or another window
+	{
+		CSingleLock lock(&openDocumentsLock, true);
+		map<CString, DjVuSource*>::iterator it;
+		for (it = openDocuments.begin(); it != openDocuments.end(); ++it)
+			if (AfxComparePath(it->first, szTarget))
+				return false;
+	}
+
+	// An existing file is replaced only after everything has been written
+	CString strTemp;
+	int nSlash = CString(szTarget).ReverseFind('\\');
+	if (!::GetTempFileName(CString(szTarget).Left(nSlash + 1), _T("wdv"), 0, strTemp.GetBuffer(MAX_PATH)))
+		return false;
+	strTemp.ReleaseBuffer();
+
+	bool bResult = false;
+	try
+	{
+		m_pDjVuDoc->wait_for_complete_init();
+
+		GList<int> pageList;
+		for (set<int>::const_iterator it = pages.begin(); it != pages.end(); ++it)
+			pageList.append(*it);
+
+		GURL urlSource = GURL::Filename::UTF8(MakeUTF8String(m_strFileName));
+		GURL urlTemp = GURL::Filename::UTF8(MakeUTF8String(strTemp));
+		{
+			GP<DjVuDocEditor> pEditor = DjVuDocEditor::create_wait(urlSource);
+			GP<ByteStream> pStream = ByteStream::create();
+			pEditor->save_pages_as(pStream, pageList);
+			pStream->seek(0);
+
+			// The library silently skips the files it cannot find
+			GP<DjVuDocument> pCheck = DjVuDocument::create(pStream);
+			bResult = pCheck->wait_for_complete_init()
+					&& pCheck->get_pages_num() == static_cast<int>(pages.size());
+			for (int i = 0; bResult && i < pCheck->get_pages_num(); ++i)
+			{
+				GPList<DjVuFile> files = pCheck->get_djvu_file(i)->get_included_files(false);
+				for (GPosition pos = files; pos; ++pos)
+				{
+					if (!pCheck->get_djvm_dir()->id_to_file(files[pos]->get_url().fname()))
+						bResult = false;
+				}
+			}
+
+			if (bResult)
+			{
+				pStream->seek(0);
+				GP<ByteStream> pFile = ByteStream::create(urlTemp, "wb");
+				pFile->copy(*pStream);
+				pFile->flush();
+			}
+		}
+
+		// Close open files for this url
+		if (bResult)
+			DataPool::load_file(GURL::Filename::UTF8(MakeUTF8String(CString(szTarget))));
+	}
+	catch (GException&)
+	{
+		bResult = false;
+	}
+
+	if (bResult)
+		bResult = !!::MoveFileEx(strTemp, szTarget, MOVEFILE_REPLACE_EXISTING);
+	if (!bResult)
+		::DeleteFile(strTemp);
+
+	return bResult;
 }
 
 bool DjVuSource::SaveAs(const CString& strFileName)
