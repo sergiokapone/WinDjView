@@ -262,6 +262,7 @@ BEGIN_MESSAGE_MAP(CDjVuView, CMyScrollView)
 	ON_UPDATE_COMMAND_UI(ID_ANNOTATION_DELETE_ALL, OnUpdateDeleteAnnotationAll)
 	ON_COMMAND(ID_ANNOTATION_EDIT, OnEditAnnotation)
 	ON_COMMAND(ID_BOOKMARK_ADD, OnAddBookmark)
+	ON_COMMAND(ID_OUTLINE_ADD, OnAddOutlineItem)
 	ON_COMMAND(ID_BOOKMARK_DELETE_ALL, OnDeleteAllBookmarks)
 	ON_UPDATE_COMMAND_UI(ID_BOOKMARK_DELETE_ALL, OnUpdateDeleteAllBookmarks)
 	ON_COMMAND(ID_ZOOM_TO_SELECTION, OnZoomToSelection)
@@ -8933,6 +8934,64 @@ void CDjVuView::OnDeleteAllBookmarks()
 void CDjVuView::OnUpdateDeleteAllBookmarks(CCmdUI* pCmdUI)
 {
 	pCmdUI->Enable(GetMDIChild()->HasBookmarksTree() && GetMDIChild()->GetBookmarksTree(false)->GetBookmarksCount() > 0);
+}
+
+void CDjVuView::OnAddOutlineItem()
+{
+	if (!m_pSource->CanEdit())
+	{
+		AfxMessageBox(IDS_CANNOT_EDIT_DOCUMENT, MB_ICONINFORMATION | MB_OK);
+		return;
+	}
+
+	// Use the selected text as the title
+	int nPage = m_nPage;
+	CBookmarkDlg dlg(IDS_ADD_OUTLINE_ITEM);
+	if (m_bHasSelection)
+	{
+		Bookmark bookmark;
+		CreateBookmarkFromSelection(bookmark);
+		dlg.m_strTitle = MakeCString(bookmark.strTitle);
+		nPage = bookmark.nPage;
+	}
+	else if (m_bPopupMenu && m_nClickedPage != -1)
+	{
+		nPage = m_nClickedPage;
+	}
+
+	if (dlg.DoModal() != IDOK)
+		return;
+
+	dlg.m_strTitle.Replace(_T("\r\n"), _T(" "));
+	dlg.m_strTitle.Trim();
+	if (dlg.m_strTitle.IsEmpty())
+		return;
+
+	OutlineItem item;
+	item.strTitle = MakeUTF8String(dlg.m_strTitle);
+	item.strURL = GUTF8String("#") + GUTF8String(nPage + 1);
+
+	vector<OutlineItem> items;
+	m_pSource->GetOutline(items);
+	TextPath path;
+	bool bPositions = AttachPositions(items);
+	m_pSource->FindOutlinePlace(items, nPage, path);
+	bool bAdded = bPositions && InsertOutlineItem(items, path, item);
+	DetachPositions(items);
+	if (!bAdded || !m_pSource->SetOutline(items))
+	{
+		AfxMessageBox(IDS_OUTLINE_TOO_LARGE, MB_ICONEXCLAMATION | MB_OK);
+		return;
+	}
+
+	CMDIChild* pMDIChild = GetMDIChild();
+	if (pMDIChild->GetContentsTree() == NULL && m_nType == Normal)
+		pMDIChild->CreateContentsTree()->AddObserver(this);
+	if (pMDIChild->GetContentsTree() != NULL)
+	{
+		pMDIChild->GetNavPane()->ActivateTab(pMDIChild->GetContentsTree());
+		pMDIChild->GetContentsTree()->ShowOutlineItem(path);
+	}
 }
 
 void CDjVuView::OnAddBookmark()

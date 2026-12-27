@@ -294,6 +294,9 @@ public:
 	void SetTextZones(int nPage, const TextZone& root);
 	void GetOutline(vector<OutlineItem>& items);
 	bool SetOutline(const vector<OutlineItem>& items);
+	// Finds the item after which an item for this page should be added; empty
+	// if it should be the first
+	void FindOutlinePlace(vector<OutlineItem>& items, int nPage, TextPath& path);
 	bool CanUndo() const { return !m_undo.empty(); }
 	void Undo();
 	void DiscardChanges() { m_bModified = false; }

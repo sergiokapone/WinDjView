@@ -955,6 +955,92 @@ static void TestWriteEdited()
 	DeleteFile(strSingle);
 }
 
+static string OutlineText(const vector<OutlineItem>& items)
+{
+	string result;
+	for (size_t i = 0; i < items.size(); ++i)
+	{
+		result += string(i > 0 ? " " : "") + (const char*) items[i].strTitle;
+		if (!items[i].children.empty())
+			result += "(" + OutlineText(items[i].children) + ")";
+	}
+	return result;
+}
+
+static void TestOutlineEditing()
+{
+	vector<OutlineItem> sample, items;
+	sample.push_back(Item("a", "#1"));
+	sample[0].children.push_back(Item("b", "#2"));
+	sample[0].children.push_back(Item("c", "#3"));
+	sample.push_back(Item("d", "#5"));
+
+	TextPath path;
+	items = sample;
+	CHECK(OutlineText(items) == "a(b c) d");
+	CHECK(MoveOutlineItem(items, path = Path(0, 1), MoveUp) && path == Path(0, 0));
+	CHECK(OutlineText(items) == "a(c b) d");
+	CHECK(!MoveOutlineItem(items, path, MoveUp) && !MoveOutlineItem(items, path, MoveIn));
+	CHECK(MoveOutlineItem(items, path, MoveDown) && OutlineText(items) == "a(b c) d");
+	CHECK(MoveOutlineItem(items, path, MoveOut) && path == Path(1));
+	CHECK(OutlineText(items) == "a(b) c d");
+	CHECK(!MoveOutlineItem(items, path, MoveOut));
+	CHECK(MoveOutlineItem(items, path, MoveIn) && path == Path(0, 1));
+	CHECK(MoveOutlineItem(items, path = Path(0), MoveDown) && OutlineText(items) == "d a(b c)");
+	CHECK(MoveOutlineItem(items, path = Path(1), MoveIn) && OutlineText(items) == "d(a(b c))");
+	CHECK(!MoveOutlineItem(items, path = Path(5), MoveUp) && !MoveOutlineItem(items, path = Path(), MoveUp));
+
+	items = sample;
+	CHECK(InsertOutlineItem(items, path = Path(0, 0), Item("x", "#2")) && path == Path(0, 1));
+	CHECK(InsertOutlineItem(items, path = Path(), Item("y", "#1")) && path == Path(0));
+	CHECK(OutlineText(items) == "y a(b x c) d");
+	CHECK(!InsertOutlineItem(items, path = Path(7), Item("z", "#1")));
+	CHECK(DeleteOutlineItem(items, path = Path(2)) && path == Path(1));
+	CHECK(DeleteOutlineItem(items, path = Path(1, 2)) && path == Path(1, 1));
+	CHECK(DeleteOutlineItem(items, path) && DeleteOutlineItem(items, path) && path == Path(1));
+	CHECK(OutlineText(items) == "y a");
+	CHECK(DeleteOutlineItem(items, path) && DeleteOutlineItem(items, path) && path.empty() && items.empty());
+
+	// Exact places follow their items
+	items = sample;
+	items.push_back(Item("bookmarks_showposition", ""));
+	const char* positions[] = { "10,20", "t5,6", "0", "7,8", "2*1;2;3;4" };
+	for (int i = 0; i < 5; ++i)
+		items.back().children.push_back(Item(positions[i], ""));
+	const string before = OutlineText(items);
+	CHECK(AttachPositions(items) && OutlineText(items) == "a(b c) d");
+	vector<OutlineItem> same = items;
+	DetachPositions(same);
+	CHECK(OutlineText(same) == before);
+	CHECK(MoveOutlineItem(items, path = Path(1), MoveUp));
+	CHECK(InsertOutlineItem(items, path, Item("new", "#4")));
+	DetachPositions(items);
+	CHECK(OutlineText(items) == "d new a(b c) bookmarks_showposition(7,8 0 10,20 t5,6 0 4*1;2;3;4)");
+	items = sample;
+	CHECK(AttachPositions(items));
+	DetachPositions(items);
+	CHECK(OutlineText(items) == "a(b c) d");
+
+	// Place for a new item
+	DjVuSource* p = DjVuSource::FromFile(_T("data\\djvu2spec.djvu"));
+	items = sample;
+	p->FindOutlinePlace(items, 0, path);
+	CHECK(path == Path(0));
+	p->FindOutlinePlace(items, 1, path);
+	CHECK(path == Path(0, 0));
+	p->FindOutlinePlace(items, 3, path);
+	CHECK(path == Path(0, 1));
+	p->FindOutlinePlace(items, 30, path);
+	CHECK(path == Path(1));
+	items[0].strURL = "#2";
+	p->FindOutlinePlace(items, 0, path);
+	CHECK(path.empty());
+	items.clear();
+	p->FindOutlinePlace(items, 0, path);
+	CHECK(path.empty());
+	p->Release();
+}
+
 struct ChangeCounter : public Observer
 {
 	ChangeCounter() : nText(0), nOutline(0) {}
@@ -1108,7 +1194,11 @@ static void TestTruncatedDocuments()
 
 static DWORD WINAPI WatchdogProc(void*)
 {
+#ifdef __SANITIZE_ADDRESS__
+	::Sleep(400000);
+#else
 	::Sleep(90000);
+#endif
 	printf("  TIMEOUT: the last test does not finish\n");
 	::ExitProcess(2);
 	return 0;
@@ -1177,14 +1267,22 @@ int wmain(int argc, wchar_t** argv)
 		{ "Save pages", TestSavePages },
 		{ "Text zones", TestTextZones },
 		{ "Write edited", TestWriteEdited },
+		{ "Outline editing", TestOutlineEditing },
 		{ "Source editing", TestSourceEditing },
 		{ "Damaged documents", TestDamagedDocuments },
 		{ "Truncated documents", TestTruncatedDocuments },
 	};
+	// "--part 0 3", "--part 1 3" and "--part 2 3" together run everything
+	bool bPart = (argc > 3 && wcscmp(argv[1], L"--part") == 0 && _wtoi(argv[3]) > 0);
 	for (size_t i = 0; i < sizeof(tests)/sizeof(tests[0]); ++i)
 	{
+		if (bPart && static_cast<int>(i % _wtoi(argv[3])) != _wtoi(argv[2]))
+			continue;
+		DWORD dwStart = ::GetTickCount();
 		printf("%s\n", tests[i].name);
 		tests[i].func();
+		if (::GetTickCount() - dwStart > 5000)
+			printf("  %u s\n", (::GetTickCount() - dwStart) / 1000);
 	}
 	printf("\n%d checks, %d failed\n", g_nChecks, g_nFailed);
 	return g_nFailed == 0 ? 0 : 1;

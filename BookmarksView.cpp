@@ -45,7 +45,7 @@ BEGIN_MESSAGE_MAP(CBookmarksView, CMyTreeView)
 END_MESSAGE_MAP()
 
 CBookmarksView::CBookmarksView(DjVuSource* pSource)
-	: m_bEnableEditing(false), m_pSource(pSource)
+	: m_bEnableEditing(false), m_bOutline(false), m_pSource(pSource)
 {
 }
 
@@ -102,7 +102,14 @@ void CBookmarksView::LoadContents()
 	m_links.clear();
 	m_contents.clear();
 
-	const GPList<DjVmNav::DjVuBookMark>& bookmarks = m_pSource->GetContents()->getBookMarkList();
+	GP<DjVmNav> pContents = m_pSource->GetContents();
+	if (pContents == NULL || pContents->getBookMarkList().size() == 0)
+	{
+		EndBatchUpdate();
+		return;
+	}
+
+	const GPList<DjVmNav::DjVuBookMark>& bookmarks = pContents->getBookMarkList();
 	GPosition pos = bookmarks;
 	AddBookmarks(bookmarks, TVI_ROOT, pos, bookmarks.size());
 	
@@ -132,14 +139,16 @@ void CBookmarksView::AddShowpositionToContents(TreeNode* pParentNode, int nCount
 			break;
 	}
 	vector <ShowPosition> vShowPosition;
-	vShowPosition.resize(nCount - strList.size() - 1);
+	vShowPosition.resize(max(0, nCount - (int) strList.size() - 1));
+	if (vShowPosition.empty())
+		return;
 	
 	for (list<CString>::iterator itList = strList.begin(); itList != strList.end(); ++itList, ++i)
 	{
 		int nItemPos = -1;
 		CString strText = (*itList).Trim();
 		strText.Replace(_T(","),_T(";"));
-		if (strText[0] == 't')
+		if (i < (int) vShowPosition.size() && strText[0] == 't')
 		{
 			vShowPosition[i].type = text;
 			strText.Replace(_T("t"),_T(""));
@@ -158,6 +167,8 @@ void CBookmarksView::AddShowpositionToContents(TreeNode* pParentNode, int nCount
 			else
 				continue;
 		}
+		if (nItemPos >= (int) vShowPosition.size() || nItemPos < 0 && i >= (int) vShowPosition.size())
+			continue;
 
 		nPos = strText.Find(';');
 		if (nPos != -1)
@@ -309,6 +320,9 @@ int CBookmarksView::SearchInContents(GUTF8String& strFind, BOOL& MatchCase, BOOL
 	bool hitBeforeSel = false;
 	bool hitAfterSel = false;
 	bool firstEntry = true;
+
+	if (m_links.empty())
+		return 0;
 
 	HTREEITEM selItem = GetSelectedItem();
 
@@ -594,6 +608,18 @@ void CBookmarksView::OnUpdate(const Observable* source, const Message* message)
 void CBookmarksView::OnContextMenu(CWnd* pWnd, CPoint point)
 {
 	TreeNode* pNode = m_pSelection;
+	if (m_bOutline && pWnd == this)
+	{
+		CRect rcView = ::GetClientRect(this);
+		ClientToScreen(rcView);
+		if (!rcView.PtInRect(point) && pNode != NULL && pNode != m_pRoot)
+		{
+			point = CPoint(pNode->rcLabel.left + 2, pNode->rcLabel.bottom)
+					+ rcView.TopLeft() - GetScrollPosition();
+		}
+		ShowOutlineMenu(pNode, point);
+		return;
+	}
 	if (!m_bEnableEditing || pNode == NULL || pNode == m_pRoot)
 		return;
 
@@ -643,6 +669,248 @@ void CBookmarksView::OnContextMenu(CWnd* pWnd, CPoint point)
 		MoveBookmark(pNode, nCommand == ID_BOOKMARK_MOVEUP);
 		break;
 	}
+}
+
+void CBookmarksView::Clear()
+{
+	BeginBatchUpdate();
+	DeleteAllItems();
+	m_links.clear();
+	EndBatchUpdate();
+}
+
+TextPath CBookmarksView::GetOutlinePath(TreeNode* pNode) const
+{
+	TextPath path;
+	for (; pNode != NULL && pNode != m_pRoot; pNode = pNode->pParent)
+	{
+		int nIndex = 0;
+		for (TreeNode* pPrev = pNode->pParent->pChild; pPrev != pNode; pPrev = pPrev->pNext)
+			++nIndex;
+		path.insert(path.begin(), nIndex);
+	}
+	return path;
+}
+
+CBookmarksView::TreeNode* CBookmarksView::FindOutlineNode(const TextPath& path) const
+{
+	TreeNode* pNode = m_pRoot;
+	for (size_t i = 0; i < path.size() && pNode != NULL; ++i)
+	{
+		pNode = pNode->pChild;
+		for (int j = 0; j < path[i] && pNode != NULL; ++j)
+			pNode = pNode->pNext;
+	}
+	return pNode == m_pRoot ? NULL : pNode;
+}
+
+void CBookmarksView::ReloadContents()
+{
+	TextPath selected = GetOutlinePath(m_pSelection);
+
+	// Items can be moved, so remember them by their titles
+	set<pair<CString, CString> > expanded;
+	vector<TreeNode*> nodes(1, m_pRoot);
+	while (!nodes.empty())
+	{
+		TreeNode* pNode = nodes.back();
+		nodes.pop_back();
+		if (pNode != m_pRoot && !pNode->bCollapsed)
+			expanded.insert(make_pair(pNode->strLabel, pNode->nLink));
+		for (TreeNode* pChild = pNode->pChild; pChild != NULL; pChild = pChild->pNext)
+			nodes.push_back(pChild);
+	}
+
+	LoadContents();
+
+	BeginBatchUpdate();
+	nodes.push_back(m_pRoot);
+	while (!nodes.empty())
+	{
+		TreeNode* pNode = nodes.back();
+		nodes.pop_back();
+		if (pNode != m_pRoot && pNode->HasChildren()
+				&& expanded.find(make_pair(pNode->strLabel, pNode->nLink)) != expanded.end())
+			ExpandNode(pNode);
+		for (TreeNode* pChild = pNode->pChild; pChild != NULL; pChild = pChild->pNext)
+			nodes.push_back(pChild);
+	}
+	EndBatchUpdate();
+	ShowOutlineItem(selected);
+	Invalidate();
+}
+
+bool CBookmarksView::ApplyOutline(vector<OutlineItem>& items, const TextPath& path)
+{
+	DetachPositions(items);
+	if (!m_pSource->SetOutline(items))
+	{
+		AfxMessageBox(IDS_OUTLINE_TOO_LARGE, MB_ICONEXCLAMATION | MB_OK);
+		return false;
+	}
+
+	// The tree is already loaded again
+	ShowOutlineItem(path);
+	return true;
+}
+
+void CBookmarksView::ShowOutlineItem(const TextPath& path)
+{
+	// The item or its closest parent which exists
+	TextPath current = path;
+	TreeNode* pNode = FindOutlineNode(current);
+	while (pNode == NULL && !current.empty())
+	{
+		current.pop_back();
+		pNode = FindOutlineNode(current);
+	}
+	if (pNode != NULL)
+	{
+		ExpandParent(reinterpret_cast<HTREEITEM>(pNode));
+		SelectNode(pNode);
+	}
+}
+
+void CBookmarksView::ShowOutlineMenu(TreeNode* pNode, CPoint point)
+{
+	CMenu menu;
+	menu.LoadMenu(IDR_POPUP);
+	CMenu* pPopup = menu.GetSubMenu(6);
+	ASSERT(pPopup != NULL);
+
+	vector<OutlineItem> items;
+	m_pSource->GetOutline(items);
+	AttachPositions(items);
+	TextPath path = GetOutlinePath(pNode);
+
+	static const UINT nMoves[] = { ID_BOOKMARK_MOVEUP, ID_BOOKMARK_MOVEDOWN, ID_OUTLINE_IN, ID_OUTLINE_OUT };
+	for (int i = 0; i < 4; ++i)
+	{
+		vector<OutlineItem> copy = items;
+		TextPath copyPath = path;
+		if (!MoveOutlineItem(copy, copyPath, static_cast<OutlineMove>(MoveUp + i)))
+			pPopup->EnableMenuItem(nMoves[i], MF_BYCOMMAND | MF_DISABLED | MF_GRAYED);
+	}
+	if (path.empty())
+	{
+		pPopup->EnableMenuItem(ID_BOOKMARK_RENAME, MF_BYCOMMAND | MF_DISABLED | MF_GRAYED);
+		pPopup->EnableMenuItem(ID_BOOKMARK_DELETE, MF_BYCOMMAND | MF_DISABLED | MF_GRAYED);
+		pPopup->EnableMenuItem(ID_BOOKMARK_SETDESTINATION, MF_BYCOMMAND | MF_DISABLED | MF_GRAYED);
+	}
+	if (!m_pSource->CanUndo())
+		pPopup->EnableMenuItem(ID_EDIT_UNDO, MF_BYCOMMAND | MF_DISABLED | MF_GRAYED);
+
+	int nCommand = pPopup->TrackPopupMenu(TPM_LEFTBUTTON | TPM_RIGHTBUTTON | TPM_RETURNCMD,
+			point.x, point.y, this);
+	if (nCommand == ID_EDIT_UNDO)
+		m_pSource->Undo();
+	else if (nCommand != 0)
+		OnOutlineCommand(nCommand);
+}
+
+void CBookmarksView::OnOutlineCommand(int nCommand)
+{
+	if (!m_pSource->CanEdit())
+	{
+		AfxMessageBox(IDS_CANNOT_EDIT_DOCUMENT, MB_ICONINFORMATION | MB_OK);
+		return;
+	}
+
+	vector<OutlineItem> items;
+	m_pSource->GetOutline(items);
+	bool bPositions = AttachPositions(items);
+	TextPath path = GetOutlinePath(m_pSelection);
+	OutlineItem* pItem = FindOutlineItem(items, path);
+
+	CDjVuView* pView = (CDjVuView*) GetTopLevelFrame()->GetActiveView();
+	GUTF8String strCurrentPage = GUTF8String("#") + GUTF8String(pView != NULL ? pView->GetCurrentPage() + 1 : 1);
+	bool bChanged = false;
+
+	if (nCommand == ID_OUTLINE_ADD || nCommand == ID_BOOKMARK_RENAME)
+	{
+		bool bAdd = (nCommand == ID_OUTLINE_ADD);
+		if (!bAdd && pItem == NULL)
+			return;
+		CBookmarkDlg dlg(bAdd ? IDS_ADD_OUTLINE_ITEM : IDS_RENAME_OUTLINE_ITEM);
+		if (!bAdd)
+			dlg.m_strTitle = MakeCString(pItem->strTitle);
+		if (dlg.DoModal() == IDOK)
+		{
+			dlg.m_strTitle.Replace(_T("\r\n"), _T(" "));
+			dlg.m_strTitle.Trim();
+			GUTF8String strTitle = MakeUTF8String(dlg.m_strTitle);
+			if (bAdd && strTitle.length() > 0 && bPositions)
+			{
+				OutlineItem item;
+				item.strTitle = strTitle;
+				item.strURL = strCurrentPage;
+				bChanged = InsertOutlineItem(items, path, item);
+			}
+			else if (!bAdd && strTitle.length() > 0 && strTitle != pItem->strTitle)
+			{
+				pItem->strTitle = strTitle;
+				bChanged = true;
+			}
+		}
+		SetFocus();
+	}
+	else if (pItem != NULL && nCommand == ID_BOOKMARK_SETDESTINATION)
+	{
+		pItem->strURL = strCurrentPage;
+		pItem->strPosition = GUTF8String();
+		pItem->regions.clear();
+		bChanged = true;
+	}
+	else if (bPositions)
+	{
+		if (nCommand == ID_BOOKMARK_DELETE)
+			bChanged = DeleteOutlineItem(items, path);
+		else if (nCommand == ID_BOOKMARK_MOVEUP)
+			bChanged = MoveOutlineItem(items, path, MoveUp);
+		else if (nCommand == ID_BOOKMARK_MOVEDOWN)
+			bChanged = MoveOutlineItem(items, path, MoveDown);
+		else if (nCommand == ID_OUTLINE_IN)
+			bChanged = MoveOutlineItem(items, path, MoveIn);
+		else if (nCommand == ID_OUTLINE_OUT)
+			bChanged = MoveOutlineItem(items, path, MoveOut);
+	}
+
+	if (bChanged)
+		ApplyOutline(items, path);
+	else
+		::MessageBeep(MB_OK);
+}
+
+BOOL CBookmarksView::PreTranslateMessage(MSG* pMsg)
+{
+	if (m_bOutline && pMsg->message == WM_KEYDOWN && pMsg->hwnd == m_hWnd)
+	{
+		int nCommand = 0;
+		if (::GetKeyState(VK_CONTROL) < 0 && ::GetKeyState(VK_SHIFT) >= 0)
+		{
+			switch (pMsg->wParam)
+			{
+			case VK_UP: nCommand = ID_BOOKMARK_MOVEUP; break;
+			case VK_DOWN: nCommand = ID_BOOKMARK_MOVEDOWN; break;
+			case VK_RIGHT: nCommand = ID_OUTLINE_IN; break;
+			case VK_LEFT: nCommand = ID_OUTLINE_OUT; break;
+			}
+		}
+		else if (pMsg->wParam == VK_F2)
+			nCommand = ID_BOOKMARK_RENAME;
+		else if (pMsg->wParam == VK_DELETE)
+			nCommand = ID_BOOKMARK_DELETE;
+		else if (pMsg->wParam == VK_INSERT)
+			nCommand = ID_OUTLINE_ADD;
+
+		if (nCommand != 0)
+		{
+			OnOutlineCommand(nCommand);
+			return true;
+		}
+	}
+
+	return CMyTreeView::PreTranslateMessage(pMsg);
 }
 
 LRESULT CBookmarksView::OnShowSettings(WPARAM wParam, LPARAM lParam)

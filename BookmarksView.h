@@ -20,6 +20,7 @@
 
 #include "Global.h"
 #include "MyTreeView.h"
+#include "DocEdit.h"
 class DjVuSource;
 struct Bookmark;
 
@@ -34,6 +35,11 @@ public:
 	CBookmarksView(DjVuSource* pSource);
 	virtual ~CBookmarksView();
 	void LoadContents();
+	// Reads the outline again after a change, keeps expanded items
+	void ReloadContents();
+	void EnableOutlineEditing() { m_bOutline = true; }
+	void Clear();
+	void ShowOutlineItem(const TextPath& path);
 	int SearchInContents(GUTF8String& strFind, BOOL& MatchCase, BOOL& WholeWordsOnly, bool Prev);
 	void SearchAllInContents(CBookmarksView* contentsTree, GUTF8String& strFind, BOOL& MatchCase, BOOL& WholeWordsOnly, int& nResult);
 
@@ -50,6 +56,14 @@ protected:
 	DjVuSource* m_pSource;
 	CImageList m_imageList;
 	bool m_bEnableEditing;
+	bool m_bOutline;
+
+	TextPath GetOutlinePath(TreeNode* pNode) const;
+	TreeNode* FindOutlineNode(const TextPath& path) const;
+	void ShowOutlineMenu(TreeNode* pNode, CPoint point);
+	void OnOutlineCommand(int nCommand);
+	bool ApplyOutline(vector<OutlineItem>& items, const TextPath& path);
+	virtual BOOL PreTranslateMessage(MSG* pMsg);
 
 	void GoToBookmark(HTREEITEM hItem);
 	void AddBookmarks(const GPList<DjVmNav::DjVuBookMark>& bookmarks,

@@ -134,13 +134,7 @@ void CMDIChild::OnInitialUpdate()
 
 	if (pSource->GetContents() != NULL)
 	{
-		m_pContentsTree = new CBookmarksView(pSource);
-		m_pContentsTree->Create(NULL, NULL, WS_CHILD | WS_TABSTOP | TVS_HASLINES
-			| TVS_LINESATROOT | TVS_HASBUTTONS | TVS_DISABLEDRAGDROP
-			| TVS_SHOWSELALWAYS | TVS_TRACKSELECT, CRect(0, 0, 0, 0), &m_navPane, 1);
-		m_navPane.AddTab(LoadString(IDS_CONTENTS_TAB), m_pContentsTree);
-		m_navPane.SetTabSettings(m_pContentsTree, true);
-		m_pContentsTree->LoadContents();
+		CreateContentsTree();
 	}
 
 	if (pSource->IsDictionary())
@@ -243,6 +237,20 @@ CBookmarksView* CMDIChild::GetBMSearchTree(bool bActivate)
 
 
 
+
+CBookmarksView* CMDIChild::CreateContentsTree()
+{
+	ASSERT(m_pContentsTree == NULL);
+	m_pContentsTree = new CBookmarksView(m_pDocument->GetSource());
+	m_pContentsTree->Create(NULL, NULL, WS_CHILD | WS_TABSTOP | TVS_HASLINES
+		| TVS_LINESATROOT | TVS_HASBUTTONS | TVS_DISABLEDRAGDROP
+		| TVS_SHOWSELALWAYS | TVS_TRACKSELECT, CRect(0, 0, 0, 0), &m_navPane, 1);
+	m_navPane.AddTab(LoadString(IDS_CONTENTS_TAB), m_pContentsTree);
+	m_navPane.SetTabSettings(m_pContentsTree, true);
+	m_pContentsTree->EnableOutlineEditing();
+	m_pContentsTree->LoadContents();
+	return m_pContentsTree;
+}
 
 CBookmarksView* CMDIChild::GetBookmarksTree(bool bActivate)
 {
@@ -541,6 +549,14 @@ void CMDIChild::OnUpdate(const Observable* source, const Message* message)
 
 		if (m_pPageIndexWnd != NULL)
 			m_navPane.SetTabName(m_pPageIndexWnd, LoadString(IDS_PAGE_INDEX_TAB));
+	}
+	else if (message->code == OUTLINE_CHANGED)
+	{
+		if (m_pContentsTree != NULL)
+			m_pContentsTree->ReloadContents();
+		// Found items have pointers to the old contents
+		if (m_pBMSearchTree != NULL)
+			m_pBMSearchTree->Clear();
 	}
 	else if (message->code == SIDEBAR_TAB_CHANGED)
 	{

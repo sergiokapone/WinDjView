@@ -782,6 +782,174 @@ static bool CheckPage(const GP<DataPool>& pOld, const GP<DataPool>& pNew, const 
 			&& IsSameZone(pNewText->page_zone, pExpected->page_zone);
 }
 
+static const char s_szShowPosition[] = "bookmarks_showposition";
+
+static void ListOutline(vector<OutlineItem>& items, vector<OutlineItem*>& result)
+{
+	for (size_t i = 0; i < items.size(); ++i)
+	{
+		result.push_back(&items[i]);
+		ListOutline(items[i].children, result);
+	}
+}
+
+bool AttachPositions(vector<OutlineItem>& items)
+{
+	if (items.empty() || items.back().strTitle != GUTF8String(s_szShowPosition) || items.back().children.empty())
+		return true;
+
+	vector<OutlineItem> positions = items.back().children;
+	for (size_t i = 0; i < positions.size(); ++i)
+		if (!positions[i].children.empty())
+			return false;
+
+	items.pop_back();
+	vector<OutlineItem*> all;
+	ListOutline(items, all);
+
+	// Either "place" for the next item or "number*place"
+	size_t nNext = 0;
+	for (size_t i = 0; i < positions.size(); ++i)
+	{
+		const GUTF8String& strText = positions[i].strTitle;
+		int nStar = strText.search('*');
+		if (nStar >= 0)
+		{
+			int nItem = strText.substr(0, nStar).toInt();
+			if (nItem >= 1 && nItem <= static_cast<int>(all.size()))
+				all[nItem - 1]->regions.push_back(strText.substr(nStar + 1, strText.length() - nStar - 1));
+		}
+		else if (nNext < all.size())
+		{
+			all[nNext++]->strPosition = strText;
+		}
+	}
+	return true;
+}
+
+void DetachPositions(vector<OutlineItem>& items)
+{
+	vector<OutlineItem*> all;
+	ListOutline(items, all);
+
+	OutlineItem positions;
+	positions.strTitle = s_szShowPosition;
+	OutlineItem position;
+	size_t nCount = 0;
+	bool bRegions = false;
+	for (size_t i = 0; i < all.size(); ++i)
+	{
+		if (all[i]->strPosition.length() > 0)
+			nCount = i + 1;
+		if (!all[i]->regions.empty())
+			bRegions = true;
+	}
+	if (nCount == 0 && !bRegions)
+		return;
+
+	for (size_t i = 0; i < nCount; ++i)
+	{
+		// Zero means that there is no exact place
+		position.strTitle = (all[i]->strPosition.length() > 0 ? all[i]->strPosition : GUTF8String("0"));
+		positions.children.push_back(position);
+	}
+	for (size_t i = 0; i < all.size(); ++i)
+	{
+		for (size_t j = 0; j < all[i]->regions.size(); ++j)
+		{
+			position.strTitle = GUTF8String(static_cast<int>(i + 1)) + "*" + all[i]->regions[j];
+			positions.children.push_back(position);
+		}
+	}
+	items.push_back(positions);
+}
+
+// The list which has the item with the given path
+static vector<OutlineItem>* FindSiblings(vector<OutlineItem>& items, const TextPath& path)
+{
+	vector<OutlineItem>* pItems = &items;
+	for (size_t i = 0; i < path.size(); ++i)
+	{
+		if (path[i] < 0 || path[i] >= static_cast<int>(pItems->size()))
+			return NULL;
+		if (i + 1 < path.size())
+			pItems = &(*pItems)[path[i]].children;
+	}
+	return path.empty() ? NULL : pItems;
+}
+
+OutlineItem* FindOutlineItem(vector<OutlineItem>& items, const TextPath& path)
+{
+	vector<OutlineItem>* pSiblings = FindSiblings(items, path);
+	return pSiblings != NULL ? &(*pSiblings)[path.back()] : NULL;
+}
+
+bool MoveOutlineItem(vector<OutlineItem>& items, TextPath& path, OutlineMove move)
+{
+	vector<OutlineItem>* pSiblings = FindSiblings(items, path);
+	if (pSiblings == NULL)
+		return false;
+
+	int nIndex = path.back();
+	if (move == MoveUp || move == MoveDown)
+	{
+		int nOther = nIndex + (move == MoveUp ? -1 : 1);
+		if (nOther < 0 || nOther >= static_cast<int>(pSiblings->size()))
+			return false;
+		swap((*pSiblings)[nIndex], (*pSiblings)[nOther]);
+		path.back() = nOther;
+		return true;
+	}
+
+	if (move == MoveIn ? nIndex == 0 : path.size() < 2)
+		return false;
+
+	OutlineItem item = (*pSiblings)[nIndex];
+	pSiblings->erase(pSiblings->begin() + nIndex);
+	if (move == MoveIn)
+	{
+		vector<OutlineItem>& children = (*pSiblings)[nIndex - 1].children;
+		children.push_back(item);
+		path.back() = nIndex - 1;
+		path.push_back(static_cast<int>(children.size()) - 1);
+		return true;
+	}
+
+	path.pop_back();
+	return InsertOutlineItem(items, path, item);
+}
+
+bool DeleteOutlineItem(vector<OutlineItem>& items, TextPath& path)
+{
+	vector<OutlineItem>* pSiblings = FindSiblings(items, path);
+	if (pSiblings == NULL)
+		return false;
+
+	pSiblings->erase(pSiblings->begin() + path.back());
+	if (pSiblings->empty())
+		path.pop_back();
+	else
+		path.back() = min(path.back(), static_cast<int>(pSiblings->size()) - 1);
+	return true;
+}
+
+bool InsertOutlineItem(vector<OutlineItem>& items, TextPath& path, const OutlineItem& item)
+{
+	if (path.empty())
+	{
+		items.insert(items.begin(), item);
+		path.push_back(0);
+		return true;
+	}
+
+	vector<OutlineItem>* pSiblings = FindSiblings(items, path);
+	if (pSiblings == NULL)
+		return false;
+	++path.back();
+	pSiblings->insert(pSiblings->begin() + path.back(), item);
+	return true;
+}
+
 static bool IsSameOutline(const vector<OutlineItem>& a, const vector<OutlineItem>& b)
 {
 	if (a.size() != b.size())

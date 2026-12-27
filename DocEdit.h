@@ -90,6 +90,11 @@ struct OutlineItem
 {
 	GUTF8String strTitle;
 	GUTF8String strURL;
+
+	// Exact place on the page, see AttachPositions()
+	GUTF8String strPosition;
+	vector<GUTF8String> regions;
+
 	vector<OutlineItem> children;
 };
 
@@ -97,6 +102,25 @@ void LoadOutline(const GP<DjVmNav>& pNav, vector<OutlineItem>& items);
 // NULL if the outline is empty or cannot be stored in the file
 GP<DjVmNav> BuildOutline(const vector<OutlineItem>& items);
 bool IsValidOutline(const vector<OutlineItem>& items);
+
+// Some programs keep exact places of items as children of an additional last
+// item "bookmarks_showposition". They refer to other items by their order, so
+// they should be moved to their items before the outline is changed, and put
+// back after that. AttachPositions returns false if they cannot be understood.
+bool AttachPositions(vector<OutlineItem>& items);
+void DetachPositions(vector<OutlineItem>& items);
+
+// Path has indices of items, as for the text
+OutlineItem* FindOutlineItem(vector<OutlineItem>& items, const TextPath& path);
+enum OutlineMove { MoveUp, MoveDown, MoveIn, MoveOut };
+// Up and down: exchange with a sibling. In: becomes the last child of the
+// previous sibling. Out: becomes the next sibling of its parent.
+// The path is changed to the new place.
+bool MoveOutlineItem(vector<OutlineItem>& items, TextPath& path, OutlineMove move);
+bool DeleteOutlineItem(vector<OutlineItem>& items, TextPath& path);
+// Inserts after the item with the given path, or as the first if it is empty.
+// The path is changed to the new item.
+bool InsertOutlineItem(vector<OutlineItem>& items, TextPath& path, const OutlineItem& item);
 
 
 struct DocumentEdits

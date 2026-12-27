@@ -555,6 +555,7 @@ protected:
 	afx_msg void OnUpdateDeleteAnnotationPage(CCmdUI* pCmdUI);
 	afx_msg void OnUpdateDeleteAnnotationAll(CCmdUI* pCmdUI);
 	afx_msg void OnAddBookmark();
+	afx_msg void OnAddOutlineItem();
 	afx_msg void OnDeleteAllBookmarks();
 	afx_msg void OnUpdateDeleteAllBookmarks(CCmdUI* pCmdUI);
 	afx_msg void OnZoomToSelection();

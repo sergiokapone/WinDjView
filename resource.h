@@ -221,6 +221,9 @@
 #define IDS_TEXT_PARAGRAPH              366
 #define IDS_TEXT_LINE                   367
 #define IDS_TEXT_WORD                   368
+#define IDS_ADD_OUTLINE_ITEM            369
+#define IDS_RENAME_OUTLINE_ITEM         370
+#define IDS_OUTLINE_TOO_LARGE           371
 #define IDS_SELECT_EDITOR               354
 #define IDC_COMBO_PRINTER               1000
 #define IDC_COMBO_PAPER                 1001
@@ -538,13 +541,16 @@
 #define IDC_ZONE_SPIN6                  1168
 #define IDC_ZONE_KEEP_SIZE              1169
 #define ID_TEXT_POSITION                33172
+#define ID_OUTLINE_ADD                  33173
+#define ID_OUTLINE_IN                   33174
+#define ID_OUTLINE_OUT                  33175
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        351
-#define _APS_NEXT_COMMAND_VALUE         33173
+#define _APS_NEXT_COMMAND_VALUE         33176
 #define _APS_NEXT_CONTROL_VALUE         1170
 #define _APS_NEXT_SYMED_VALUE           117
 #endif

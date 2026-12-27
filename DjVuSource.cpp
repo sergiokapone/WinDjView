@@ -1912,6 +1912,31 @@ bool DjVuSource::SetOutline(const vector<OutlineItem>& items)
 	return true;
 }
 
+void DjVuSource::FindOutlinePlace(vector<OutlineItem>& items, int nPage, TextPath& path)
+{
+	// The last item, in the order of reading, which is not after this page
+	path.clear();
+	TextPath current(1, 0);
+	while (!current.empty())
+	{
+		OutlineItem* pItem = FindOutlineItem(items, current);
+		if (pItem == NULL)
+		{
+			current.pop_back();
+			if (!current.empty())
+				++current.back();
+			continue;
+		}
+
+		int nItemPage = (pItem->strURL.length() > 0 ? GetUrlToPagenum(pItem->strURL) : -1);
+		if (nItemPage > nPage)
+			break;
+		if (nItemPage >= 0)
+			path = current;
+		current.push_back(0);
+	}
+}
+
 void DjVuSource::Undo()
 {
 	if (m_undo.empty())

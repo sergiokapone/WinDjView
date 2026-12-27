@@ -255,6 +255,7 @@ BEGIN
         MENUITEM "&Crop Pages",                 ID_CROP_PAGES
         MENUITEM SEPARATOR
         MENUITEM "Add &Bookmark...\tCtrl+B",    ID_BOOKMARK_ADD
+        MENUITEM "Add to Con&tents...", ID_OUTLINE_ADD
         MENUITEM "&Delete All Bookmarks...",    ID_BOOKMARK_DELETE_ALL
         MENUITEM SEPARATOR
         MENUITEM "D&elete Annotations In Page", ID_ANNOTATION_DELETE_PAGE
@@ -380,6 +381,7 @@ BEGIN
         MENUITEM "Se&t Pages Color",            ID_SET_PAGES_COLOR
         MENUITEM SEPARATOR
         MENUITEM "Add &Bookmark...",            ID_BOOKMARK_ADD
+        MENUITEM "Add to Con&tents...", ID_OUTLINE_ADD
         MENUITEM SEPARATOR
         MENUITEM "Page &Information...",        ID_PAGE_INFORMATION
         MENUITEM "Crop Pages &Margins",         ID_CROP_PAGES
@@ -427,6 +429,20 @@ BEGIN
         MENUITEM "&Delete\tDel", ID_TEXT_DELETE
         MENUITEM SEPARATOR
         MENUITEM "&Undo Change\tCtrl+Z", ID_EDIT_UNDO
+    END
+    POPUP "Contents"
+    BEGIN
+        MENUITEM "&Rename...\tF2", ID_BOOKMARK_RENAME
+        MENUITEM "&Add Item...\tIns", ID_OUTLINE_ADD
+        MENUITEM "&Delete\tDel", ID_BOOKMARK_DELETE
+        MENUITEM "&Set to Current Page", ID_BOOKMARK_SETDESTINATION
+        MENUITEM SEPARATOR
+        MENUITEM "Move &Up\tCtrl+Up", ID_BOOKMARK_MOVEUP
+        MENUITEM "Move D&own\tCtrl+Down", ID_BOOKMARK_MOVEDOWN
+        MENUITEM "Move &Inside Previous\tCtrl+Right", ID_OUTLINE_IN
+        MENUITEM "Move Ou&tside\tCtrl+Left", ID_OUTLINE_OUT
+        MENUITEM SEPARATOR
+        MENUITEM "U&ndo Change\tCtrl+Z", ID_EDIT_UNDO
     END
 END
 
@@ -1323,6 +1339,9 @@ BEGIN
     ID_TEXT_DELETE "Delete the selected text"
     ID_FILE_SAVE_CHANGES "Save changes to the file, the original is kept with the extension .bak"
     ID_TEXT_POSITION "Edit the selected text and its position on the page"
+    ID_OUTLINE_ADD "Add an item for the current page to the contents of the document"
+    ID_OUTLINE_IN "Make the item a child of the previous one"
+    ID_OUTLINE_OUT "Move the item one level up"
     ID_FILE_SAVE_PAGES      "Save pages with the given numbers to a new DjVu document or to image files"
     ID_FILE_SAVE_COPY_AS    "Save a copy of the active document with a new name\nSave Copy As"
 END
@@ -1670,6 +1689,9 @@ BEGIN
     IDS_TEXT_PARAGRAPH "Paragraph %d"
     IDS_TEXT_LINE "Line %d"
     IDS_TEXT_WORD "Word %d"
+    IDS_ADD_OUTLINE_ITEM "Add to Contents"
+    IDS_RENAME_OUTLINE_ITEM "Rename Item"
+    IDS_OUTLINE_TOO_LARGE "Could not change the contents: there are too many items (at most 255 on one level), or they have an unknown structure."
     IDS_EXPORT_BOOKMARKS    "Export Bookmarks and Annotations"
     IDS_IMPORT_BOOKMARKS    "Import Bookmarks and Annotations"
     IDS_CANNOT_OPEN_BOOKMARKS "Could not open bookmarks file for reading."

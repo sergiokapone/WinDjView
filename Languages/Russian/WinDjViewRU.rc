@@ -255,6 +255,7 @@ BEGIN
         MENUITEM "Обрезать &поля страниц",      ID_CROP_PAGES
         MENUITEM SEPARATOR
         MENUITEM "Добавить &закладку...\tCtrl+B", ID_BOOKMARK_ADD
+        MENUITEM "Добавить в со&держание...", ID_OUTLINE_ADD
         MENUITEM "&Удалить все закладки...",    ID_BOOKMARK_DELETE_ALL
         MENUITEM SEPARATOR
         MENUITEM "У&далить аннотации на странице", ID_ANNOTATION_DELETE_PAGE
@@ -380,6 +381,7 @@ BEGIN
         MENUITEM "У&становить цвет страниц",    ID_SET_PAGES_COLOR
         MENUITEM SEPARATOR
         MENUITEM "Добавить &закладку...",       ID_BOOKMARK_ADD
+        MENUITEM "Добавить в со&держание...", ID_OUTLINE_ADD
         MENUITEM SEPARATOR
         MENUITEM "&Информация о странице",      ID_PAGE_INFORMATION
         MENUITEM "О&брезать поля страниц",      ID_CROP_PAGES
@@ -425,6 +427,20 @@ BEGIN
         MENUITEM "&Текст и размеры...\tCtrl+Enter", ID_TEXT_POSITION
         MENUITEM "&Объединить со следующим\tCtrl+M", ID_TEXT_MERGE
         MENUITEM "&Удалить\tDel", ID_TEXT_DELETE
+        MENUITEM SEPARATOR
+        MENUITEM "&Отменить правку\tCtrl+Z", ID_EDIT_UNDO
+    END
+    POPUP "Contents"
+    BEGIN
+        MENUITEM "&Переименовать...\tF2", ID_BOOKMARK_RENAME
+        MENUITEM "&Добавить пункт...\tIns", ID_OUTLINE_ADD
+        MENUITEM "У&далить\tDel", ID_BOOKMARK_DELETE
+        MENUITEM "Указать на &текущую страницу", ID_BOOKMARK_SETDESTINATION
+        MENUITEM SEPARATOR
+        MENUITEM "Переместить в&верх\tCtrl+Up", ID_BOOKMARK_MOVEUP
+        MENUITEM "Переместить в&низ\tCtrl+Down", ID_BOOKMARK_MOVEDOWN
+        MENUITEM "Вло&жить в предыдущий\tCtrl+Right", ID_OUTLINE_IN
+        MENUITEM "Поднять на &уровень\tCtrl+Left", ID_OUTLINE_OUT
         MENUITEM SEPARATOR
         MENUITEM "&Отменить правку\tCtrl+Z", ID_EDIT_UNDO
     END
@@ -1327,6 +1343,9 @@ BEGIN
     ID_TEXT_DELETE "Удалить выделенный текст"
     ID_FILE_SAVE_CHANGES "Сохранить изменения в файл, исходный файл останется с расширением .bak"
     ID_TEXT_POSITION "Изменить выделенный текст и его место на странице"
+    ID_OUTLINE_ADD "Добавить пункт для текущей страницы в содержание документа"
+    ID_OUTLINE_IN "Сделать пункт вложенным в предыдущий"
+    ID_OUTLINE_OUT "Поднять пункт на уровень выше"
     ID_FILE_SAVE_PAGES      "Сохранить страницы с указанными номерами в новый документ DjVu или в графические файлы"
     ID_FILE_SAVE_COPY_AS    "Сохранить копию файла"
 END
@@ -1673,6 +1692,9 @@ BEGIN
     IDS_TEXT_PARAGRAPH "Абзац %d"
     IDS_TEXT_LINE "Строка %d"
     IDS_TEXT_WORD "Слово %d"
+    IDS_ADD_OUTLINE_ITEM "Добавить в содержание"
+    IDS_RENAME_OUTLINE_ITEM "Переименовать пункт"
+    IDS_OUTLINE_TOO_LARGE "Не удалось изменить содержание: слишком много пунктов (не больше 255 на одном уровне) или неизвестная структура."
     IDS_EXPORT_BOOKMARKS    "Экспорт закладок и аннотаций"
     IDS_IMPORT_BOOKMARKS    "Импорт закладок и аннотаций"
     IDS_CANNOT_OPEN_BOOKMARKS 

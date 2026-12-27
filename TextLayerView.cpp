@@ -134,6 +134,7 @@ void CTextLayerEdit::AdjustHeight()
 	GetRect(rcOld);
 	if (rcOld != rcText)
 		SetRect(rcText);
+	LineScroll(-GetFirstVisibleLine());
 }
 
 

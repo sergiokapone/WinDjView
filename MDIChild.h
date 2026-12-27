@@ -53,6 +53,7 @@ public:
 
 	CThumbnailsView* GetThumbnailsView() { return m_pThumbnailsView; }
 	CBookmarksView* GetContentsTree() { return m_pContentsTree; }
+	CBookmarksView* CreateContentsTree();
 	CPageIndexWnd* GetPageIndex() { return m_pPageIndexWnd; }
 	CTextLayerView* GetTextLayerView() { return m_pTextLayerView; }
 	bool HasBookmarksTree() const { return m_pBookmarksTree != NULL; }

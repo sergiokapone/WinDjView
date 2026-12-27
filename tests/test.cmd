@@ -1,5 +1,5 @@
 @echo off
-rem Build and run the core tests.  Usage: test.cmd [x64] [asan]
+rem Build and run the core tests.  Usage: test.cmd [x64] [asan] [build]
 setlocal
 set "VCVARS=vcvars32.cmd"
 set "ARCH="
@@ -9,6 +9,7 @@ set "OPTS=/O2 /DNDEBUG"
 for %%A in (%*) do (
 	if /i "%%A"=="x64" set "VCVARS=vcvars64.cmd" & set "ARCH=X64=1" & set "SUF=64" & set "LIBNAME=libdjvu64.lib"
 	if /i "%%A"=="asan" set "ASAN=1"
+	if /i "%%A"=="build" set "NORUN=1"
 )
 call "D:\Programs\Programming\MSVC\%VCVARS%" || exit /b 1
 cd /d "%~dp0"
@@ -25,6 +26,7 @@ nmake /nologo %ARCH% || (popd & exit /b 1)
 popd
 if not exist out\obj%SUF% mkdir out\obj%SUF%
 cl /nologo /utf-8 /MP /MT /W3 /wd4244 /wd4828 /wd4996 /EHsc /GR- %OPTS% %DEFS% /I.. /Foout\obj%SUF%\ %SRC% /Fe%EXE% /link /ltcg ..\libdjvu\%LIBNAME% %LINKOPTS% %LIBS% || exit /b 1
+if defined NORUN exit /b 0
 %EXE%
 exit /b %ERRORLEVEL%
 
@@ -34,5 +36,6 @@ set "EXE=out\tests%SUF%_asan.exe"
 if not exist out\asan%SUF%\lib mkdir out\asan%SUF%\lib
 cl /nologo /c /MP /MT /w /EHsc /GR- /O1 /Zi /FS /fsanitize=address /fno-sanitize-address-vcasan-lib /Fdout\asan%SUF%\ /DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /DHAS_WCTYPE=1 /DTHREADMODEL=0 /DDO_CHANGELOCALE=0 /DNEED_JPEG_DECODER /DWIN32_JPEG /DLIBDJVU_STATIC %DEFS% /Foout\asan%SUF%\lib\ ..\libdjvu\*.cpp || exit /b 1
 cl /nologo /utf-8 /MP /MT /w /EHsc /GR- /O1 /Zi /FS /fsanitize=address /fno-sanitize-address-vcasan-lib /Fdout\asan%SUF%\ /DNDEBUG %DEFS% /I.. /Foout\asan%SUF%\ %SRC% /Fe%EXE% /link out\asan%SUF%\lib\*.obj %LINKOPTS% %LIBS% || exit /b 1
+if defined NORUN exit /b 0
 %EXE%
 exit /b %ERRORLEVEL%
