@@ -92,26 +92,28 @@ void CFullscreenWnd::Show(CDjVuView* pOwner, CDjVuView* pContents)
 
 void CFullscreenWnd::Hide()
 {
-	if (m_pOwner != NULL)
-	{
-		int nPage = m_pView->GetCurrentPage();
-		m_pOwner->UpdatePageInfoFrom(m_pView);
-		m_pOwner->CopyBitmapsFrom(m_pView, true);
+	CDjVuView* pOwner = m_pOwner;
+	CDjVuView* pView = m_pView;
+	m_pView = NULL;
+	m_pOwner = NULL;
 
-		m_pOwner->GoToPage(nPage);
+	if (pOwner != NULL && pView != NULL)
+	{
+		int nPage = pView->GetCurrentPage();
+		pOwner->UpdatePageInfoFrom(pView);
+		pOwner->CopyBitmapsFrom(pView, true);
+
+		pOwner->GoToPage(nPage);
 
 		// Detach view from the document before destroying
-		m_pView->SetDocument(NULL);
-		m_pView->DestroyWindow();
+		pView->SetDocument(NULL);
+		pView->DestroyWindow();
 
-		m_pOwner->GetTopLevelParent()->ShowWindow(SW_SHOW);
-		m_pOwner->GetTopLevelParent()->SetForegroundWindow();
+		pOwner->GetTopLevelParent()->ShowWindow(SW_SHOW);
+		pOwner->GetTopLevelParent()->SetForegroundWindow();
 	}
 
 	ShowWindow(SW_HIDE);
-
-	m_pView = NULL;
-	m_pOwner = NULL;
 }
 
 BOOL CFullscreenWnd::PreTranslateMessage(MSG* pMsg)

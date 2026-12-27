@@ -91,8 +91,8 @@ private:
 	bool skipWhitespace();
 	void readName(wstring& name);
 	void readAttrValue(wstring& text);
-	void readTag(XMLNode& node);
-	void readContents(XMLNode& node);
+	void readTag(XMLNode& node, int nDepth = 0);
+	void readContents(XMLNode& node, int nDepth);
 
 	bool skipString(const char* s);
 	bool skipPI();

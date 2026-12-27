@@ -303,6 +303,7 @@ void CThumbnailsView::OnInitialUpdate()
 	m_displaySettings = *theApp.GetDisplaySettings();
 	m_displaySettings.bScaleColorPnm = false;
 	m_displaySettings.bScaleSubpix = false;
+	m_displaySettings.bWarmPaper = false;
 	m_displaySettings.bChangePagesColor = false;
 	m_displaySettings.bCropPages = false;
 
@@ -868,7 +869,8 @@ void CThumbnailsView::UpdatePage(int nPage, CThumbnailsThread* pThread)
 			  page.szBitmap.cx == m_szThumbnail.cx && page.szBitmap.cy <= m_szThumbnail.cy))
 	{
 		pThread->AddJob(nPage, m_nRotate, m_szThumbnail, m_displaySettings);
-		InvalidatePage(nPage);
+		if (page.pBitmap == NULL)
+			InvalidatePage(nPage);
 	}
 }
 
@@ -1019,6 +1021,7 @@ void CThumbnailsView::SettingsChanged()
 	CDisplaySettings appSettings = *theApp.GetDisplaySettings();
 	appSettings.bScaleColorPnm = false;
 	appSettings.bScaleSubpix = false;
+	appSettings.bWarmPaper = false;
 	appSettings.bChangePagesColor = false;
 	appSettings.bCropPages = false;
 
@@ -1027,9 +1030,15 @@ void CThumbnailsView::SettingsChanged()
 		m_displaySettings = appSettings;
 
 		for (int nPage = 0; nPage < m_nPageCount; ++nPage)
-			m_pages[nPage].DeleteBitmap();
+			m_pages[nPage].bRendered = false;
 
-		UpdateAllThumbnails();
+		if (m_pThread != NULL && m_pIdleThread != NULL)
+		{
+			m_pThread->RejectCurrentJob();
+			m_pIdleThread->RejectCurrentJob();
+		}
+
+		UpdateVisiblePages();
 	}
 }
 

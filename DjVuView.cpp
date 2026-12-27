@@ -339,6 +339,9 @@ CDjVuView::~CDjVuView()
 
 	m_dataLock.Unlock();
 
+	delete m_RedLine;
+	m_RedLine = NULL;
+
 	if (m_pSource != NULL)
 		m_pSource->Release();
 }
@@ -444,18 +447,6 @@ void CDjVuView::OnDraw(CDC* pDC)
 				DrawAnnotation(&m_offscreenDC, redLine, m_RedLine->nPage, false);
 			}
 			//изменение цвета фона
-			if (m_displaySettings.bChangePagesColor)
-			{
-				Annotation pageAnno = Annotation();
-				pageAnno.crFill = m_displaySettings.nPagesColor;
-				pageAnno.fTransparency = m_displaySettings.fPagesColorTransparency;
-				long maxSize = page.info.szPage.cx > page.info.szPage.cy ? page.info.szPage.cx : page.info.szPage.cy;
-				GRect rcPage = GRect(0, 0, maxSize, maxSize);
-				pageAnno.rects.push_back(rcPage);
-				pageAnno.rectBounds = rcPage;
-
-				DrawAnnotation(&m_offscreenDC, pageAnno, nPage, false);
-			}
 
 			// Zone selected in the text layer
 			if (nPage == m_nTextZonePage && page.info.pText != NULL)
@@ -480,26 +471,57 @@ void CDjVuView::OnDraw(CDC* pDC)
 			}
 
 			// Draw selection
-			for (GPosition pos = page.selection; pos; ++pos)
+			if (!page.selection.isempty())
 			{
 				if (!page.bIsFindResult)
 				{
-					GRect rect = page.selection[pos]->rect;
-					CRect rcText = TranslatePageRect(nPage, rect);
-					m_offscreenDC.InvertRect(rcText - ptScroll);
+					vector<CRect> selRects;
+					CRect rcPrev;
+					bool bHasPrev = false;
+					for (GPosition pos = page.selection; pos; ++pos)
+					{
+						GRect rect = page.selection[pos]->rect;
+						CRect rcText = TranslatePageRect(nPage, rect) - ptScroll;
+						if (rcText.IsRectEmpty())
+							continue;
+
+						if (bHasPrev)
+						{
+							int nOverlapTop = max(rcPrev.top, rcText.top);
+							int nOverlapBottom = min(rcPrev.bottom, rcText.bottom);
+							int nMinHeight = min(rcPrev.Height(), rcText.Height());
+							int nMaxHeight = max(rcPrev.Height(), rcText.Height());
+							if (nOverlapBottom - nOverlapTop >= (nMinHeight + 1) / 2 &&
+								rcText.left > rcPrev.right &&
+								rcText.left - rcPrev.right <= nMaxHeight * 6 / 5)
+							{
+								selRects.push_back(CRect(rcPrev.right, nOverlapTop, rcText.left, nOverlapBottom));
+							}
+						}
+
+						selRects.push_back(rcText);
+						rcPrev = rcText;
+						bHasPrev = true;
+					}
+
+					if (!selRects.empty())
+						HighlightSelection(&m_offscreenDC, &selRects[0], selRects.size(), m_displaySettings);
 				}
 				else
 				{
-					GRect rect = page.selection[pos]->rect;
-					rect.inflate(5,5);
-					Annotation pageAnno = Annotation();
-					pageAnno.crFill = 65535;
-					pageAnno.fTransparency = 0.5;
-					pageAnno.nBorderType = 1;
-					pageAnno.crBorder = 255;//(RGB(255, 0, 0))
-					pageAnno.rects.push_back(rect);
-					pageAnno.rectBounds = rect;
-					DrawAnnotation(&m_offscreenDC, pageAnno, nPage, false);
+					for (GPosition pos = page.selection; pos; ++pos)
+					{
+						GRect rect = page.selection[pos]->rect;
+						rect.inflate(5,5);
+						Annotation pageAnno = Annotation();
+						pageAnno.crFill = 65535;
+						pageAnno.fTransparency = 0.5;
+						pageAnno.nBorderType = 1;
+						pageAnno.crBorder = 255;//(RGB(255, 0, 0))
+						pageAnno.rects.push_back(rect);
+						pageAnno.rectBounds = rect;
+						DrawAnnotation(&m_offscreenDC, pageAnno, nPage, false);
+					}
 				}
 			}
 
@@ -761,7 +783,7 @@ void CDjVuView::DrawPage(CDC* pDC, int nPage)
 
 	COLORREF clrWindow = ::GetSysColor(COLOR_WINDOW);
 	if (m_displaySettings.bWarmPaper)
-		clrWindow = RGB(255, 241, 214);
+		clrWindow = m_displaySettings.GetWarmColor();
 	else if (m_displaySettings.bInvertColors)
 		clrWindow = InvertColor(clrWindow);
 
@@ -1768,13 +1790,14 @@ void CDjVuView::UpdatePageCache(const CSize& szViewport, int nPage, bool bUpdate
 	else if (page.rcDisplay.top < nTop + 3*szViewport.cy &&
 			 page.rcDisplay.bottom > nTop - 2*szViewport.cy)
 	{
-		if (page.pBitmap == NULL || page.szBitmap != page.pBitmap->GetSize() && bUpdateImages)
+		if (page.pBitmap == NULL || !page.bBitmapRendered || page.szBitmap != page.pBitmap->GetSize() && bUpdateImages)
 		{
 			if (m_nType == Magnify)
 				CopyBitmapFrom(((CMagnifyWnd*) GetTopLevelParent())->GetOwner(), nPage);
 
 			m_pRenderThread->AddJob(nPage, m_nRotate, page.szBitmap, m_displaySettings, m_nDisplayMode);
-			InvalidatePage(nPage);
+			if (page.pBitmap == NULL)
+				InvalidatePage(nPage);
 		}
 		add.push_back(nPage);
 	}
@@ -1818,13 +1841,14 @@ void CDjVuView::UpdatePageCacheSingle(int nPage, bool bUpdateImages,
 	else if (nPageSize < 3000000 && abs(nPage - m_nPage) <= 2 ||
 			 abs(nPage - m_nPage) <= 1)
 	{
-		if (page.pBitmap == NULL || page.szBitmap != page.pBitmap->GetSize() && bUpdateImages)
+		if (page.pBitmap == NULL || !page.bBitmapRendered || page.szBitmap != page.pBitmap->GetSize() && bUpdateImages)
 		{
 			if (m_nType == Magnify)
 				CopyBitmapFrom(((CMagnifyWnd*) GetTopLevelParent())->GetOwner(), nPage);
 
 			m_pRenderThread->AddJob(nPage, m_nRotate, page.szBitmap, m_displaySettings, m_nDisplayMode);
-			InvalidatePage(nPage);
+			if (page.pBitmap == NULL)
+				InvalidatePage(nPage);
 		}
 		add.push_back(nPage);
 	}
@@ -1866,13 +1890,14 @@ void CDjVuView::UpdatePageCacheFacing(int nPage, bool bUpdateImages,
 	else if (nPageSize < 1500000 && nPage >= m_nPage - 4 && nPage <= m_nPage + 5 ||
 			 nPage >= m_nPage - 2 && nPage <= m_nPage + 3)
 	{
-		if (page.pBitmap == NULL || page.szBitmap != page.pBitmap->GetSize() && bUpdateImages)
+		if (page.pBitmap == NULL || !page.bBitmapRendered || page.szBitmap != page.pBitmap->GetSize() && bUpdateImages)
 		{
 			if (m_nType == Magnify)
 				CopyBitmapFrom(((CMagnifyWnd*) GetTopLevelParent())->GetOwner(), nPage);
 
 			m_pRenderThread->AddJob(nPage, m_nRotate, page.szBitmap, m_displaySettings, m_nDisplayMode);
-			InvalidatePage(nPage);
+			if (page.pBitmap == NULL)
+				InvalidatePage(nPage);
 		}
 		add.push_back(nPage);
 	}
@@ -2271,8 +2296,12 @@ void CDjVuView::OnKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags)
 
 	case 'C':
 	case 'c':
-		m_displaySettings.bChangePagesColor = !m_displaySettings.bChangePagesColor;
-		UpdateLayout();
+		if ((nFlags & 0x4000) == 0 && (::GetKeyState(VK_CONTROL) & 0x8000) == 0 && !bAltPressed)
+		{
+			CDisplaySettings* pDisplaySettings = theApp.GetDisplaySettings();
+			pDisplaySettings->bWarmPaper = !pDisplaySettings->bWarmPaper;
+			theApp.UpdateObservers(APP_SETTINGS_CHANGED);
+		}
 		return;
 
 	case 'R':
@@ -3709,7 +3738,10 @@ void CDjVuView::OnMouseMove(UINT nFlags, CPoint point)
 	{
 		int nCurPage = GetPageNearPoint(point);
 		if (nCurPage == -1)
+		{
+			m_bInsideMouseMove = false;
 			return;
+		}
 
 		int nSelPos = GetTextPosFromPoint(nCurPage, point);
 		bool bInfoLoaded = false;
@@ -5034,7 +5066,7 @@ void CDjVuView::DoExportPage(int nPage, bool bCrop, GRect rect)
 	}
 	if (m_displaySettings.bCropPages)
 	{
-		if (rcCrop.left + rcCrop.left + rcCrop.left + rcCrop.left > 0)
+		if (rcCrop.left + rcCrop.top + rcCrop.right + rcCrop.bottom > 0)
 		{
 			size = CSize(pImage->get_width(), pImage->get_height());
 			if ((m_nRotate + pInfo.nInitialRotate) % 2 != 0)
@@ -5201,7 +5233,7 @@ unsigned int __stdcall CDjVuView::ExportThreadProc(void* pvData)
 		{
 			rcCrop = pInfo.GetCropRect(pView->m_nRotate);
 
-			if (rcCrop.left + rcCrop.left + rcCrop.left + rcCrop.left > 0)
+			if (rcCrop.left + rcCrop.top + rcCrop.right + rcCrop.bottom > 0)
 			{
 				size = CSize(pImage->get_width(), pImage->get_height());
 				if ((pView->m_nRotate + pInfo.nInitialRotate) % 2 != 0)
@@ -5527,7 +5559,7 @@ void CDjVuView::OnFindString()
 
 					DjVuSelection selection;
 					FindSelectionZones(selection, pText, nPos, nSelEnd);
-					int selPos = selection[selection]->text_start;
+					int selPos = (!selection.isempty() ? selection[selection]->text_start : 0);
 					if (selPos > 3 && text[selPos - 1] == 0x0A && text[selPos - 2] == 0x20)
 					{
 						if (text[selPos - 3] == 0x20) 
@@ -5747,7 +5779,12 @@ void CDjVuView::OnFindPrev()
 
 						if (!pDlg->m_bWholeWordsOnly || IsWholeWordsOnly(text, nPos, nPos + strFind.length()))
 							break;
-						nStartPos = nPos;
+						if (nPos == 0)
+						{
+							nPos = -1;
+							break;
+						}
+						nStartPos = nPos - 1;
 					}
 					nSelEnd = nPos + strFind.length();
 				}
@@ -5771,11 +5808,11 @@ void CDjVuView::OnFindPrev()
 							nPos = -1;
 							break;
 						}
-						if (firstPos > 0 && firstPos < nStartPos) 
-							nStartPos = firstPos;
-						if (nStartPos > 0) 
+						if (firstPos > 0)
+							nStartPos = firstPos - 1;
+						if (nStartPos > 0)
 							firstPos = (text.substr(0, nStartPos + 1)).rsearch(subStrFind);
-						else //if (nStartPos == 0) 
+						else //if (nStartPos == 0)
 							firstPos = text.rsearch(subStrFind);
 
 						if (firstPos != -1)
@@ -5833,7 +5870,7 @@ void CDjVuView::OnFindPrev()
 
 					DjVuSelection selection;
 					FindSelectionZones(selection, pText, nPos, nSelEnd);
-					int selPos = selection[selection]->text_start;
+					int selPos = (!selection.isempty() ? selection[selection]->text_start : 0);
 					if (selPos > 3 && text[selPos - 1] == 0x0A && text[selPos - 2] == 0x20)
 					{
 						if (text[selPos - 3] == 0x20) 
@@ -6003,7 +6040,7 @@ void CDjVuView::OnFindAll()
 						//
 							DjVuSelection selection;
 							FindSelectionZones(selection, pText, nPos, nSelEnd);
-							int selPos = selection[selection]->text_start;
+							int selPos = (!selection.isempty() ? selection[selection]->text_start : 0);
 							if (selPos > 3 && text[selPos - 1] == 0x0A && text[selPos - 2] == 0x20)
 							{
 								if (text[selPos - 3] == 0x20) 
@@ -6098,7 +6135,7 @@ void CDjVuView::OnFindAll()
 							//
 							DjVuSelection selection;
 							FindSelectionZones(selection, pText, nPos, nSelEnd);
-							int selPos = selection[selection]->text_start;
+							int selPos = (!selection.isempty() ? selection[selection]->text_start : 0);
 							if (selPos > 3 && text[selPos - 1] == 0x0A && text[selPos - 2] == 0x20)
 							{
 								if (text[selPos - 3] == 0x20) 
@@ -6268,9 +6305,10 @@ void CDjVuView::AddPrevEmptyWord(DjVuSelection& sel, DjVuTXT* pText) const
 	}
 
 	const DjVuTXT::Zone* zone_parent = zone->get_parent();
+	if (!zone_parent || zone_parent->ztype != DjVuTXT::LINE || zone_parent->children.isempty())
+		return;
 	const DjVuTXT::Zone* zone_parent_child = &(zone_parent->children[zone_parent->children]);
-
-	if (!zone_parent || zone_parent->ztype != DjVuTXT::LINE || zone_parent_child != zone)
+	if (zone_parent_child != zone)
 		return;
 	
 	const DjVuTXT::Zone* zone_parent_parent = zone_parent->get_parent();
@@ -6294,6 +6332,8 @@ void CDjVuView::AddPrevEmptyWord(DjVuSelection& sel, DjVuTXT* pText) const
 					break;
 				}
 			}
+			if (!p)
+				return;
 			const DjVuTXT::Zone* prev_zone = &(prev_parent_zone->children[p]);
 			GUTF8String prev_text = pText->textUTF8.substr(prev_zone->text_start, prev_zone->text_length);
 			if (prev_text == "" || MakeCString(prev_text).Trim() == "")
@@ -7292,8 +7332,8 @@ void CDjVuView::GoToURL(const GUTF8String& url, bool bAddHistoryPoint)
 	}
 
 	// Open a web link
-	DWORD dwResult = (DWORD)::ShellExecute(NULL, _T("open"), MakeCString(url), NULL, NULL, SW_SHOW);
-	if (dwResult <= 32) // Failure
+	INT_PTR nResult = reinterpret_cast<INT_PTR>(::ShellExecute(NULL, _T("open"), MakeCString(url), NULL, NULL, SW_SHOW));
+	if (nResult <= 32) // Failure
 	{
 		AfxMessageBox(LoadString(IDS_FAILED_TO_OPEN) + MakeCString(url));
 	}
@@ -7538,7 +7578,8 @@ void CDjVuView::OnEditCopy()
 			memmove(pszUnicodeText, text.c_str(), (nLength + 1)*sizeof(WCHAR));
 
 			// Prepare ANSI text
-			int nSize = WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK | WC_DISCARDNS,
+			DWORD dwFlags = (::GetACP() == CP_UTF8 ? 0 : WC_COMPOSITECHECK | WC_DISCARDNS);
+			int nSize = WideCharToMultiByte(CP_ACP, dwFlags,
 					pszUnicodeText, -1, NULL, 0, NULL, NULL);
 			if (nSize > 0)
 			{
@@ -7546,13 +7587,14 @@ void CDjVuView::OnEditCopy()
 				if (hText != NULL)
 				{
 					LPSTR pszText = (LPSTR)::GlobalLock(hText);
-					WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK | WC_DISCARDNS,
-						pszUnicodeText, -1, pszText, nSize, NULL, NULL);
-					::GlobalUnlock(pszText);
+					if (pszText != NULL)
+						WideCharToMultiByte(CP_ACP, dwFlags,
+							pszUnicodeText, -1, pszText, nSize, NULL, NULL);
+					::GlobalUnlock(hText);
 				}
 			}
 
-			::GlobalUnlock(pszUnicodeText);
+			::GlobalUnlock(hUnicodeText);
 		}
 
 		if (hUnicodeText != NULL)
@@ -7578,7 +7620,7 @@ void CDjVuView::OnEditCopy()
 			CRect rcCrop = pInfo.GetCropRect((m_nRotate + pInfo.nInitialRotate) % 4);
 			if (m_displaySettings.bCropPages)
 			{
-				if (rcCrop.left + rcCrop.left + rcCrop.left + rcCrop.left > 0)
+				if (rcCrop.left + rcCrop.top + rcCrop.right + rcCrop.bottom > 0)
 				{
 					size = CSize(pImage->get_width(), pImage->get_height());
 					if ((m_nRotate + pInfo.nInitialRotate) % 2 != 0)
@@ -7589,18 +7631,20 @@ void CDjVuView::OnEditCopy()
 				rcCrop = CRect(0,0,0,0);
 
 			CDIB* pBitmap = CRenderThread::Render(pImage, size, m_displaySettings, m_nDisplayMode, m_nRotate);
+			if (pBitmap != NULL && pBitmap->m_hObject != NULL)
+			{
+				rcCrop.bottom = size.cy - rcCrop.bottom;
+				rcCrop.right = size.cx - rcCrop.right;
+				CRect rcCorr = TranslatePageRect(m_nSelectionPage, m_rcSelection, false);
+				rcCrop.right = rcCrop.left + rcCorr.right;
+				rcCrop.bottom = rcCrop.top + rcCorr.bottom;
+				rcCrop.left += rcCorr.left;
+				rcCrop.top += rcCorr.top;
 
-			rcCrop.bottom = size.cy - rcCrop.bottom;
-			rcCrop.right = size.cx - rcCrop.right;
-			CRect rcCorr = TranslatePageRect(m_nSelectionPage, m_rcSelection, false);
-			rcCrop.right = rcCrop.left + rcCorr.right;
-			rcCrop.bottom = rcCrop.top + rcCorr.bottom;
-			rcCrop.left += rcCorr.left;
-			rcCrop.top += rcCorr.top;
-
-			CDIB* pCropped = pBitmap->Crop(rcCrop);
-			delete pBitmap;
-			pBitmap = pCropped;
+				CDIB* pCropped = pBitmap->Crop(rcCrop);
+				delete pBitmap;
+				pBitmap = pCropped;
+			}
 
 			if (pBitmap == NULL || pBitmap->m_hObject == NULL)
 			{
@@ -7751,10 +7795,40 @@ void CDjVuView::SettingsChanged()
 {
 	if (m_displaySettings != *theApp.GetDisplaySettings())
 	{
-		bool bOldCropPage = m_displaySettings.bCropPages;
+		CDisplaySettings oldSettings = m_displaySettings;
 		m_displaySettings = *theApp.GetDisplaySettings();
 
-		DeleteBitmaps(bOldCropPage != m_displaySettings.bCropPages);
+		bool bCropChanged = (oldSettings.bCropPages != m_displaySettings.bCropPages);
+		bool bPaletteOnly = !bCropChanged
+			&& oldSettings.bScaleColorPnm == m_displaySettings.bScaleColorPnm
+			&& oldSettings.bScaleSubpix == m_displaySettings.bScaleSubpix
+			&& !oldSettings.bAdjustDisplay && !m_displaySettings.bAdjustDisplay;
+
+		if (bCropChanged)
+		{
+			DeleteBitmaps(true);
+		}
+		else
+		{
+			bool bUpdatedInPlace = false;
+			for (int nPage = 0; nPage < m_nPageCount; ++nPage)
+			{
+				Page& page = m_pages[nPage];
+				if (bPaletteOnly && page.pBitmap != NULL && page.bBitmapRendered
+					&& page.pBitmap->UpdateGrayscalePalette(m_displaySettings))
+				{
+					bUpdatedInPlace = true;
+				}
+				else
+				{
+					page.bBitmapRendered = false;
+				}
+			}
+
+			if (bUpdatedInPlace)
+				InvalidateViewport();
+		}
+
 		m_pRenderThread->RejectCurrentJob();
 		m_nSelectionPage = -1;
 
@@ -7828,7 +7902,7 @@ void CDjVuView::GoToSelection(int nPage, int nStartPos, int nEndPos, bool bIsFin
 	AddHistoryPoint();
 
 	Page& page = m_pages[nPage];
-	bool bInfoLoaded;
+	bool bInfoLoaded = false;
 	CWaitCursor* pWaitCursor = NULL;
 
 	ClearSelection();
@@ -7981,7 +8055,7 @@ void CDjVuView::CopyBitmapsFrom(CDjVuView* pFrom, bool bMove)
 		Page& page = m_pages[nPage];
 		Page& srcPage = pFrom->m_pages[nPage];
 
-		if (page.pBitmap == NULL && srcPage.pBitmap != NULL)
+		if (page.pBitmap == NULL && srcPage.pBitmap != NULL && srcPage.bBitmapRendered)
 		{
 			if (bMove)
 			{
@@ -8006,7 +8080,7 @@ void CDjVuView::CopyBitmapFrom(CDjVuView* pFrom, int nPage)
 	Page& page = m_pages[nPage];
 	Page& srcPage = pFrom->m_pages[nPage];
 
-	if (page.pBitmap == NULL && srcPage.pBitmap != NULL)
+	if (page.pBitmap == NULL && srcPage.pBitmap != NULL && srcPage.bBitmapRendered)
 	{
 		page.pBitmap = CDIB::CreateDIB(srcPage.pBitmap);
 		page.bBitmapRendered = true;
@@ -8857,12 +8931,17 @@ void CDjVuView::OnDeleteAnnotationPage()
 }
 void CDjVuView::OnSetPagesColor()
 {
+	Annotation* pAnno = (m_pClickedAnno != NULL ? m_pClickedAnno : m_pHoverAnno);
+	if (pAnno == NULL)
+		return;
+	double fTransparency = pAnno->fTransparency;
+	COLORREF crFill = pAnno->crFill;
 	if (AfxMessageBox(IDS_PROMPT_SET_PAGES_COLOR, MB_ICONEXCLAMATION | MB_YESNO) == IDYES)
 	{
-		m_displaySettings.fPagesColorTransparency = m_pHoverAnno->fTransparency;
-		m_displaySettings.nPagesColor = m_pHoverAnno->crFill;
-		theApp.GetDisplaySettings()->fPagesColorTransparency = m_pHoverAnno->fTransparency;
-		theApp.GetDisplaySettings()->nPagesColor = m_pHoverAnno->crFill;
+		m_displaySettings.fPagesColorTransparency = fTransparency;
+		m_displaySettings.nPagesColor = crFill;
+		theApp.GetDisplaySettings()->fPagesColorTransparency = fTransparency;
+		theApp.GetDisplaySettings()->nPagesColor = crFill;
 		if (m_displaySettings.bChangePagesColor)
 		{
 			InvalidateViewport();
@@ -9448,9 +9527,9 @@ void CDjVuView::GetTextWithoutHyphen(GUTF8String& text)
 			{
 				nPosIns = nPos + strPrev.length();
 			}
-			for (size_t i = 0; i <= lastPos - nPosIns; ++i)
+			for (size_t i = 0; i < lastPos - nPosIns && i + nPosIns < wtext.length(); ++i)
 			{
-				wchar_t c = i < (int)strLast.length() ? strLast[i] : ' ';
+				wchar_t c = i < strLast.length() ? strLast[i] : ' ';
 				wtext[i + nPosIns] = c;
 			}
 			int sizeInUTF8_2 = (MakeUTF8String(wtext.substr(nPos, lastPos - nPos))).length();
@@ -9497,7 +9576,8 @@ void CDjVuView::OnSelectPage()
 void CDjVuView::OnSelectAll()
 {
 	ClearSelection();
-	CWaitCursor* pWaitCursor = new CWaitCursor();
+	CWaitCursor wait;
+	CWaitCursor* pWaitCursor = &wait;
 	for (int nPage = 0; nPage < m_nPageCount; ++nPage) 
 		SelectPage (nPage, pWaitCursor);
 }
@@ -9509,8 +9589,8 @@ void CDjVuView::OnUpdateSelectAll(CCmdUI* pCmdUI)
 
 void CDjVuView::OnUpdateSelectPage(CCmdUI* pCmdUI)
 {
-	Page& page = m_pages[GetCurrentPage()];
-	pCmdUI->Enable(page.info.bHasText);
+	int nPage = GetCurrentPage();
+	pCmdUI->Enable(nPage >= 0 && nPage < m_nPageCount && m_pages[nPage].info.bHasText);
 }
 
 static void Rotate(const CSize& szPage, int nRotate, GRect& rect)
@@ -9548,9 +9628,12 @@ void CDjVuView::OnCropPages()
 		rcSel = GRect(0, 0, m_pages[nPage].GetSize(0).cx, m_pages[nPage].GetSize(0).cy);
 	}
 
-	PageInfo& pInfo = m_pSource->GetPageInfo(nPage);
+	PageInfo pInfo = m_pSource->GetPageInfo(nPage);
 	CSize szPage(pInfo.szPage);
-	CSize szSourcePage(m_pSource->GetPage(nPage)->get_width(), m_pSource->GetPage(nPage)->get_height());
+	GP<DjVuImage> pImg = m_pSource->GetPage(nPage);
+	if (pImg == NULL)
+		return;
+	CSize szSourcePage(pImg->get_width(), pImg->get_height());
 	CRect rcOldCropRect = pInfo.rcCropPage;
 
 	if (m_nRotate != 0)
@@ -9613,7 +9696,7 @@ void CDjVuView::OnCropPages()
 				swap(nPageFrom, nPageTo);
 			if (nPageFrom < 0)
 				nPageFrom = 0;
-			for (int i = nPageFrom; i < m_nPageCount, i <= nPageTo; ++i)
+			for (int i = nPageFrom; i < m_nPageCount && i <= nPageTo; ++i)
 			{
 				if ((dlg.m_nApplyRange == CCropPagesDlg::OnlyEven && i % 2 == 0) ||
 					(dlg.m_nApplyRange == CCropPagesDlg::OnlyOdd && i % 2 != 0))
@@ -9831,7 +9914,7 @@ CRect CDjVuView::CheckWhiteMargins(int nPage)
 		}
 		if (bottom == nTotalSize)
 		{
-			delete first_pixel;
+			delete[] first_pixel;
 			return rcReturn;
 		}
 		pixel = first_pixel + nTotalSize - 1;
@@ -9893,7 +9976,7 @@ CRect CDjVuView::CheckWhiteMargins(int nPage)
 		}
 		right = nColumns - right;
 
-		delete first_pixel;
+		delete[] first_pixel;
 	}
 
 	int temp;
@@ -9980,7 +10063,7 @@ bool CDjVuView::HasBookmarkPositioning(const Bookmark& bookmark)
 GUTF8String CDjVuView::TextUnderAnno(Page& page, Annotation* anno)
 {
 	GUTF8String strResult;
-	if (page.info.bHasText)
+	if (page.info.bHasText && page.info.pText != NULL)
 	{
 		GUTF8String str;
 		page.info.pText->find_text_with_rect(anno->rectBounds, str);
@@ -10118,7 +10201,7 @@ bool CDjVuView::PtInFindResult(CPoint& point)
 void CDjVuView::SetStrForSearch(int nPage, int nStartPos, int nEndPos)
 {
 	Page& page = m_pages[nPage];
-	if (page.info.bHasText)
+	if (page.info.bHasText && page.info.pText != NULL)
 	{
 		GUTF8String text = page.info.pText->textUTF8.substr(nStartPos, nEndPos - nStartPos);
 		SetStrForSearch(text);
@@ -10141,6 +10224,8 @@ void CDjVuView::ExpandSelection(Bookmark& bkm, DjVuTXT* pText)
 {
 	DjVuSelection sel;
 	FindSelectionZones(sel, pText, bkm.textStart, bkm.textStart + bkm.textLen);
+	if (sel.isempty())
+		return;
 	DjVuTXT::Zone* zone1 = sel[sel];
 	DjVuTXT::Zone* zone2 = sel[sel.lastpos()];
 	bkm.textStart = min(bkm.textStart, zone1->text_start);
@@ -10228,7 +10313,7 @@ void CDjVuView::SelectRectangles(int nPage, const GUTF8String& strText)
 
 	AddHistoryPoint();
 	Page& page = m_pages[nPage];
-	bool bInfoLoaded;
+	bool bInfoLoaded = false;
 	CWaitCursor* pWaitCursor = NULL;
 
 	ClearSelection();

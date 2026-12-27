@@ -23,18 +23,71 @@ struct CDisplaySettings
 	CDisplaySettings() :
 			bAdjustDisplay(false), nBrightness(0), nContrast(0),
 			fGamma(1.0), bScaleColorPnm(false), bScaleSubpix(false),
-			bInvertColors(false), bWarmPaper(false), bChangePagesColor(false), bCropPages(false),
+			bInvertColors(false), bWarmPaper(false), nWarmPaperLevel(100),
+			bChangePagesColor(false), bCropPages(false),
 			nPagesColor(43733), fPagesColorTransparency(0.93){}
 
 	int GetBrightness() const { return bAdjustDisplay ? nBrightness : 0; }
 	int GetContrast() const { return bAdjustDisplay ? nContrast : 0; }
 	double GetGamma() const { return bAdjustDisplay ? fGamma : 1.0; }
+	bool IsInverted() const { return bInvertColors && !bWarmPaper; }
+	int GetWarmGreen() const { return 255 - ((255 - 241) * nWarmPaperLevel + 50) / 100; }
+	int GetWarmBlue() const { return 255 - ((255 - 214) * nWarmPaperLevel + 50) / 100; }
+	COLORREF GetWarmColor() const { return RGB(255, GetWarmGreen(), GetWarmBlue()); }
+
+	void BuildSelectionTables(BYTE* tableRed, BYTE* tableGreen, BYTE* tableBlue) const
+	{
+		if (IsInverted())
+		{
+			// Dark mode (inverted): Screen blend with deep sky blue #2a5686 (hue 211 deg).
+			// Black background -> #2a5686, white text stays pure #ffffff (7.7:1 WCAG AAA contrast).
+			const int nSelR = 42;
+			const int nSelG = 86;
+			const int nSelB = 134;
+			for (int i = 0; i < 256; ++i)
+			{
+				tableRed[i] = static_cast<BYTE>(255 - ((255 - i) * (255 - nSelR) + 127) / 255);
+				tableGreen[i] = static_cast<BYTE>(255 - ((255 - i) * (255 - nSelG) + 127) / 255);
+				tableBlue[i] = static_cast<BYTE>(255 - ((255 - i) * (255 - nSelB) + 127) / 255);
+			}
+		}
+		else
+		{
+			// Light mode: Multiply blend with #b4cfec (RGB 180, 207, 236).
+			// White paper -> #b4cfec, black text stays crisp #000000 (13.2:1 WCAG AAA contrast).
+			// On warm paper, compensate channel multipliers to keep the same 211 deg sky-blue hue.
+			int nMulR = 180;
+			int nMulG = 207;
+			int nMulB = 236;
+			if (bWarmPaper && nWarmPaperLevel > 0)
+			{
+				int nWarmG = GetWarmGreen();
+				int nWarmB = GetWarmBlue();
+				if (nWarmG > 0 && nWarmB > 0)
+				{
+					int nOutB = min(nMulB, nWarmB);
+					int nOutR = (nMulR * nOutB + nMulB / 2) / nMulB;
+					int nOutG = (nMulG * nOutB + nMulB / 2) / nMulB;
+					nMulR = min(255, nOutR);
+					nMulG = min(255, (nOutG * 255 + nWarmG / 2) / nWarmG);
+					nMulB = min(255, (nOutB * 255 + nWarmB / 2) / nWarmB);
+				}
+			}
+			for (int i = 0; i < 256; ++i)
+			{
+				tableRed[i] = static_cast<BYTE>((i * nMulR + 127) / 255);
+				tableGreen[i] = static_cast<BYTE>((i * nMulG + 127) / 255);
+				tableBlue[i] = static_cast<BYTE>((i * nMulB + 127) / 255);
+			}
+		}
+	}
 
 	void Fix()
 	{
 		nBrightness = (nBrightness < -100 || nBrightness > 100 ? 0 : nBrightness);
 		nContrast = (nContrast < -100 || nContrast > 100 ? 0 : nContrast);
 		fGamma = (fGamma < 0.1 || fGamma > 5.0 ? 1.0 : fGamma);
+		nWarmPaperLevel = (nWarmPaperLevel < 0 || nWarmPaperLevel > 100 ? 100 : nWarmPaperLevel);
 	}
 
 	bool operator!=(const CDisplaySettings& rhs) const { return !(*this == rhs); }
@@ -42,14 +95,15 @@ struct CDisplaySettings
 	{
 		return GetBrightness() == rhs.GetBrightness() && GetContrast() == rhs.GetContrast()
 				&& GetGamma() == rhs.GetGamma() && bScaleColorPnm == rhs.bScaleColorPnm
-				&& bScaleSubpix == rhs.bScaleSubpix && bInvertColors == rhs.bInvertColors && bWarmPaper == rhs.bWarmPaper
+				&& bScaleSubpix == rhs.bScaleSubpix && IsInverted() == rhs.IsInverted()
+				&& bWarmPaper == rhs.bWarmPaper && (!bWarmPaper || nWarmPaperLevel == rhs.nWarmPaperLevel)
 				&& bChangePagesColor == rhs.bChangePagesColor && nPagesColor == rhs.nPagesColor
 				&& fPagesColorTransparency == rhs.fPagesColorTransparency && bCropPages == rhs.bCropPages;
 	}
 
 	bool IsAdjusted() const
 	{
-		return bInvertColors || bAdjustDisplay && (nBrightness != 0 || nContrast != 0 || fGamma != 1.0);
+		return IsInverted() || bAdjustDisplay && (nBrightness != 0 || nContrast != 0 || fGamma != 1.0);
 	}
 
 	bool bAdjustDisplay;
@@ -63,6 +117,7 @@ struct CDisplaySettings
 	bool bCropPages;
 	bool bInvertColors;
 	bool bWarmPaper;	// cream paper; overrides inversion
+	int nWarmPaperLevel;	// 0 = white, 100 = RGB(255, 241, 214)
 	int nPagesColor;
 	double fPagesColorTransparency;
 };

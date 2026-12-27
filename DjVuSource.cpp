@@ -68,6 +68,8 @@ int DjVuSource::GetUrlToPagenum(GUTF8String url)
 
 	CString strTitle = MakeCString(url);
 	strTitle.Trim();
+	if (strTitle.IsEmpty())
+		return -1;
 	int nPage = 0;
 	if (CheckMatchTitle(strTitle, nPage, m_nPageCount - 1))
 	{
@@ -482,16 +484,18 @@ static const TCHAR pszAttrNumber[] = _T("number");
 
 GUTF8String PageSettings::GetXML() const
 {
-	GUTF8String result;
+	string result;
+	result.reserve(anno.size() * 256);
 
 	list<Annotation>::const_iterator it;
 	for (it = anno.begin(); it != anno.end(); ++it)
 	{
 		const Annotation& annotation = *it;
-		result += annotation.GetXML();
+		GUTF8String strAnno = annotation.GetXML();
+		result.append((const char*) strAnno, strAnno.length());
 	}
 
-	return result;
+	return result.empty() ? GUTF8String() : GUTF8String(result.c_str(), static_cast<unsigned int>(result.length()));
 }
 
 void PageSettings::Load(const XMLNode& node)
@@ -532,6 +536,8 @@ Bookmark& Bookmark::operator=(const Bookmark& bm)
 	if (this != &bm)
 	{
 		children = bm.children;
+		for (list<Bookmark>::iterator it = children.begin(); it != children.end(); ++it)
+			it->pParent = this;
 		strURL = bm.strURL;
 		strTitle = bm.strTitle;
 		pParent = bm.pParent;
@@ -556,6 +562,10 @@ void Bookmark::swap(Bookmark& bm)
 	if (this != &bm)
 	{
 		children.swap(bm.children);
+		for (list<Bookmark>::iterator it = children.begin(); it != children.end(); ++it)
+			it->pParent = this;
+		for (list<Bookmark>::iterator it = bm.children.begin(); it != bm.children.end(); ++it)
+			it->pParent = &bm;
 		std::swap(strURL, bm.strURL);
 		std::swap(strTitle, bm.strTitle);
 		std::swap(pParent, bm.pParent);
@@ -573,46 +583,56 @@ void Bookmark::swap(Bookmark& bm)
 	}
 }
 
-GUTF8String Bookmark::GetXML() const
+static void AppendBookmarkXML(const Bookmark& bm, string& out)
 {
-	GUTF8String result;
-	result += MakeUTF8String(FormatString(_T("<%s %s=\""), pszTagBookmark, pszAttrTitle));
-	result += strTitle.toEscaped();
-	result += MakeUTF8String(FormatString(_T("\" %s=\"%d\" "), pszAttrType, nLinkType));
+	GUTF8String s = MakeUTF8String(FormatString(_T("<%s %s=\""), pszTagBookmark, pszAttrTitle));
+	out.append((const char*) s, s.length());
+	s = bm.strTitle.toEscaped();
+	out.append((const char*) s, s.length());
+	s = MakeUTF8String(FormatString(_T("\" %s=\"%d\" "), pszAttrType, bm.nLinkType));
+	out.append((const char*) s, s.length());
 
-	if (nLinkType == Page || nLinkType == View || nLinkType == Text)
+	if (bm.nLinkType == Bookmark::Page || bm.nLinkType == Bookmark::View || bm.nLinkType == Bookmark::Text)
 	{
-		result += MakeUTF8String(FormatString(_T("%s=\"%d\" "), pszAttrPage, nPage));
-		if (nLinkType == View)
-		{
-			result += MakeUTF8String(FormatString(_T("%s=\"%d\" "), pszAttrOffsetX, ptOffset.x));
-			result += MakeUTF8String(FormatString(_T("%s=\"%d\" "), pszAttrOffsetY, ptOffset.y));
-			result += MakeUTF8String(FormatString(_T("%s=\"%d\" "), pszAttrMargin, (int) bMargin));
-		}
-		else if (nLinkType == Text)
-		{
-			result += MakeUTF8String(FormatString(_T("%s=\"%d\" "), pszAttrTextStart, textStart));
-			result += MakeUTF8String(FormatString(_T("%s=\"%d\" "), pszAttrTextLength, textLen));
-		}
+		if (bm.nLinkType == Bookmark::View)
+			s = MakeUTF8String(FormatString(_T("%s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%d\" "),
+					pszAttrPage, bm.nPage, pszAttrOffsetX, bm.ptOffset.x,
+					pszAttrOffsetY, bm.ptOffset.y, pszAttrMargin, (int) bm.bMargin));
+		else if (bm.nLinkType == Bookmark::Text)
+			s = MakeUTF8String(FormatString(_T("%s=\"%d\" %s=\"%d\" %s=\"%d\" "),
+					pszAttrPage, bm.nPage, pszAttrTextStart, bm.textStart,
+					pszAttrTextLength, bm.textLen));
+		else
+			s = MakeUTF8String(FormatString(_T("%s=\"%d\" "), pszAttrPage, bm.nPage));
+		out.append((const char*) s, s.length());
 	}
-	else if (nLinkType == URL)
+	else if (bm.nLinkType == Bookmark::URL)
 	{
-		result += MakeUTF8String(FormatString(_T("%s=\""), pszAttrURL));
-		result += strURL.toEscaped();
-		result += "\" ";
+		s = MakeUTF8String(FormatString(_T("%s=\""), pszAttrURL));
+		out.append((const char*) s, s.length());
+		s = bm.strURL.toEscaped();
+		out.append((const char*) s, s.length());
+		out.append("\" ", 2);
 	}
 
-	if (!children.empty())
+	if (!bm.children.empty())
 	{
-		result += ">\n";
-		for (list<Bookmark>::iterator it = children.begin(); it != children.end(); ++it)
-			result += (*it).GetXML();
-		result += MakeUTF8String(FormatString(_T("</%s>\n"), pszTagBookmark));
+		out.append(">\n", 2);
+		for (list<Bookmark>::const_iterator it = bm.children.begin(); it != bm.children.end(); ++it)
+			AppendBookmarkXML(*it, out);
+		s = MakeUTF8String(FormatString(_T("</%s>\n"), pszTagBookmark));
+		out.append((const char*) s, s.length());
 	}
 	else
-		result += "/>\n";
+		out.append("/>\n", 3);
+}
 
-	return result;
+GUTF8String Bookmark::GetXML() const
+{
+	string out;
+	out.reserve(128);
+	AppendBookmarkXML(*this, out);
+	return GUTF8String(out.c_str(), static_cast<unsigned int>(out.length()));
 }
 
 void Bookmark::Load(const XMLNode& node)
@@ -659,6 +679,7 @@ void Bookmark::Load(const XMLNode& node)
 		{
 			children.push_back(Bookmark());
 			Bookmark& bookmark = children.back();
+			bookmark.pParent = this;
 			bookmark.Load(child);
 		}
 	}
@@ -719,7 +740,8 @@ PageSettings DocSettings::GetUncroppedAnno(int nPage, const PageSettings pSettin
 
 GUTF8String DocSettings::GetXML(bool skip_view_settings) const
 {
-	GUTF8String result;
+	string result;
+	result.reserve(512 + bookmarks.size() * 128 + pageSettings.size() * 256 + cropPages.size() * 96);
 
 	CString strHead;
 	if (skip_view_settings)
@@ -741,14 +763,17 @@ GUTF8String DocSettings::GetXML(bool skip_view_settings) const
 				pszAttrOpenSidebarTab, nOpenSidebarTab, pszAttrLastKnownLocation, strAttrLastKnownLocation.c_str());
 	}
 
-	result += MakeUTF8String(strHead);
+	GUTF8String sTmp = MakeUTF8String(strHead);
+	result.append((const char*) sTmp, sTmp.length());
 
 	if (!bookmarks.empty())
 	{
-		result += MakeUTF8String(FormatString(_T("<%s>\n"), pszTagBookmarks));
+		sTmp = MakeUTF8String(FormatString(_T("<%s>\n"), pszTagBookmarks));
+		result.append((const char*) sTmp, sTmp.length());
 		for (list<Bookmark>::const_iterator it = bookmarks.begin(); it != bookmarks.end(); ++it)
-			result += (*it).GetXML();
-		result += MakeUTF8String(FormatString(_T("</%s>\n"), pszTagBookmarks));
+			AppendBookmarkXML(*it, result);
+		sTmp = MakeUTF8String(FormatString(_T("</%s>\n"), pszTagBookmarks));
+		result.append((const char*) sTmp, sTmp.length());
 	}
 
 	map<int, PageSettings>::const_iterator it;
@@ -765,10 +790,12 @@ GUTF8String DocSettings::GetXML(bool skip_view_settings) const
 			strPageXML = settings.GetXML();
 		if (strPageXML.length() != 0)
 		{
-			result += MakeUTF8String(FormatString(_T("<%s %s=\"%d\" >\n"),
+			sTmp = MakeUTF8String(FormatString(_T("<%s %s=\"%d\" >\n"),
 					pszTagPageSettings, pszAttrNumber, nPage));
-			result += strPageXML;
-			result += MakeUTF8String(FormatString(_T("</%s>\n"), pszTagPageSettings));
+			result.append((const char*) sTmp, sTmp.length());
+			result.append((const char*) strPageXML, strPageXML.length());
+			sTmp = MakeUTF8String(FormatString(_T("</%s>\n"), pszTagPageSettings));
+			result.append((const char*) sTmp, sTmp.length());
 		}
 	}
 	if (!cropPages.empty())
@@ -777,21 +804,19 @@ GUTF8String DocSettings::GetXML(bool skip_view_settings) const
 		{
 			int nPage = (*cit).first + 1;
 			const CRect rect = (*cit).second;
-			result += MakeUTF8String(FormatString(_T("<%s %s=\"%d\" >\n"),
-				pszTagCropPage, pszAttrNumber, nPage));
-			result += MakeUTF8String(FormatString(_T("<%s %s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%d\" />\n"),
+			sTmp = MakeUTF8String(FormatString(_T("<%s %s=\"%d\" >\n<%s %s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%d\" />\n</%s>\n"),
+				pszTagCropPage, pszAttrNumber, nPage,
 				pszTagRect, pszAttrLeft, rect.left, pszAttrTop, rect.top,
-				pszAttrRight, rect.right, pszAttrBottom, rect.bottom));
-			result += MakeUTF8String(FormatString(_T("</%s>\n"), pszTagCropPage));
+				pszAttrRight, rect.right, pszAttrBottom, rect.bottom,
+				pszTagCropPage));
+			result.append((const char*) sTmp, sTmp.length());
 		}
 	}
 
-	if (skip_view_settings)
-		result += MakeUTF8String(FormatString(_T("</%s>\n"), pszTagContent));
-	else
-		result += MakeUTF8String(FormatString(_T("</%s>\n"), pszTagSettings));
+	sTmp = MakeUTF8String(FormatString(_T("</%s>\n"), skip_view_settings ? pszTagContent : pszTagSettings));
+	result.append((const char*) sTmp, sTmp.length());
 
-	return result;
+	return GUTF8String(result.c_str(), static_cast<unsigned int>(result.length()));
 }
 
 void DocSettings::Load(const XMLNode& node)
@@ -1232,6 +1257,8 @@ GP<DjVuImage> DjVuSource::GetPage(int nPage, Observer* observer)
 	GP<DjVuImage> pImage = data.pImage;
 	if (pImage != NULL)
 	{
+		if (observer != NULL)
+			data.AddObserver(observer);
 		m_lock.Unlock();
 		return pImage;
 	}
@@ -1279,7 +1306,11 @@ GP<DjVuImage> DjVuSource::GetPage(int nPage, Observer* observer)
 		return pImage;
 	}
 
-	data.hDecodingThread = ::GetCurrentThread();
+	HANDLE hRealThread = NULL;
+	::DuplicateHandle(::GetCurrentProcess(), ::GetCurrentThread(),
+			::GetCurrentProcess(), &hRealThread,
+			THREAD_QUERY_INFORMATION | THREAD_SET_INFORMATION, FALSE, 0);
+	data.hDecodingThread = (hRealThread != NULL ? hRealThread : ::GetCurrentThread());
 	data.nOrigThreadPriority = ::GetThreadPriority(data.hDecodingThread);
 
 	m_lock.Unlock();
@@ -1338,8 +1369,9 @@ GP<DjVuImage> DjVuSource::GetPage(int nPage, Observer* observer)
 		::SetEvent(data.requests[i]->hEvent);
 	}
 
-	ASSERT(data.hDecodingThread == ::GetCurrentThread());
 	::SetThreadPriority(data.hDecodingThread, data.nOrigThreadPriority);
+	if (hRealThread != NULL)
+		::CloseHandle(hRealThread);
 	data.hDecodingThread = NULL;
 	data.requests.clear();
 	m_lock.Unlock();
@@ -1366,11 +1398,11 @@ void DjVuSource::MoveSource(int nPage, CPoint& ptMove)
 
 void DjVuSource::MoveUserSource(int nPage, bool bCrop)
 {
-	if (bCrop == m_pSettings->pageSettings[nPage].bCropped || m_pSettings->pageSettings[nPage].anno.size() == 0)
+	map<int, PageSettings>::iterator it = m_pSettings->pageSettings.find(nPage);
+	if (it == m_pSettings->pageSettings.end() || bCrop == it->second.bCropped || it->second.anno.empty())
 		return;
-	m_pSettings->pageSettings[nPage].bCropped = bCrop;
+	it->second.bCropped = bCrop;
 	PageInfo& pInfo = m_pages[nPage].info;
-	CRect rect = pInfo.GetCropRect(m_pSettings->nRotate);
 	int k = bCrop ? 1 : -1;
 	CPoint ptMove(k * pInfo.rcCropPage.left, k * pInfo.rcCropPage.bottom);
 	MoveUserSource(nPage, ptMove);
@@ -1378,8 +1410,11 @@ void DjVuSource::MoveUserSource(int nPage, bool bCrop)
 
 void DjVuSource::MoveUserSource(int nPage, CPoint& ptMove)
 {
+	map<int, PageSettings>::iterator ps = GetSettings()->pageSettings.find(nPage);
+	if (ps == GetSettings()->pageSettings.end())
+		return;
 	PageInfo& pInfo = m_pages[nPage].info;
-	PageSettings& settings = GetSettings()->pageSettings[nPage];
+	PageSettings& settings = ps->second;
 	list<Annotation>::iterator it;
 	for (it = settings.anno.begin(); it != settings.anno.end(); ++it)
 	{
@@ -1446,7 +1481,7 @@ CRect PageInfo::GetCropRect(int nRotate)
 void PageInfo::CropSource(int nRotate, bool bCrop)
 {
 	CRect rect = GetCropRect(nRotate);
-	if (bTextDecoded && ((bCrop && !bTextCropped) || (!bCrop && bTextCropped)))
+	if (bTextDecoded && pText != NULL && ((bCrop && !bTextCropped) || (!bCrop && bTextCropped)))
 	{
 		DjVuTXT::Zone* zone = &(pText->page_zone);
 		MoveZone(zone, rcCropPage.left, rcCropPage.bottom, bCrop);
@@ -1498,12 +1533,23 @@ PageInfo DjVuSource::GetPageInfo(int nPage, bool bNeedText, bool bNeedAnno)
 	if (data.info.bDecoded && (data.info.bTextDecoded || !bNeedText)
 			&& (data.info.bAnnoDecoded || !bNeedAnno))
 	{
-		PageInfo info = data.info;
-		if (pApplication->GetCropPages() && (!info.bTextCropped || !info.bAnnoCropped))
+		if (pApplication->GetCropPages())
 		{
-			info.CropSource(m_pSettings->nRotate);
-			MoveUserSource(nPage);
+			if (!data.info.bTextCropped || !data.info.bAnnoCropped)
+			{
+				data.info.CropSource(m_pSettings->nRotate, true);
+				MoveUserSource(nPage, true);
+			}
 		}
+		else
+		{
+			if (data.info.bTextCropped || data.info.bAnnoCropped)
+			{
+				data.info.CropSource(m_pSettings->nRotate, false);
+				MoveUserSource(nPage, false);
+			}
+		}
+		PageInfo info = data.info;
 		m_lock.Unlock();
 		return info;
 	}
@@ -1515,21 +1561,20 @@ PageInfo DjVuSource::GetPageInfo(int nPage, bool bNeedText, bool bNeedAnno)
 	if (pApplication->GetCropPages())
 	{
 		data.info.CropPage(m_pSettings->nRotate);
-		MoveUserSource(nPage);
-		info.szPage = data.info.szPage;
+		MoveUserSource(nPage, true);
 	}
 	else
 	{
 		data.info.CropSource(m_pSettings->nRotate, false);
 		MoveUserSource(nPage, false);
-		info.szPage = data.info.szPage;
 	}
 
 	if (data.info.bHasText)
 		m_bHasText = true;
+	PageInfo result = data.info;
 	m_lock.Unlock();
 
-	return info;
+	return result;
 }
 
 void DjVuSource::SetCropPagesOut()
@@ -1639,6 +1684,8 @@ void DjVuSource::ReadAnnotations(GP<ByteStream> pInclStream,
 
 		GURL urlInclude = m_pDjVuDoc->id_to_url(strInclude);
 		GP<DataPool> pool = m_pDjVuDoc->request_data(NULL, urlInclude);
+		if (pool == NULL)
+			return;
 		GP<ByteStream> stream = pool->get_stream();
 		GP<IFFByteStream> iff(IFFByteStream::create(stream));
 
@@ -1658,7 +1705,7 @@ void DjVuSource::ReadAnnotations(GP<ByteStream> pInclStream,
 
 			if (chkid == "INCL")
 			{
-				ReadAnnotations(pInclStream, processed, pAnnoStream);
+				ReadAnnotations(chunk_stream, processed, pAnnoStream);
 			}
 			else if (chkid == "FORM:ANNO")
 			{
@@ -1701,6 +1748,8 @@ PageInfo DjVuSource::ReadPageInfo(int nPage, bool bNeedText, bool bNeedAnno)
 		// to be released and thus do not block the UI thread
 		GURL url = m_pDjVuDoc->page_to_url(nPage);
 		GP<DataPool> pool = m_pDjVuDoc->request_data(NULL, url);
+		if (pool == NULL)
+			return pageInfo;
 		GP<ByteStream> stream = pool->get_stream();
 		GP<IFFByteStream> iff(IFFByteStream::create(stream));
 
@@ -2175,6 +2224,8 @@ void DjVuSource::FindDocMetaData()
 			return;
 		GURL url = m_pDjVuDoc->id_to_url(sh_anno->get_load_name());
 		GP<DataPool> pool = m_pDjVuDoc->request_data(NULL, url);
+		if (pool == NULL)
+			return;
 		GP<ByteStream> stream = pool->get_stream();
 		GP<IFFByteStream> iff(IFFByteStream::create(stream));
 
@@ -2239,6 +2290,8 @@ GUTF8String DjVuSource::GetPageMetaData(int nPage)
 	{
 		GURL url = m_pDjVuDoc->page_to_url(nPage);
 		GP<DataPool> pool = m_pDjVuDoc->request_data(NULL, url);
+		if (pool == NULL)
+			return strPageMetadata;
 		GP<ByteStream> stream = pool->get_stream();
 		GP<IFFByteStream> iff(IFFByteStream::create(stream));
 

@@ -92,21 +92,14 @@ void horizontal_scale(const GPixel* inputxelrow, GPixel* newxelrow, UINT cols, U
 
 	while (newcol < newcols)
 	{
-		// We ran out of input columns before we filled up the output
-		// columns.  This would be because of rounding down.  For small
-		// images, we're probably missing only a tiny fraction of a column,
-		// but for large images, it could be multiple columns.
-
-		// So we fake the remaining output columns by copying the rightmost
-		// legitimate pixel.  We call this stretching.
-
 		r += fraccoltofill * (piP - 1)->r + HALFSCALE; // for rounding
 		g += fraccoltofill * (piP - 1)->g + HALFSCALE; // for rounding
 		b += fraccoltofill * (piP - 1)->b + HALFSCALE; // for rounding
 
-		piN->r = (BYTE) (r >>= SCALESHIFT);
-		piN->g = (BYTE) (g >>= SCALESHIFT);
-		piN->b = (BYTE) (b >>= SCALESHIFT);
+		piN->r = (BYTE) (r >> SCALESHIFT);
+		piN->g = (BYTE) (g >> SCALESHIFT);
+		piN->b = (BYTE) (b >> SCALESHIFT);
+		r = g = b = 0;
 
 		++piN;
 		++newcol;
@@ -472,14 +465,12 @@ GP<GPixmap> RescalePnm(GP<GPixmap> pSrc, UINT nWidth, UINT nHeight)
 	UINT rows = pSrc->rows();
 	UINT newcols = nWidth;
 	UINT newrows = nHeight;
+	if (cols == 0 || rows == 0 || newcols == 0 || newrows == 0)
+		return pGPixmap;
 
-	// We round the scale factor down so that we never fill up the
-	// output while (a fractional pixel of) input remains unused.
-	// Instead, we will run out of input while some of the output is
-	// unfilled.  We can address that by stretching, whereas the other
-	// case would require throwing away some of the input.
-	UINT sxscale = FULLSCALE * newcols / cols;
-	UINT syscale = FULLSCALE * newrows / rows;
+	// Use 64-bit math to avoid 32-bit overflow and clamp to >= 1 to prevent infinite loops
+	UINT sxscale = static_cast<UINT>(max(static_cast<ULONGLONG>(1), static_cast<ULONGLONG>(FULLSCALE) * newcols / cols));
+	UINT syscale = static_cast<UINT>(max(static_cast<ULONGLONG>(1), static_cast<ULONGLONG>(FULLSCALE) * newrows / rows));
 
 	GPixel* tempxelrow = (GPixel*) malloc(cols * sizeof(GPixel));
 	unsigned int* rs = (UINT*) malloc(cols * sizeof(UINT) * 3);
@@ -591,15 +582,16 @@ GP<GPixmap> RescalePnm(GP<GPixmap> pSrc, UINT nWidth, UINT nHeight)
 			fracrowtofill = FULLSCALE;
 		}
 
-		// Now scale tempxelrow horizontally into newxelrow & write it out.
+		// Now scale horizontally into newxelrow & write it out.
+		const GPixel* pHorzSrc = (newrows == rows ? xelrow : tempxelrow);
 		if (newcols == cols)
 		{
 			// shortcut X scaling if possible.
-			memcpy((*pGPixmap)[row], xelrow, newcols*sizeof(GPixel));
+			memcpy((*pGPixmap)[row], pHorzSrc, newcols*sizeof(GPixel));
 		}
 		else
 		{
-			horizontal_scale(tempxelrow, (*pGPixmap)[row], cols, newcols, sxscale);
+			horizontal_scale(pHorzSrc, (*pGPixmap)[row], cols, newcols, sxscale);
 		}
 	}
 
@@ -617,16 +609,15 @@ GP<GPixmap> RescalePnm_subpix(GP<GPixmap> pSrc, UINT nWidth, UINT nHeight)
 	UINT rows = pSrc->rows();
 	UINT newcols = nWidth;
 	UINT newrows = nHeight;
+	if (cols == 0 || rows == 0 || newcols == 0 || newrows == 0)
+		return pGPixmap;
 
-	// We round the scale factor down so that we never fill up the
-	// output while (a fractional pixel of) input remains unused.
-	// Instead, we will run out of input while some of the output is
-	// unfilled.  We can address that by stretching, whereas the other
-	// case would require throwing away some of the input.
 	// Sub-pixel rendering eats up extra 2/3 of a pixel.
 	// Round down to avoid overflows in horizontal_scale_subpix().
-	UINT sxscale = (FULLSCALE * newcols - 2 * FULLSCALE / 3 - 1) / cols;
-	UINT syscale = FULLSCALE * newrows / rows;
+	ULONGLONG numX = static_cast<ULONGLONG>(FULLSCALE) * newcols;
+	ULONGLONG subX = 2 * FULLSCALE / 3 + 1;
+	UINT sxscale = static_cast<UINT>(max(static_cast<ULONGLONG>(1), (numX > subX ? (numX - subX) / cols : 1)));
+	UINT syscale = static_cast<UINT>(max(static_cast<ULONGLONG>(1), static_cast<ULONGLONG>(FULLSCALE) * newrows / rows));
 
 	GPixel* tempxelrow = (GPixel*) malloc(cols * sizeof(GPixel));
 	unsigned int* rs = (UINT*) malloc(cols * sizeof(UINT) * 3);
@@ -738,15 +729,16 @@ GP<GPixmap> RescalePnm_subpix(GP<GPixmap> pSrc, UINT nWidth, UINT nHeight)
 			fracrowtofill = FULLSCALE;
 		}
 
-		// Now scale tempxelrow horizontally into newxelrow & write it out.
+		// Now scale horizontally into newxelrow & write it out.
+		const GPixel* pHorzSrc = (newrows == rows ? xelrow : tempxelrow);
 		if (newcols == cols)
 		{
 			// shortcut X scaling if possible.
-			memcpy((*pGPixmap)[row], xelrow, newcols*sizeof(GPixel));
+			memcpy((*pGPixmap)[row], pHorzSrc, newcols*sizeof(GPixel));
 		}
 		else
 		{
-			horizontal_scale_subpix(tempxelrow, (*pGPixmap)[row], cols, newcols, sxscale);
+			horizontal_scale_subpix(pHorzSrc, (*pGPixmap)[row], cols, newcols, sxscale);
 		}
 	}
 
@@ -767,20 +759,23 @@ GP<GBitmap> RescalePnm(GP<GBitmap> pSrc, UINT nWidth, UINT nHeight)
 	UINT rows = pSrc->rows();
 	UINT newcols = nWidth;
 	UINT newrows = nHeight;
+	if (cols == 0 || rows == 0 || newcols == 0 || newrows == 0)
+		return pGBitmap;
 
-	UINT nPaletteEntries = pSrc->get_grays();
+	UINT nPaletteEntries = min(256u, static_cast<UINT>(pSrc->get_grays()));
 
 	BYTE grays[256];
+	ZeroMemory(grays, sizeof(grays));
 	int color = 0xff0000;
-	int decrement = color / (nPaletteEntries - 1);
-	for (int i = nPaletteEntries - 1; i >= 0; --i)
+	int decrement = (nPaletteEntries > 1 ? color / (nPaletteEntries - 1) : 0);
+	for (int i = static_cast<int>(nPaletteEntries) - 1; i >= 0; --i)
 	{
 		grays[i] = (color >> 16);
 		color -= decrement;
 	}
 
-	UINT sxscale = FULLSCALE * newcols / cols;
-	UINT syscale = FULLSCALE * newrows / rows;
+	UINT sxscale = static_cast<UINT>(max(static_cast<ULONGLONG>(1), static_cast<ULONGLONG>(FULLSCALE) * newcols / cols));
+	UINT syscale = static_cast<UINT>(max(static_cast<ULONGLONG>(1), static_cast<ULONGLONG>(FULLSCALE) * newrows / rows));
 
 	BYTE* tempxelrow = (BYTE*) malloc(cols * sizeof(BYTE));
 	UINT* rs = (UINT*) malloc(cols * sizeof(UINT));
@@ -810,9 +805,11 @@ GP<GBitmap> RescalePnm(GP<GBitmap> pSrc, UINT nWidth, UINT nHeight)
 	{
 		if (newrows == rows)
 		{
-			// shortcut vertical scaling if possible
+			// shortcut vertical scaling, still map source palette indices to 0..255
 			xelrow = (*pSrc)[rowsread];
 			++rowsread;
+			for (UINT col = 0; col < cols; ++col)
+				tempxelrow[col] = grays[xelrow[col]];
 		}
 		else
 		{
@@ -875,7 +872,7 @@ GP<GBitmap> RescalePnm(GP<GBitmap> pSrc, UINT nWidth, UINT nHeight)
 		if (newcols == cols)
 		{
 			// shortcut X scaling if possible
-			memcpy((*pGBitmap)[row], xelrow, newcols*sizeof(BYTE));
+			memcpy((*pGBitmap)[row], tempxelrow, newcols*sizeof(BYTE));
 		}
 		else
 		{
@@ -897,13 +894,16 @@ GP<GPixmap> RescalePnm_subpix(GP<GBitmap> pSrc, UINT nWidth, UINT nHeight)
 	UINT rows = pSrc->rows();
 	UINT newcols = nWidth;
 	UINT newrows = nHeight;
+	if (cols == 0 || rows == 0 || newcols == 0 || newrows == 0)
+		return pGPixmap;
 
-	UINT nPaletteEntries = pSrc->get_grays();
+	UINT nPaletteEntries = min(256u, static_cast<UINT>(pSrc->get_grays()));
 
 	BYTE grays[256];
+	ZeroMemory(grays, sizeof(grays));
 	int color = 0xff0000;
-	int decrement = color / (nPaletteEntries - 1);
-	for (int i = nPaletteEntries - 1; i >= 0; --i)
+	int decrement = (nPaletteEntries > 1 ? color / (nPaletteEntries - 1) : 0);
+	for (int i = static_cast<int>(nPaletteEntries) - 1; i >= 0; --i)
 	{
 		grays[nPaletteEntries-i-1] = (color >> 16);
 		color -= decrement;
@@ -911,8 +911,10 @@ GP<GPixmap> RescalePnm_subpix(GP<GBitmap> pSrc, UINT nWidth, UINT nHeight)
 
 	// Sub-pixel rendering eats up extra 2/3 of a pixel.
 	// Round down to avoid overflows in horizontal_scale_subpix().
-	UINT sxscale = (FULLSCALE * newcols - 2 * FULLSCALE / 3 - 1) / cols;
-	UINT syscale = FULLSCALE * newrows / rows;
+	ULONGLONG numX = static_cast<ULONGLONG>(FULLSCALE) * newcols;
+	ULONGLONG subX = 2 * FULLSCALE / 3 + 1;
+	UINT sxscale = static_cast<UINT>(max(static_cast<ULONGLONG>(1), (numX > subX ? (numX - subX) / cols : 1)));
+	UINT syscale = static_cast<UINT>(max(static_cast<ULONGLONG>(1), static_cast<ULONGLONG>(FULLSCALE) * newrows / rows));
 
 	BYTE* tempxelrow = (BYTE*) malloc(cols * sizeof(BYTE));
 	UINT* rs = (UINT*) malloc(cols * sizeof(UINT));
@@ -942,9 +944,11 @@ GP<GPixmap> RescalePnm_subpix(GP<GBitmap> pSrc, UINT nWidth, UINT nHeight)
 	{
 		if (newrows == rows)
 		{
-			// shortcut vertical scaling if possible
+			// shortcut vertical scaling, still map source palette indices to 0..255
 			xelrow = (*pSrc)[rowsread];
 			++rowsread;
+			for (UINT col = 0; col < cols; ++col)
+				tempxelrow[col] = grays[xelrow[col]];
 		}
 		else
 		{

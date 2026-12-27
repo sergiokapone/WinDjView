@@ -111,7 +111,8 @@ INT_PTR CMyFileDialog::DoModal()
 	ASSERT(AfxIsValidAddress(m_ofn.lpstrFile, m_ofn.nMaxFile));
 	DWORD nOffset = lstrlen(m_ofn.lpstrFile) + 1;
 	ASSERT(nOffset <= m_ofn.nMaxFile);
-	ZeroMemory(m_ofn.lpstrFile + nOffset, (m_ofn.nMaxFile - nOffset)*sizeof(TCHAR));
+	if (nOffset < m_ofn.nMaxFile)
+		ZeroMemory(m_ofn.lpstrFile + nOffset, (m_ofn.nMaxFile - nOffset)*sizeof(TCHAR));
 
 	// WINBUG: This is a special case for the file open/save dialog,
 	//  which sometimes pumps while it is coming up but before it has

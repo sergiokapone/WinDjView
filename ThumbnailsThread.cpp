@@ -38,16 +38,21 @@ CThumbnailsThread::CThumbnailsThread(DjVuSource* pSource, Observer* pOwner, bool
 	m_currentJob.nPage = -1;
 
 	UINT dwThreadId;
-	m_hThread = (HANDLE)_beginthreadex(NULL, 0, RenderThreadProc, this, 0, &dwThreadId);
-	::SetThreadPriority(m_hThread,
-			bIdle ? THREAD_PRIORITY_IDLE : THREAD_PRIORITY_BELOW_NORMAL);
-	theApp.ThreadStarted();
+	m_hThread = (HANDLE)_beginthreadex(NULL, 0, RenderThreadProc, this, CREATE_SUSPENDED, &dwThreadId);
+	if (m_hThread != NULL)
+	{
+		::SetThreadPriority(m_hThread,
+				bIdle ? THREAD_PRIORITY_IDLE : THREAD_PRIORITY_BELOW_NORMAL);
+		theApp.ThreadStarted();
+		::ResumeThread(m_hThread);
+	}
 }
 
 CThumbnailsThread::~CThumbnailsThread()
 {
 	m_pSource->Release();
-	::CloseHandle(m_hThread);
+	if (m_hThread != NULL)
+		::CloseHandle(m_hThread);
 }
 
 void CThumbnailsThread::Stop()
@@ -103,6 +108,8 @@ unsigned int __stdcall CThumbnailsThread::RenderThreadProc(void* pvData)
 
 		if (bNotify)
 			pThread->m_pOwner->OnUpdate(NULL, &BitmapMsg(THUMBNAIL_RENDERED, job.nPage, pBitmap));
+		else
+			delete pBitmap;
 		pThread->m_stopping.Unlock();
 	}
 
@@ -199,6 +206,15 @@ void CThumbnailsThread::AddJob(int nPage, int nRotate, const CSize& size, const 
 	{
 		m_lock.Unlock();
 		return;
+	}
+
+	for (list<Job>::iterator it = m_jobs.begin(); it != m_jobs.end(); ++it)
+	{
+		if (it->nPage == job.nPage)
+		{
+			m_jobs.erase(it);
+			break;
+		}
 	}
 
 	m_jobs.push_front(job);

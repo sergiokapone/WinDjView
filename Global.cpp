@@ -499,29 +499,81 @@ bool MakeWString(const GUTF8String& text, wstring& result)
 	else
 	{
 		int nSize = ::MultiByteToWideChar(CP_ACP, 0, (LPCSTR) text, -1, NULL, 0);
-		result.resize(nSize - 1);
-		if (nSize > 1)
-			::MultiByteToWideChar(CP_ACP, 0, (LPCSTR) text, -1, (LPWSTR) result.data(), nSize);
+		if (nSize <= 1)
+		{
+			result.clear();
+			return (nSize == 1);
+		}
+		vector<wchar_t> buf(nSize);
+		int nConv = ::MultiByteToWideChar(CP_ACP, 0, (LPCSTR) text, -1, &buf[0], nSize);
+		if (nConv <= 1)
+		{
+			result.clear();
+			return (nConv == 1);
+		}
+		result.assign(&buf[0], nConv - 1);
 		return true;
 	}
 }
 
 void MakeANSIString(const wstring& text, string& result)
 {
-	int nSize = ::WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK | WC_DISCARDNS,
-		(LPCWSTR)text.c_str(), -1, NULL, 0, NULL, NULL);
-	result.resize(nSize - 1);
-	::WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK | WC_DISCARDNS,
-		(LPCWSTR)text.c_str(), -1, (LPSTR)result.data(), nSize, NULL, NULL);
+	if (text.empty())
+	{
+		result.clear();
+		return;
+	}
+	DWORD dwFlags = (::GetACP() == CP_UTF8 ? 0 : WC_COMPOSITECHECK | WC_DISCARDNS);
+	int nSize = ::WideCharToMultiByte(CP_ACP, dwFlags,
+		text.c_str(), -1, NULL, 0, NULL, NULL);
+	if (nSize <= 0 && dwFlags != 0)
+	{
+		dwFlags = 0;
+		nSize = ::WideCharToMultiByte(CP_ACP, 0,
+			text.c_str(), -1, NULL, 0, NULL, NULL);
+	}
+	if (nSize <= 1)
+	{
+		result.clear();
+		return;
+	}
+	vector<char> buf(nSize);
+	int nConv = ::WideCharToMultiByte(CP_ACP, dwFlags,
+		text.c_str(), -1, &buf[0], nSize, NULL, NULL);
+	if (nConv > 1)
+		result.assign(&buf[0], nConv - 1);
+	else
+		result.clear();
 }
 
 void MakeANSIString(const CString& strText, string& result)
 {
-	int nSize = ::WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK | WC_DISCARDNS,
+	if (strText.IsEmpty())
+	{
+		result.clear();
+		return;
+	}
+	DWORD dwFlags = (::GetACP() == CP_UTF8 ? 0 : WC_COMPOSITECHECK | WC_DISCARDNS);
+	int nSize = ::WideCharToMultiByte(CP_ACP, dwFlags,
 		(LPCWSTR)strText, -1, NULL, 0, NULL, NULL);
-	result.resize(nSize - 1);
-	::WideCharToMultiByte(CP_ACP, WC_COMPOSITECHECK | WC_DISCARDNS,
-		(LPCWSTR)strText, -1, (LPSTR)result.data(), nSize, NULL, NULL);
+	if (nSize <= 0 && dwFlags != 0)
+	{
+		dwFlags = 0;
+		nSize = ::WideCharToMultiByte(CP_ACP, 0,
+			(LPCWSTR)strText, -1, NULL, 0, NULL, NULL);
+	}
+	if (nSize <= 1)
+	{
+		result.clear();
+		return;
+	}
+	vector<char> buf(nSize);
+	int nConv = ::WideCharToMultiByte(CP_ACP, dwFlags,
+		(LPCWSTR)strText, -1, &buf[0], nSize, NULL, NULL);
+	if (nConv > 1)
+		result.assign(&buf[0], nConv - 1);
+	else
+		result.clear();
 }
 
 
@@ -897,6 +949,22 @@ MD5::MD5(const MD5& md5)
 	memmove(md, md5.md, sizeof(md));
 }
 
+MD5::~MD5()
+{
+	delete state;
+}
+
+MD5& MD5::operator=(const MD5& md5)
+{
+	if (this != &md5)
+	{
+		delete state;
+		state = NULL;
+		memmove(md, md5.md, sizeof(md));
+	}
+	return *this;
+}
+
 CString MD5::ToString() const
 {
 	CString result;
@@ -914,11 +982,13 @@ CString MD5::ToString() const
 
 MD5::MD5()
 {
+	ZeroMemory(md, sizeof(md));
 	state = new State();
 }
 
 MD5::MD5(const void* data, size_t len)
 {
+	ZeroMemory(md, sizeof(md));
 	state = new State();
 	Append(data, len);
 	Finish();

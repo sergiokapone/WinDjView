@@ -92,7 +92,7 @@ CAppSettings::CAppSettings()
 
 	DWORD dwMeasureSys;
 	if (::GetLocaleInfo(LOCALE_USER_DEFAULT, LOCALE_IMEASURE | LOCALE_RETURN_NUMBER,
-			(LPTSTR) &dwMeasureSys, sizeof(DWORD)))
+			(LPTSTR) &dwMeasureSys, sizeof(DWORD) / sizeof(TCHAR)))
 		nUnits = (dwMeasureSys == 1 ? Inches : Centimeters);
 
 	nThumbnailSize = 2;

@@ -41,16 +41,22 @@ CRenderThread::CRenderThread(DjVuSource* pSource, Observer* pOwner)
 	m_pages.resize(m_pSource->GetPageCount(), m_jobs.end());
 
 	UINT dwThreadId;
-	m_hThread = (HANDLE)_beginthreadex(NULL, 0, RenderThreadProc, this, 0, &dwThreadId);
-	::SetThreadPriority(m_hThread, THREAD_PRIORITY_BELOW_NORMAL);
-	theApp.ThreadStarted();
+	m_hThread = (HANDLE)_beginthreadex(NULL, 0, RenderThreadProc, this, CREATE_SUSPENDED, &dwThreadId);
+	if (m_hThread != NULL)
+	{
+		::SetThreadPriority(m_hThread, THREAD_PRIORITY_BELOW_NORMAL);
+		theApp.ThreadStarted();
+		::ResumeThread(m_hThread);
+	}
 }
 
 CRenderThread::~CRenderThread()
 {
-	::CloseHandle(m_hThread);
+	if (m_hThread != NULL)
+		::CloseHandle(m_hThread);
 	m_pSource->Release();
-	theApp.ThreadTerminated();
+	if (m_hThread != NULL)
+		theApp.ThreadTerminated();
 }
 
 void CRenderThread::Stop()
@@ -202,25 +208,29 @@ CDIB* CRenderThread::Render(Job& job)
 	{
 		if (job.size.cx > 0 && job.size.cy > 0)
 		{ 
-			PageInfo& pInfo = m_pSource->GetPageInfo(job.nPage);
+			PageInfo pInfo = m_pSource->GetPageInfo(job.nPage);
 			CSize szPage(pInfo.szPage);
 			if (job.nRotate % 2 != 0)
 				swap(szPage.cx, szPage.cy);
 			CRect rcCrop = pInfo.GetCropRect((job.nRotate + pInfo.nInitialRotate) % 4);
 			int nX = rcCrop.left + rcCrop.right;
 			int nY = rcCrop.bottom + rcCrop.top;
-			double fScaleX = job.displaySettings.bCropPages ? 1.0 * job.size.cx / szPage.cx : 0;
-			double fScaleY = job.displaySettings.bCropPages ? 1.0 * job.size.cy / szPage.cy : 0;
-			CPoint pt = CPoint(nX * fScaleX, nY * fScaleY);
+			double fScaleX = (job.displaySettings.bCropPages && szPage.cx > 0) ? 1.0 * job.size.cx / szPage.cx : 0;
+			double fScaleY = (job.displaySettings.bCropPages && szPage.cy > 0) ? 1.0 * job.size.cy / szPage.cy : 0;
+			CPoint pt = CPoint(static_cast<int>(nX * fScaleX), static_cast<int>(nY * fScaleY));
 
 			pBitmap = Render(pImage, job.size + pt, job.displaySettings, job.nDisplayMode, job.nRotate);
-			if (job.displaySettings.bCropPages && (nX + nY > 1))
+			if (pBitmap != NULL && pBitmap->m_hObject != NULL && job.displaySettings.bCropPages && (nX + nY > 1))
 			{		
-				CRect rcCrop2 = CRect(rcCrop.left * fScaleX, rcCrop.top * fScaleY,
-					rcCrop.left * fScaleX + job.size.cx, rcCrop.top * fScaleY + job.size.cy);
-				CDIB* pCropped = pBitmap->Crop(rcCrop2);
-				delete pBitmap;
-				pBitmap = pCropped;
+				CRect rcCrop2 = CRect(static_cast<int>(rcCrop.left * fScaleX), static_cast<int>(rcCrop.top * fScaleY),
+					static_cast<int>(rcCrop.left * fScaleX) + job.size.cx, static_cast<int>(rcCrop.top * fScaleY) + job.size.cy);
+				rcCrop2.IntersectRect(rcCrop2, CRect(0, 0, pBitmap->GetWidth(), pBitmap->GetHeight()));
+				if (!rcCrop2.IsRectEmpty())
+				{
+					CDIB* pCropped = pBitmap->Crop(rcCrop2);
+					delete pBitmap;
+					pBitmap = pCropped;
+				}
 			}
 		}
 	}
@@ -348,42 +358,71 @@ CDIB* CRenderThread::Render(GP<DjVuImage> pImage, const CSize& size,
 
 	CDIB* pBitmap = NULL;
 
-	if (pGPixmap != NULL)
+	try
 	{
-		if (nTotalRotate != 0)
-			pGPixmap = pGPixmap->rotate(nTotalRotate);
-
-		if (bScalePnmFixed)
+		if (pGPixmap != NULL)
 		{
-			if (bScaleSubpix)
-				pGPixmap = RescalePnm_subpix(pGPixmap, size.cx, size.cy);
+			if (bScalePnmFixed && !bScaleSubpix)
+			{
+				// Scale before rotating to avoid rotating a full-resolution pixmap
+				pGPixmap = RescalePnm(pGPixmap, szScaled.cx, szScaled.cy);
+				if (nTotalRotate != 0)
+					pGPixmap = pGPixmap->rotate(nTotalRotate);
+			}
 			else
-				pGPixmap = RescalePnm(pGPixmap, size.cx, size.cy);
-		}
+			{
+				if (nTotalRotate != 0)
+					pGPixmap = pGPixmap->rotate(nTotalRotate);
 
-		pBitmap = RenderPixmap(*pGPixmap, displaySettings);
-	}
-	else if (pGBitmap != NULL)
-	{
-		if (nTotalRotate != 0)
-			pGBitmap = pGBitmap->rotate(nTotalRotate);
+				if (bScalePnmFixed)
+					pGPixmap = RescalePnm_subpix(pGPixmap, size.cx, size.cy);
+			}
 
-		if (bScalePnmFixed)
-		{
-			if (bScaleSubpix)
-				pGPixmap = RescalePnm_subpix(pGBitmap, size.cx, size.cy);
-			else
-				pGBitmap = RescalePnm(pGBitmap, size.cx, size.cy);
-		}
-
-		if (pGPixmap)
 			pBitmap = RenderPixmap(*pGPixmap, displaySettings);
+		}
+		else if (pGBitmap != NULL)
+		{
+			if (bScalePnmFixed && !bScaleSubpix)
+			{
+				pGBitmap = RescalePnm(pGBitmap, szScaled.cx, szScaled.cy);
+				if (nTotalRotate != 0)
+					pGBitmap = pGBitmap->rotate(nTotalRotate);
+			}
+			else
+			{
+				if (nTotalRotate != 0)
+					pGBitmap = pGBitmap->rotate(nTotalRotate);
+
+				if (bScalePnmFixed)
+					pGPixmap = RescalePnm_subpix(pGBitmap, size.cx, size.cy);
+			}
+
+			if (pGPixmap)
+				pBitmap = RenderPixmap(*pGPixmap, displaySettings);
+			else
+				pBitmap = RenderBitmap(*pGBitmap, displaySettings);
+		}
 		else
-			pBitmap = RenderBitmap(*pGBitmap, displaySettings);
+		{
+			pBitmap = RenderEmpty(size, displaySettings);
+		}
 	}
-	else
+	catch (GException&)
 	{
-		pBitmap = RenderEmpty(size, displaySettings);
+		delete pBitmap;
+		return NULL;
+	}
+	catch (CMemoryException* e)
+	{
+		e->Delete();
+		delete pBitmap;
+		return NULL;
+	}
+	catch (...)
+	{
+		delete pBitmap;
+		theApp.ReportFatalError();
+		return NULL;
 	}
 
 	if (pBitmap != NULL)

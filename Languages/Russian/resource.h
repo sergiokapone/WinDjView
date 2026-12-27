@@ -225,6 +225,7 @@
 #define IDS_RENAME_OUTLINE_ITEM         370
 #define IDS_OUTLINE_TOO_LARGE           371
 #define IDS_LANGUAGE_OTHER_BUILD        372
+#define IDS_WARM_PAPER_TEXT             373
 #define IDS_SELECT_EDITOR               354
 #define IDC_COMBO_PRINTER               1000
 #define IDC_COMBO_PAPER                 1001
@@ -541,6 +542,8 @@
 #define IDC_ZONE_SPIN5                  1167
 #define IDC_ZONE_SPIN6                  1168
 #define IDC_ZONE_KEEP_SIZE              1169
+#define IDC_WARM_PAPER_LEVEL            1170
+#define IDC_WARM_PAPER_TEXT             1171
 #define ID_TEXT_POSITION                33172
 #define ID_OUTLINE_ADD                  33173
 #define ID_OUTLINE_IN                   33174
@@ -552,7 +555,7 @@
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        351
 #define _APS_NEXT_COMMAND_VALUE         33176
-#define _APS_NEXT_CONTROL_VALUE         1170
+#define _APS_NEXT_CONTROL_VALUE         1172
 #define _APS_NEXT_SYMED_VALUE           117
 #endif
 #endif

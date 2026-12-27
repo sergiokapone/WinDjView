@@ -1321,32 +1321,47 @@ DjVuANT::get_map_areas(GLParser & parser)
 //< Changed for WinDjView project
                 } else if (name==GMapArea::OPACITY_TAG)
                 {
-                  GLObject * obj=el->get_list()[el->get_list().firstpos()];
-                  if (obj->get_type()==GLObject::NUMBER)
-                    map_area->opacity=obj->get_number();
+                  if (GPosition p = el->get_list().firstpos())
+                  {
+                    GLObject * obj=el->get_list()[p];
+                    if (obj->get_type()==GLObject::NUMBER)
+                      map_area->opacity=obj->get_number();
+                  }
                 } else if (name==GMapArea::ARROW_TAG)
                 {
                   map_area->has_arrow=true;
                 } else if (name==GMapArea::WIDTH_TAG)
                 {
-                  GLObject * obj=el->get_list()[el->get_list().firstpos()];
-                  if (obj->get_type()==GLObject::NUMBER)
-                    map_area->line_width=obj->get_number();
+                  if (GPosition p = el->get_list().firstpos())
+                  {
+                    GLObject * obj=el->get_list()[p];
+                    if (obj->get_type()==GLObject::NUMBER)
+                      map_area->line_width=obj->get_number();
+                  }
                 } else if (name==GMapArea::LINECLR_TAG)
                 {
-                  GLObject * obj=el->get_list()[el->get_list().firstpos()];
-                  if (obj->get_type()==GLObject::SYMBOL)
-                    map_area->foreground_color=cvt_color(obj->get_symbol(), 0xff);
+                  if (GPosition p = el->get_list().firstpos())
+                  {
+                    GLObject * obj=el->get_list()[p];
+                    if (obj->get_type()==GLObject::SYMBOL)
+                      map_area->foreground_color=cvt_color(obj->get_symbol(), 0xff);
+                  }
                 } else if (name==GMapArea::BACKCLR_TAG)
                 {
-                  GLObject * obj=el->get_list()[el->get_list().firstpos()];
-                  if (obj->get_type()==GLObject::SYMBOL)
-                    map_area->hilite_color=cvt_color(obj->get_symbol(), 0xff);
+                  if (GPosition p = el->get_list().firstpos())
+                  {
+                    GLObject * obj=el->get_list()[p];
+                    if (obj->get_type()==GLObject::SYMBOL)
+                      map_area->hilite_color=cvt_color(obj->get_symbol(), 0xff);
+                  }
                 } else if (name==GMapArea::TEXTCLR_TAG)
                 {
-                  GLObject * obj=el->get_list()[el->get_list().firstpos()];
-                  if (obj->get_type()==GLObject::SYMBOL)
-                    map_area->foreground_color=cvt_color(obj->get_symbol(), 0xff);
+                  if (GPosition p = el->get_list().firstpos())
+                  {
+                    GLObject * obj=el->get_list()[p];
+                    if (obj->get_type()==GLObject::SYMBOL)
+                      map_area->foreground_color=cvt_color(obj->get_symbol(), 0xff);
+                  }
                 } else if (name==GMapArea::PUSHPIN_TAG)
                 {
                   map_area->has_pushpin=true;
@@ -1480,7 +1495,8 @@ DjVuANT::encode_raw(void) const
 	   for (UINT i = 0; i < metadata.size(); ++i)
 	   { 
 		 GPosition pos = metadata[i];
-         mdatabuffer +=" (" + metadata[i].key(pos) + " " + make_c_string(metadata[i][pos]) + ")"; //изм.2
+         if (pos)
+           mdatabuffer +=" (" + metadata[i].key(pos) + " " + make_c_string(metadata[i][pos]) + ")"; //изм.2
 	   }
 //>
 

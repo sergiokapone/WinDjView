@@ -508,7 +508,13 @@ GPixmap::init(ByteStream &bs)
       bs.seek(0L);
 //< Changed for WinDjView project
 #ifdef WIN32_JPEG
-      init(*(JPEGImage::create(bs)->get_pixmap()));
+      {
+        GP<JPEGImage> jpeg = JPEGImage::create(bs);
+        GP<GPixmap> pm = (jpeg ? jpeg->get_pixmap() : GP<GPixmap>());
+        if (!pm)
+          G_THROW( ERR_MSG("GPixmap.unk_PPM") );
+        init(*pm);
+      }
 #else
 //>
       JPEGDecoder::decode(bs,*this);

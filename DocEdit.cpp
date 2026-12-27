@@ -100,7 +100,7 @@ static void BuildZone(const TextZone& zone, DjVuTXT::Zone& result, string& text,
 {
 	result.ztype = static_cast<DjVuTXT::ZoneType>(zone.nType);
 	result.rect = zone.rect;
-	result.text_start = (bHasText ? static_cast<int>(text.length()) : 0);
+	result.text_start = static_cast<int>(text.length());
 
 	if (bHasText)
 		text.append((const char*) zone.strText, zone.strText.length());
@@ -384,6 +384,7 @@ static void SetLineText(TextZone& line, const vector<string>& words)
 			--nEnd;
 	}
 
+	GUTF8String strLastTail = old.back().strTail;
 	vector<TextZone> added;
 	if (nNew - nStart - nEnd > 0)
 	{
@@ -391,6 +392,8 @@ static void SetLineText(TextZone& line, const vector<string>& words)
 		for (int i = nStart + 1; i < nOld - nEnd; ++i)
 			rect.recthull(GRect(rect), old[i].rect);
 		added = MakeWords(rect, vector<string>(words.begin() + nStart, words.end() - nEnd));
+		if (nEnd == 0 && !added.empty())
+			added.back().strTail = strLastTail;
 	}
 	old.erase(old.begin() + nStart, old.end() - nEnd);
 	old.insert(old.begin() + nStart, added.begin(), added.end());
@@ -450,10 +453,11 @@ static void RescaleZone(TextZone& zone, const GRect& from, const GRect& to)
 	ZoneSpan toX(to.xmin, to.xmax), toY(to.ymin, to.ymax);
 
 	GRect& rect = zone.rect;
-	rect.xmin = Rescale(rect.xmin, fromX, toX);
-	rect.xmax = max(Rescale(rect.xmax, fromX, toX), rect.xmin + 1);
-	rect.ymin = Rescale(rect.ymin, fromY, toY);
-	rect.ymax = max(Rescale(rect.ymax, fromY, toY), rect.ymin + 1);
+	int xmin = max(0, min(32766, Rescale(rect.xmin, fromX, toX)));
+	int xmax = max(xmin + 1, min(32767, Rescale(rect.xmax, fromX, toX)));
+	int ymin = max(0, min(32766, Rescale(rect.ymin, fromY, toY)));
+	int ymax = max(ymin + 1, min(32767, Rescale(rect.ymax, fromY, toY)));
+	rect = GRect(xmin, ymin, xmax - xmin, ymax - ymin);
 	for (size_t i = 0; i < zone.children.size(); ++i)
 		RescaleZone(zone.children[i], from, to);
 }
@@ -514,6 +518,9 @@ bool MergeTextZone(TextZone& root, TextPath& path)
 
 	if (bFirstText && bSecondText)
 	{
+		if (first.nType < DjVuTXT::WORD && !first.children.empty()
+				&& first.children.back().strTail.length() == 0 && first.strTail.length() > 0)
+			first.children.back().strTail = GUTF8String(" ");
 		first.children.insert(first.children.end(), second.children.begin(), second.children.end());
 	}
 	else if (first.nType >= DjVuTXT::WORD || !bFirstText && !bSecondText)
@@ -592,15 +599,18 @@ void LoadOutline(const GP<DjVmNav>& pNav, vector<OutlineItem>& items)
 	LoadOutlineItems(list, pos, list.size(), 0, items);
 }
 
-static int CountOutline(const vector<OutlineItem>& items, bool bRoot)
+static int CountOutline(const vector<OutlineItem>& items, bool bRoot, bool bAllowLarge = false)
 {
-	// The file format has one byte for the number of children
-	if (!bRoot && items.size() > 255)
+	// The file format has one byte for the number of children (except root and bookmarks_showposition)
+	if (!bRoot && !bAllowLarge && items.size() > 255)
 		return 0x10000;
 
 	int nCount = static_cast<int>(items.size());
 	for (size_t i = 0; i < items.size() && nCount <= 0xFFFF; ++i)
-		nCount += CountOutline(items[i].children, false);
+	{
+		bool bShowPos = (bRoot && items[i].strTitle == GUTF8String("bookmarks_showposition"));
+		nCount += CountOutline(items[i].children, false, bShowPos);
+	}
 	return nCount;
 }
 
@@ -1124,7 +1134,8 @@ bool WriteEditedDocument(const CString& strSource, const CString& strTarget, con
 
 bool GetTempNameNear(const CString& strPathName, CString& strTemp)
 {
-	CString strFolder = strPathName.Left(strPathName.ReverseFind('\\') + 1);
+	int nSep = max(strPathName.ReverseFind('\\'), strPathName.ReverseFind('/'));
+	CString strFolder = (nSep >= 0 ? strPathName.Left(nSep + 1) : CString(_T(".")));
 	UINT nResult = ::GetTempFileName(strFolder, _T("wdv"), 0, strTemp.GetBuffer(MAX_PATH));
 	strTemp.ReleaseBuffer();
 	return nResult != 0;

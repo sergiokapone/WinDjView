@@ -75,6 +75,7 @@ protected:
 	vector<TextPath> m_paths;
 	vector<TreeNode*> m_nodes;
 	CTextLayerEdit m_edit;
+	TextPath m_editPath;
 
 	void SetPage(int nPage);
 	void Reload(bool bKeepState);

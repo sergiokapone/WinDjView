@@ -206,7 +206,10 @@ void CTextLayerView::OnUpdate(const Observable* source, const Message* message)
 	else if (message->code == TEXT_CHANGED && !m_bUpdating)
 	{
 		if (static_cast<const PageMsg*>(message)->nPage == m_nPage)
+		{
+			EndEdit(false);
 			Reload(true);
+		}
 	}
 }
 
@@ -444,6 +447,7 @@ void CTextLayerView::BeginEdit()
 	if (!m_edit.Create(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL, rcEdit, this, 1))
 		return;
 
+	m_editPath = m_paths[nIndex];
 	m_edit.SetFont(&m_font);
 	m_edit.SetWindowText(MakeCString(FindTextZone(m_root, m_paths[nIndex])->GetText()));
 	m_edit.AdjustHeight();
@@ -493,6 +497,9 @@ void CTextLayerView::EndEdit(bool bSave, int nNext)
 	if (m_edit.m_hWnd == NULL)
 		return;
 
+	TextPath path = m_editPath;
+	m_editPath.clear();
+
 	CString strText;
 	m_edit.GetWindowText(strText);
 	strText.Replace(_T("\r\n"), _T(" "));
@@ -502,25 +509,27 @@ void CTextLayerView::EndEdit(bool bSave, int nNext)
 	if (bHadFocus)
 		SetFocus();
 
-	int nIndex = GetSelectedIndex();
-	if (nIndex == -1)
+	const TextZone* pZone = FindTextZone(m_root, path);
+	if (path.empty() || pZone == NULL)
 		return;
 
-	TextPath path = m_paths[nIndex];
-	int nType = FindTextZone(m_root, path)->nType;
+	int nType = pZone->nType;
 	TextZone root = m_root;
 	if (bSave && SetTextZone(root, path, MakeUTF8String(strText)))
 		Apply(root, path);
 
-	nIndex = GetSelectedIndex();
-	for (int i = nIndex + nNext; nNext != 0 && i >= 0 && i < static_cast<int>(m_paths.size()); i += nNext)
+	int nIndex = GetSelectedIndex();
+	if (nIndex != -1 && nNext != 0)
 	{
-		TextPath next = m_paths[i];
-		if (FindTextZone(m_root, next)->nType == nType && CanEditTextZone(m_root, next))
+		for (int i = nIndex + nNext; i >= 0 && i < static_cast<int>(m_paths.size()); i += nNext)
 		{
-			SelectPath(next, true);
-			BeginEdit();
-			break;
+			TextPath next = m_paths[i];
+			if (FindTextZone(m_root, next)->nType == nType && CanEditTextZone(m_root, next))
+			{
+				SelectPath(next, true);
+				BeginEdit();
+				break;
+			}
 		}
 	}
 }

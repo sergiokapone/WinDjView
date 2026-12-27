@@ -429,18 +429,21 @@ DjVuDocument::init_thread(void)
 	 check_unnamed_files();
        }
 //< Changed for WinDjView project
-       // Read bookmarks
-       while (iff.get_chunk(chkid) != 0)
+       // Read bookmarks only if not already decoded right after DIRM
+       if (!djvm_nav)
        {
-	 if (chkid == "NAVM")
-	 {
-           djvm_nav = DjVmNav::create();
-           djvm_nav->decode(iff.get_bytestream());
-           iff.close_chunk();
-           break;
-	 }
+         while (iff.get_chunk(chkid) != 0)
+         {
+           if (chkid == "NAVM")
+           {
+             djvm_nav = DjVmNav::create();
+             djvm_nav->decode(iff.get_bytestream());
+             iff.close_chunk();
+             break;
+           }
 
-	 iff.close_chunk();
+           iff.close_chunk();
+         }
        }
 //>
    } 

@@ -959,7 +959,7 @@ void CMyColorPopup::InitToolTips()
 void CMyColorPopup::Select(int nIndex)
 {
 	if (nIndex != INVALID_COLOR && nIndex != CUSTOM_BOX_VALUE && nIndex != DEFAULT_BOX_VALUE
-			&& (nIndex < 0 || nIndex > static_cast<int>(m_colors.size())))
+			&& (nIndex < 0 || nIndex >= static_cast<int>(m_colors.size())))
 		nIndex = CUSTOM_BOX_VALUE;
 
 	if (nIndex == m_nCurSel)
@@ -1220,13 +1220,13 @@ void CMyColorPopup::SetColorNames(UINT nID)
 		{
 			strColors += _T(",");
 
-			int nPos = -1, nNextPos = 0;
+			int nPos = 0, nNextPos = 0;
 			size_t nColor = 0;
 
 			while (nColor < m_colors.size() && (nNextPos = strColors.Find(',', nPos)) != -1)
 			{
-				m_colors[nColor].strName = strColors.Mid(nPos + 1, nNextPos - nPos);
-				nPos = nNextPos;
+				m_colors[nColor++].strName = strColors.Mid(nPos, nNextPos - nPos);
+				nPos = nNextPos + 1;
 			}
 
 			nFromResource = nColor;

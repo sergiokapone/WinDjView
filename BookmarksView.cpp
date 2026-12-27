@@ -113,12 +113,25 @@ void CBookmarksView::LoadContents()
 	GPosition pos = bookmarks;
 	AddBookmarks(bookmarks, TVI_ROOT, pos, bookmarks.size());
 	
-	TreeNode* pNode = reinterpret_cast<TreeNode*>(m_links.back().hIt);
-	TreeNode* pParentNode = pNode->pParent;
-	if (pParentNode->strLabel == _T("bookmarks_showposition") && pParentNode->pParent->dwUserData == NULL)
+	if (!m_links.empty())
 	{
-		AddShowpositionToContents(pParentNode, m_contents.size());
-		DeleteItem((HTREEITEM) pParentNode);
+		TreeNode* pNode = reinterpret_cast<TreeNode*>(m_links.back().hIt);
+		TreeNode* pParentNode = (pNode != NULL ? pNode->pParent : NULL);
+		if (pParentNode != NULL && pParentNode->pParent != NULL
+				&& pParentNode->strLabel == _T("bookmarks_showposition") && pParentNode->pParent->dwUserData == NULL)
+		{
+			AddShowpositionToContents(pParentNode, static_cast<int>(m_contents.size()));
+			size_t nRemove = 1;
+			for (TreeNode* c = pParentNode->pChild; c != NULL; c = c->pNext)
+				++nRemove;
+			while (nRemove-- > 0 && !m_links.empty())
+			{
+				m_links.pop_back();
+				if (!m_contents.empty())
+					m_contents.pop_back();
+			}
+			DeleteItem((HTREEITEM) pParentNode);
+		}
 	}
 	EndBatchUpdate();
 }
@@ -148,7 +161,9 @@ void CBookmarksView::AddShowpositionToContents(TreeNode* pParentNode, int nCount
 		int nItemPos = -1;
 		CString strText = (*itList).Trim();
 		strText.Replace(_T(","),_T(";"));
-		if (i < (int) vShowPosition.size() && strText[0] == 't')
+		if (strText.IsEmpty())
+			continue;
+		if (i >= 0 && i < (int) vShowPosition.size() && strText[0] == 't')
 		{
 			vShowPosition[i].type = text;
 			strText.Replace(_T("t"),_T(""));
@@ -162,12 +177,12 @@ void CBookmarksView::AddShowpositionToContents(TreeNode* pParentNode, int nCount
 			--i;
 			strFirst = strText.Mid(0, nPos);
 			strText = strText.Mid(nPos + 1, strText.GetLength() - nPos - 1);
-			if (_stscanf(strFirst, _T("%d"), &nFirst) == 1)
+			if (_stscanf(strFirst, _T("%d"), &nFirst) == 1 && nFirst >= 1)
 				nItemPos = nFirst - 1;
 			else
 				continue;
 		}
-		if (nItemPos >= (int) vShowPosition.size() || nItemPos < 0 && i >= (int) vShowPosition.size())
+		if (nItemPos >= (int) vShowPosition.size() || (nItemPos < 0 && (i < 0 || i >= (int) vShowPosition.size())))
 			continue;
 
 		nPos = strText.Find(';');
@@ -1003,11 +1018,24 @@ void CBookmarksView::DeleteBookmark(TreeNode* pNode)
 
 	if (AfxMessageBox(IDS_PROMPT_BOOKMARK_DELETE, MB_ICONEXCLAMATION | MB_YESNO) == IDYES)
 	{
-		m_pSource->GetSettings()->DeleteBookmark(pInfo->pBookmark);
+		Bookmark* pBm = pInfo->pBookmark;
+		vector<TreeNode*> stack(1, pNode);
+		while (!stack.empty())
+		{
+			TreeNode* cur = stack.back();
+			stack.pop_back();
+			for (TreeNode* c = cur->pChild; c != NULL; c = c->pNext)
+				stack.push_back(c);
+			BookmarkInfo* ci = (BookmarkInfo*) cur->dwUserData;
+			if (ci != NULL)
+			{
+				ci->hIt = NULL;
+				ci->pBookmark = NULL;
+				ci->strURL.empty();
+			}
+		}
+		m_pSource->GetSettings()->DeleteBookmark(pBm);
 		DeleteItem((HTREEITEM) pNode);
-
-		pInfo->pBookmark = NULL;
-		pInfo->strURL.empty();
 	}
 
 	SetFocus();
@@ -1019,13 +1047,7 @@ int CBookmarksView::GetBookmarksCount()
 	list<BookmarkInfo>::iterator it;
 	for (it = m_links.begin(); it != m_links.end(); ++it)
 	{
-		TreeNode* pNode = reinterpret_cast<TreeNode*>(it->hIt);
-
-		if (pNode == NULL)
-			continue;
-
-		BookmarkInfo* pInfo = (BookmarkInfo*) pNode->dwUserData;
-		if (pInfo->pBookmark != NULL)
+		if (it->hIt != NULL && it->pBookmark != NULL)
 			nCount++;
 	}
 	return nCount;
@@ -1039,18 +1061,27 @@ void CBookmarksView::DeleteAllBookmarks()
 		for (it = m_links.begin(); it != m_links.end(); ++it)
 		{
 			TreeNode* pNode = reinterpret_cast<TreeNode*>(it->hIt);
-
-			if (pNode == NULL)
+			if (pNode == NULL || it->pBookmark == NULL)
 				continue;
 
-			BookmarkInfo* pInfo = (BookmarkInfo*) pNode->dwUserData;
-			if (pInfo->pBookmark == NULL)
-				continue;
-			m_pSource->GetSettings()->DeleteBookmark(pInfo->pBookmark);
+			Bookmark* pBm = it->pBookmark;
+			vector<TreeNode*> stack(1, pNode);
+			while (!stack.empty())
+			{
+				TreeNode* cur = stack.back();
+				stack.pop_back();
+				for (TreeNode* c = cur->pChild; c != NULL; c = c->pNext)
+					stack.push_back(c);
+				BookmarkInfo* ci = (BookmarkInfo*) cur->dwUserData;
+				if (ci != NULL)
+				{
+					ci->hIt = NULL;
+					ci->pBookmark = NULL;
+					ci->strURL.empty();
+				}
+			}
+			m_pSource->GetSettings()->DeleteBookmark(pBm);
 			DeleteItem((HTREEITEM) pNode);
-
-			pInfo->pBookmark = NULL;
-			pInfo->strURL.empty();
 		}
 	}
 
@@ -1069,7 +1100,7 @@ void CBookmarksView::RenameBookmark(TreeNode* pNode)
 	CBookmarkDlg dlg(IDS_RENAME_BOOKMARK);
 	dlg.m_strTitle = pNode->strLabel;
 
-	if (dlg.DoModal())
+	if (dlg.DoModal() == IDOK)
 	{
 		pNode->strLabel = dlg.m_strTitle;
 		pInfo->pBookmark->strTitle = MakeUTF8String(dlg.m_strTitle);

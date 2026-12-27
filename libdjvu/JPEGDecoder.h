@@ -69,6 +69,7 @@
 #include <setjmp.h>
 
 #include "GSmartPointer.h"
+#include "GThreads.h"
 
 #ifdef HAVE_NAMESPACES
 namespace DJVU {
@@ -103,8 +104,11 @@ public:
 	GP<GPixmap> get_pixmap();
 
 protected:
-	JPEGImage() {}
+	JPEGImage() : bytes(NULL), decoded(false) {}
 	void* bytes;
+	bool decoded;
+	GP<GPixmap> cached;
+	GCriticalSection lock;
 };
 
 #else

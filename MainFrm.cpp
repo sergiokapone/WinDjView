@@ -952,10 +952,13 @@ LRESULT CMainFrame::OnDDEExecute(WPARAM wParam, LPARAM lParam)
 	// get the command string
 	TCHAR szCommand[_MAX_PATH * 2];
 	LPCTSTR lpsz = (LPCTSTR)GlobalLock(hData);
+	if (lpsz == NULL)
+		return 0;
 	int commandLength = lstrlen(lpsz);
 	if (commandLength >= _countof(szCommand))
 	{
 		// The command would be truncated. This could be a security problem
+		GlobalUnlock(hData);
 		TRACE(_T("Warning: Command was ignored because it was too long.\n"));
 		return 0;
 	}
@@ -1598,8 +1601,7 @@ void CMainFrame::OnUpdate(const Observable* source, const Message* message)
 		{
 			CDjVuView* pView = (CDjVuView*) pWnd->GetContent();
 
-			for (int i = m_cboPage.GetCount() - 1; i >= 0; --i)
-				m_cboPage.DeleteString(i);
+			m_cboPage.ResetContent();
 
 			SetActiveView(pView);
 			OnViewActivated(pView);

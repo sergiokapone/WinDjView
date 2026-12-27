@@ -29,7 +29,7 @@
 
 IMPLEMENT_DYNAMIC(CMyEdit, CEdit)
 CMyEdit::CMyEdit()
-	: m_nType(EditNormal), m_nUnits(theApp.GetAppSettings()->nUnits), m_fValue(0.0)
+	: m_nType(EditNormal), m_nUnits(theApp.GetAppSettings()->nUnits), m_fValue(0.0), m_bPercent(false)
 {
 }
 

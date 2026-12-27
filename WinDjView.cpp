@@ -94,6 +94,7 @@ const TCHAR* s_pszInvertWheelZoom = _T("invert-wheel-zoom");
 const TCHAR* s_pszCloseOnEsc = _T("close-on-esc");
 const TCHAR* s_pszDarkMode = _T("dark-mode");
 const TCHAR* s_pszWarmPaper = _T("warm-paper");
+const TCHAR* s_pszWarmPaperLevel = _T("warm-paper-level");
 const TCHAR* s_pszWrapLongBookmarks = _T("wrap-long-bookmarks");
 const TCHAR* s_pszProgramSettingsIntoRegistry = _T("program-settings-into-registry");
 const TCHAR* s_pszDocsSettingsIntoRegistry = _T("docs-settings-into-registry");
@@ -760,8 +761,9 @@ void CDjViewApp::LoadSettings()
 
 	m_displaySettings.bScaleColorPnm = !!GetProfileInt(s_pszDisplaySection, s_pszScaleMethod, m_displaySettings.bScaleColorPnm);
 	m_displaySettings.bScaleSubpix = !!GetProfileInt(s_pszDisplaySection, s_pszScaleSubpix, m_displaySettings.bScaleSubpix);
-	m_displaySettings.bChangePagesColor = !!GetProfileInt(s_pszDisplaySection, s_pszChangePagesColor, m_displaySettings.bChangePagesColor);
+	m_displaySettings.bChangePagesColor = false;
 	m_displaySettings.bWarmPaper = !!GetProfileInt(s_pszDisplaySection, s_pszWarmPaper, m_displaySettings.bWarmPaper);
+	m_displaySettings.nWarmPaperLevel = GetProfileInt(s_pszDisplaySection, s_pszWarmPaperLevel, m_displaySettings.nWarmPaperLevel);
 	m_displaySettings.bCropPages = !!GetProfileInt(s_pszDisplaySection, s_pszCropPages, m_displaySettings.bCropPages);
 	m_displaySettings.nPagesColor = GetProfileInt(s_pszDisplaySection, s_pszPagesColor, m_displaySettings.nPagesColor);
 	m_displaySettings.fPagesColorTransparency = GetProfileDouble(s_pszDisplaySection, s_pszPagesColorTransparency, m_displaySettings.fPagesColorTransparency);
@@ -838,7 +840,7 @@ bool CDjViewApp::LoadDocSettingsFromFiles(const CString& strKey, DocSettings* pS
 	CString strPathName, strFileName, strTemp;
 	GetModuleFileName(NULL, strTemp.GetBuffer(_MAX_PATH), _MAX_PATH);
 	strTemp.ReleaseBuffer(strTemp.ReverseFind('\\') + 1);
-	strPathName = _tcsdup(strTemp) + MakeCString(s_pszDocumentsSection) + _T("\\");
+	strPathName = strTemp + MakeCString(s_pszDocumentsSection) + _T("\\");
 	strFileName = strPathName + strKey;
 
 	if (!PathIsDirectory(strPathName))
@@ -1038,6 +1040,7 @@ void CDjViewApp::SaveSettings()
 	WriteProfileInt(s_pszDisplaySection, s_pszScaleSubpix, m_displaySettings.bScaleSubpix);
 	WriteProfileInt(s_pszDisplaySection, s_pszChangePagesColor, m_displaySettings.bChangePagesColor);
 	WriteProfileInt(s_pszDisplaySection, s_pszWarmPaper, m_displaySettings.bWarmPaper);
+	WriteProfileInt(s_pszDisplaySection, s_pszWarmPaperLevel, m_displaySettings.nWarmPaperLevel);
 	WriteProfileInt(s_pszDisplaySection, s_pszCropPages, m_displaySettings.bCropPages);
 	WriteProfileInt(s_pszDisplaySection, s_pszPagesColor, m_displaySettings.nPagesColor);
 	WriteProfileDouble(s_pszDisplaySection, s_pszPagesColorTransparency, m_displaySettings.fPagesColorTransparency);
@@ -1112,7 +1115,7 @@ BOOL CDjViewApp::WriteProfileDocsSettings(LPCTSTR pszSection, const GUTF8String&
 	CString strPathName, strFileName, strTemp;
 	GetModuleFileName(NULL, strTemp.GetBuffer(_MAX_PATH), _MAX_PATH);
 	strTemp.ReleaseBuffer(strTemp.ReverseFind('\\') + 1);
-	strPathName = _tcsdup(strTemp) + MakeCString(s_pszDocumentsSection) + _T("\\");
+	strPathName = strTemp + MakeCString(s_pszDocumentsSection) + _T("\\");
 	strFileName = strPathName + pszSection;
 
 	if (!PathIsDirectory(strPathName) && !CreateDirectory(strPathName, NULL))
@@ -1765,13 +1768,13 @@ bool CDjViewApp::UpdateOpenLastSession()
 
 void CDjViewApp::OnFileOpenLastSession()
 {
-	CDjVuDoc* pDoc;
-	CMainFrame* pMainFrame;
+	CDjVuDoc* pDoc = NULL;
+	CMainFrame* pMainFrame = NULL;
 	for (list<CMainFrame*>::iterator it = m_frames.begin(); it != m_frames.end(); ++it)
 	{
-		pMainFrame = *it;
-		if (pMainFrame->IsWindowEnabled())
+		if ((*it)->IsWindowEnabled())
 		{
+			pMainFrame = *it;
 			pDoc = (CDjVuDoc*)pMainFrame->GetActiveDocument();
 			break;
 		}
@@ -1792,7 +1795,8 @@ void CDjViewApp::OnFileOpenLastSession()
 			break;
 		}
 	}
-	pMainFrame->ActivateDocument(pDoc);
+	if (pMainFrame != NULL && pDoc != NULL)
+		pMainFrame->ActivateDocument(pDoc);
 }
 
 void CDjViewApp::OnUpdateFileOpenLastSession(CCmdUI* pCmdUI)
@@ -1880,6 +1884,7 @@ void CDjViewApp::OnFileSettings()
 		{
 			if (CreateIniFile())
 			{
+				free(const_cast<LPTSTR>(m_pszRegistryKey));
 				m_pszRegistryKey = NULL;
 			}
 			else
@@ -2788,10 +2793,13 @@ void CDjViewApp::OnAppExit()
 	if (m_bTopLevelDocs && !SaveAllModified())
 		return;
 
-	// Close every main frame. This will work in both MDI and top-level mode.
-	size_t nWindows = m_frames.size();
-	for (size_t i = 0; i < nWindows; ++i)
-		m_frames.front()->SendMessage(WM_CLOSE);
+	// Close every main frame. Snapshot the list to avoid invalidation or infinite loops.
+	vector<CMainFrame*> frames(m_frames.begin(), m_frames.end());
+	for (size_t i = 0; i < frames.size(); ++i)
+	{
+		if (find(m_frames.begin(), m_frames.end(), frames[i]) != m_frames.end())
+			frames[i]->SendMessage(WM_CLOSE);
+	}
 }
 
 int CDjViewApp::GetDocumentCount()
@@ -2820,14 +2828,14 @@ BOOL CDjViewApp::CreateIniFile()
 {
 	if (!PathFileExists(m_pszProfileName))
 	{
-		CString strTemp;
+		TCHAR szIniPath[_MAX_PATH];
+		if (GetModuleFileName(m_hInstance, szIniPath, _MAX_PATH) == 0)
+			return false;
+		PathRenameExtension(szIniPath, _T(".ini"));
 		BOOL fMemTrack = AfxEnableMemoryTracking(FALSE);
 		free(const_cast<LPTSTR>(m_pszProfileName));
-		GetModuleFileName(m_hInstance, strTemp.GetBuffer(_MAX_PATH), _MAX_PATH);
-		strTemp.ReleaseBuffer();
-		m_pszProfileName = _tcsdup(strTemp);
+		m_pszProfileName = _tcsdup(szIniPath);
 		AfxEnableMemoryTracking(fMemTrack);
-		PathRenameExtension(const_cast<LPTSTR>(m_pszProfileName), _T(".ini"));
 	}
 	else
 		return true;
@@ -3198,6 +3206,8 @@ void CDjViewApp::UpdateFindDlg(CWnd* pNewParent)
 	CMainFrame* pOldFrame = (CMainFrame*) m_pFindDlg->GetParent();
 	ASSERT(pOldFrame != NULL);
 	CMainFrame* pMainFrame = (CMainFrame*) m_pMainWnd;
+	if (pMainFrame == NULL)
+		return;
 
 	pOldFrame->m_bDontActivate = true;
 	pMainFrame->m_bDontActivate = true;
@@ -3216,6 +3226,7 @@ void CDjViewApp::UpdateFindDlg(CWnd* pNewParent)
 		m_pFindDlg->ShowWindow(SW_SHOWNOACTIVATE);
 
 	pOldFindDlg->DestroyWindow();
+	delete pOldFindDlg;
 
 	pOldFrame->m_bDontActivate = false;
 	pMainFrame->m_bDontActivate = false;
@@ -3351,5 +3362,6 @@ CString CDjViewApp::GetCustomZoomListString(CString strDlgResult)
 void CDjViewApp::SetStatusMessageDefault()
 {
 	CMainFrame* pMainFrame = (CMainFrame*) m_pMainWnd;
-	pMainFrame->m_strOldMessageTxt = _T(""); 
+	if (pMainFrame != NULL)
+		pMainFrame->m_strOldMessageTxt = _T(""); 
 }

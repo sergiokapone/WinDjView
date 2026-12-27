@@ -65,7 +65,7 @@ IMPLEMENT_DYNAMIC(CPrintDlg, CMyDialog)
 CPrintDlg::CPrintDlg(DjVuSource* pSource, int nPage, int nRotate, int nMode, CWnd* pParent)
 	: CMyDialog(CPrintDlg::IDD, pParent),
 	  m_pSource(pSource), m_strPages(_T("")), m_bPrintToFile(false),
-	  m_nRangeType(AllPages), m_pPrinter(NULL), m_hPrinter(NULL), m_pPaper(NULL),
+	  m_nRangeType(AllPages), m_pPrinter(NULL), m_hPrinter(NULL), m_pDevMode(NULL), m_pPaper(NULL),
 	  m_bReverse(false), m_nCurPage(nPage), m_nRotate(nRotate),
 	  m_nMode(nMode), m_bHasSelection(false), m_bDrawPreview(true)
 {
@@ -73,6 +73,11 @@ CPrintDlg::CPrintDlg(DjVuSource* pSource, int nPage, int nRotate, int nMode, CWn
 
 CPrintDlg::~CPrintDlg()
 {
+	if (m_hPrinter != NULL)
+	{
+		::ClosePrinter(m_hPrinter);
+		m_hPrinter = NULL;
+	}
 	if (m_pPrinter != NULL)
 	{
 		delete m_pPrinter;
@@ -129,12 +134,12 @@ void CPrintDlg::DoDataExchange(CDataExchange* pDX)
 
 			int nUnits = theApp.GetAppSettings()->nUnits;
 
-			if (nUnits = CAppSettings::Pixels)
+			if (nUnits == CAppSettings::Pixels)
 			{
 				DWORD dwMeasureSys;
 				if (::GetLocaleInfo(LOCALE_USER_DEFAULT, LOCALE_IMEASURE | LOCALE_RETURN_NUMBER,
-						(LPTSTR) &dwMeasureSys, sizeof(DWORD)))
-				nUnits = (dwMeasureSys == 1 ? CAppSettings::Inches : CAppSettings::Centimeters);
+						(LPTSTR) &dwMeasureSys, sizeof(DWORD) / sizeof(TCHAR)))
+					nUnits = (dwMeasureSys == 1 ? CAppSettings::Inches : CAppSettings::Centimeters);
 			}
 
 			double fUnits = CAppSettings::unitsPerInch[nUnits] / 254.0;
@@ -666,9 +671,9 @@ void CPrintDlg::OnChangePrinter()
 	m_pPrinter->strPortName = pPrinterInfo->pPortName;
 	m_pPrinter->strComment = pPrinterInfo->pComment;
 
-	DWORD cbDevMode = ::DocumentProperties(NULL, m_hPrinter,
+	LONG cbDevMode = ::DocumentProperties(NULL, m_hPrinter,
 		m_pPrinter->strPrinterName.GetBuffer(0), NULL, NULL, 0);
-	if (cbDevMode == 0)
+	if (cbDevMode <= 0)
 	{
 		::ClosePrinter(m_hPrinter);
 		delete m_pPrinter;
@@ -678,7 +683,7 @@ void CPrintDlg::OnChangePrinter()
 		return;
 	}
 
-	m_devModeData.resize(cbDevMode);
+	m_devModeData.resize(static_cast<size_t>(cbDevMode));
 	m_pDevMode = reinterpret_cast<DEVMODE*>(&m_devModeData[0]);
 
 	if (defaults.pDevMode != NULL)
@@ -694,18 +699,18 @@ void CPrintDlg::OnChangePrinter()
 
 	LoadPaperTypes();
 
-	m_pPrinter->nMaxCopies = ::DeviceCapabilities(m_pPrinter->strPrinterName, m_pPrinter->strPortName,
+	DWORD dwMaxCopies = ::DeviceCapabilities(m_pPrinter->strPrinterName, m_pPrinter->strPortName,
 		DC_COPIES, NULL, m_pDevMode);
-	if (m_pPrinter->nMaxCopies <= 1)
-		m_pPrinter->nMaxCopies = 9999;
+	m_pPrinter->nMaxCopies = (dwMaxCopies == GDI_ERROR || dwMaxCopies <= 1 ? 9999 : static_cast<int>(dwMaxCopies));
 
 	if ((m_pDevMode->dmFields & DM_COPIES) == 0)
 		m_settings.nCopies = 1;
 	else
 		m_settings.nCopies = min(m_settings.nCopies, m_pPrinter->nMaxCopies);
 
-	m_pPrinter->bCanCollate = ::DeviceCapabilities(m_pPrinter->strPrinterName, m_pPrinter->strPortName,
-		DC_COLLATE, NULL, m_pDevMode) > 0;
+	DWORD dwCollate = ::DeviceCapabilities(m_pPrinter->strPrinterName, m_pPrinter->strPortName,
+		DC_COLLATE, NULL, m_pDevMode);
+	m_pPrinter->bCanCollate = (dwCollate != GDI_ERROR && dwCollate > 0);
 
 	OnChangePaper();
 
@@ -714,20 +719,33 @@ void CPrintDlg::OnChangePrinter()
 
 void CPrintDlg::LoadPaperTypes()
 {
-	int nPapers = ::DeviceCapabilities(m_pPrinter->strPrinterName, m_pPrinter->strPortName,
+	DWORD dwPapers = ::DeviceCapabilities(m_pPrinter->strPrinterName, m_pPrinter->strPortName,
 		DC_PAPERNAMES, NULL, m_pDevMode);
+	DWORD dwSizeNames = ::DeviceCapabilities(m_pPrinter->strPrinterName, m_pPrinter->strPortName,
+		DC_PAPERS, NULL, m_pDevMode);
+	DWORD dwSizes = ::DeviceCapabilities(m_pPrinter->strPrinterName, m_pPrinter->strPortName,
+		DC_PAPERSIZE, NULL, m_pDevMode);
+
+	if (dwPapers == GDI_ERROR || dwSizeNames == GDI_ERROR || dwSizes == GDI_ERROR
+			|| dwPapers == 0 || dwSizeNames == 0 || dwSizes == 0)
+	{
+		m_cboPaper.ResetContent();
+		m_paperSizes.clear();
+		return;
+	}
+
+	int nPapers = static_cast<int>(dwPapers);
+	int nSizeNames = static_cast<int>(dwSizeNames);
+	int nSizes = static_cast<int>(dwSizes);
+
 	CString strPaperNames;
 	::DeviceCapabilities(m_pPrinter->strPrinterName, m_pPrinter->strPortName,
 		DC_PAPERNAMES, strPaperNames.GetBufferSetLength(nPapers*64), m_pDevMode);
 
-	int nSizeNames = ::DeviceCapabilities(m_pPrinter->strPrinterName, m_pPrinter->strPortName,
-		DC_PAPERS, NULL, m_pDevMode);
 	vector<WORD> size_names(nSizeNames);
 	::DeviceCapabilities(m_pPrinter->strPrinterName, m_pPrinter->strPortName,
 		DC_PAPERS, (LPTSTR)&size_names[0], m_pDevMode);
 
-	int nSizes = ::DeviceCapabilities(m_pPrinter->strPrinterName, m_pPrinter->strPortName,
-		DC_PAPERSIZE, NULL, m_pDevMode);
 	vector<POINT> sizes(nSizes);
 	::DeviceCapabilities(m_pPrinter->strPrinterName, m_pPrinter->strPortName,
 		DC_PAPERSIZE, (LPTSTR)&sizes[0], m_pDevMode);
@@ -928,7 +946,10 @@ bool CPrintDlg::ParseRange()
 	CString strPages = m_strPages;
 	strPages.TrimLeft();
 	strPages.TrimRight();
+	if (strPages.IsEmpty())
+		return false;
 
+	int nMaxPage = m_pSource->GetPageCount();
 	int i = 0;
 	while (i < strPages.GetLength())
 	{
@@ -940,7 +961,13 @@ bool CPrintDlg::ParseRange()
 
 		int num = 0;
 		while (i < strPages.GetLength() && strPages[i] >= '0' && strPages[i] <= '9')
+		{
+			if (num > nMaxPage)
+				return false;
 			num = 10*num + strPages[i++] - '0';
+		}
+		if (num < 1 || num > nMaxPage)
+			return false;
 		int num2 = num;
 
 		while (i < strPages.GetLength() && strPages[i] <= ' ')
@@ -958,7 +985,13 @@ bool CPrintDlg::ParseRange()
 
 				num2 = 0;
 				while (i < strPages.GetLength() && strPages[i] >= '0' && strPages[i] <= '9')
+				{
+					if (num2 > nMaxPage)
+						return false;
 					num2 = 10*num2 + strPages[i++] - '0';
+				}
+				if (num2 < 1 || num2 > nMaxPage)
+					return false;
 
 				while (i < strPages.GetLength() && strPages[i] <= ' ')
 					++i;

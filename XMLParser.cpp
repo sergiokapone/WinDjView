@@ -65,6 +65,7 @@ XMLNode& XMLNode::operator=(const XMLNode& node)
 {
 	if (&node != this)
 	{
+		nType = node.nType;
 		childElements = node.childElements;
 		tagName = node.tagName;
 		text = node.text;
@@ -77,7 +78,7 @@ XMLNode& XMLNode::operator=(const XMLNode& node)
 GUTF8String XMLNode::ToString() const
 {
 	if (nType == TEXT)
-		return MakeUTF8String(text);
+		return MakeUTF8String(text).toEscaped();
 
 	vector<char> result;
 
@@ -226,10 +227,14 @@ const int errInvalidComment = 13;
 const int errInvalidTag = 14;
 const int errInvalidPI = 15;
 const int errInvalidAttrValue = 16;
+const int errTooDeep = 17;
+const int c_nMaxXMLDepth = 256;
 
 bool XMLParser::Parse(istream& in_)
 {
 	in = &in_;
+	pushed.clear();
+	m_root.nType = XMLNode::TAG;
 	m_root.tagName = L"";
 	m_root.text = L"";
 	m_root.attributes.clear();
@@ -239,11 +244,13 @@ bool XMLParser::Parse(istream& in_)
 	try
 	{
 		nextChar();
+		if (cur == 0xFEFF)
+			nextChar();
 		skipWhitespace();
 
 		while (skipPI() || skipComment()) skipWhitespace();
 
-		readTag(m_root);
+		readTag(m_root, 0);
 
 		skipWhitespace();
 		while (cur != EOF)
@@ -326,9 +333,12 @@ int XMLParser::nextChar()
 		if (next == EOF || (ch = in->rdbuf()->sbumpc()) == EOF)
 			throw errIllegalCharacter;
 		if ((next ^ 0x80) >= 0x40 || (ch ^ 0x80) >= 0x40
-				|| (cur == 0xE0 && next < 0xA0))
+				|| (cur == 0xE0 && next < 0xA0)
+				|| (cur == 0xED && next >= 0xA0))
 			throw errIllegalCharacter;
 		cur = ((cur & 0xF) << 12) + ((next ^ 0x80) << 6) + (ch ^ 0x80);
+		if (cur == 0xFFFE || cur == 0xFFFF)
+			throw errIllegalCharacter;
 		ch = in->rdbuf()->sbumpc();
 		return cur;
 	}
@@ -541,8 +551,11 @@ bool XMLParser::skipComment()
 	throw errUnexpectedEOF;
 }
 
-void XMLParser::readTag(XMLNode& node)
+void XMLParser::readTag(XMLNode& node, int nDepth)
 {
+	if (nDepth >= c_nMaxXMLDepth)
+		throw errTooDeep;
+
 	if (cur != '<')
 		throw errTagExpected;
 
@@ -562,7 +575,9 @@ void XMLParser::readTag(XMLNode& node)
 			throw errEqualsExpected;
 		nextChar();
 		skipWhitespace();
-		readAttrValue(node.attributes[attr]);
+		wstring& attrVal = node.attributes[attr];
+		attrVal.clear();
+		readAttrValue(attrVal);
 
 		whitespace = skipWhitespace();
 	}
@@ -570,7 +585,7 @@ void XMLParser::readTag(XMLNode& node)
 	if (cur == '>')
 	{
 		nextChar();
-		readContents(node);
+		readContents(node, nDepth + 1);
 		skipWhitespace();
 
 		if (cur != '<')
@@ -603,7 +618,7 @@ void XMLParser::readTag(XMLNode& node)
 	}
 }
 
-void XMLParser::readContents(XMLNode& node)
+void XMLParser::readContents(XMLNode& node, int nDepth)
 {
 	while (cur != EOF)
 	{
@@ -623,7 +638,7 @@ void XMLParser::readContents(XMLNode& node)
 			pushBack('<');
 			node.childElements.push_back(XMLNode(XMLNode::TAG));
 			XMLNode& childNode = node.childElements.back();
-			readTag(childNode);
+			readTag(childNode, nDepth);
 			continue;
 		}
 		else 

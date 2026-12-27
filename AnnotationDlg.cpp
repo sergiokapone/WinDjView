@@ -48,7 +48,7 @@ CAnnotationDlg::CAnnotationDlg(UINT nTitle, CWnd* pParent)
 	m_bAddBookmark = false;
 	m_bEnableBookmark = true;
 	m_rcAnnotationSize = GRect(0, 0, 1, 1);
-	CSize m_szPageSize = CSize(1, 1);
+	m_szPageSize = CSize(1, 1);
 }
 
 CAnnotationDlg::~CAnnotationDlg()

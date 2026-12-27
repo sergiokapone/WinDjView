@@ -473,13 +473,13 @@ void CTabbedMDIWnd::CloseTab(int nTab, bool bRedraw)
 	CWnd* pWnd = m_tabs[nTab].pWnd;
 	m_tabs.erase(m_tabs.begin() + nTab);
 
+	if (m_nActiveTab > nTab)
+		--m_nActiveTab;
+
 	UpdateTabRects();
 	UpdateScrollState();
 	UpdateToolTips();
 	UpdateHoverTab();
-
-	if (m_nActiveTab > nTab)
-		--m_nActiveTab;
 
 	if (bWasActive && m_nActiveTab != -1)
 		EnsureVisible(m_nActiveTab);
@@ -791,6 +791,7 @@ void CTabbedMDIWnd::OnContextMenu(CWnd* pWnd, CPoint pos)
 	m_bIgnoreMouseLeave = true;
 	UINT nID = pPopup->TrackPopupMenu(TPM_LEFTBUTTON | TPM_RIGHTBUTTON | TPM_RETURNCMD,
 			pos.x, pos.y, this);
+	m_bIgnoreMouseLeave = false;
 	if (nID == ID_TAB_CLOSE)
 	{
 		RequestCloseTab(nTab);

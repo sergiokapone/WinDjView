@@ -90,6 +90,7 @@ BEGIN_MESSAGE_MAP(CMyTreeView, CMyScrollView)
 	ON_WM_SYSCOLORCHANGE()
 	ON_WM_LBUTTONDBLCLK()
 	ON_WM_STYLECHANGED()
+	ON_WM_MOUSEWHEEL()
 END_MESSAGE_MAP()
 
 
@@ -381,6 +382,8 @@ bool CMyTreeView::DeleteItem(HTREEITEM hItem)
 
 	if (m_pSelection == pNode)
 		m_pSelection = NULL;
+	if (m_pHoverNode == pNode)
+		m_pHoverNode = NULL;
 
 	NMTREEVIEW nmtv;
 	InitNotification(nmtv, TVN_DELETEITEM);
@@ -390,6 +393,8 @@ bool CMyTreeView::DeleteItem(HTREEITEM hItem)
 	nmtv.itemOld.lParam = (LPARAM) pNode->dwUserData;
 
 	GetParent()->SendMessage(WM_NOTIFY, GetDlgCtrlID(), (LPARAM) &nmtv);
+
+	delete pNode;
 
 	if (!m_bBatchUpdate)
 		RecalcLayout();
@@ -1326,7 +1331,7 @@ bool CMyTreeView::UpdateParameters()
 
 	if (m_bHasLines != ((dwStyle & TVS_HASLINES) != 0))
 	{
-		m_bLinesAtRoot = (dwStyle & TVS_HASLINES) != 0;
+		m_bHasLines = (dwStyle & TVS_HASLINES) != 0;
 		bChanged = true;
 	}
 

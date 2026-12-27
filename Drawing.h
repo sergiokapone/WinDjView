@@ -56,6 +56,7 @@ public:
 
 	CDIB* ReduceColors();
 	CDIB* Crop(const CRect& rcCrop);
+	bool UpdateGrayscalePalette(const CDisplaySettings& displaySettings);
 	void SetDPI(int nDPI);
 	bool Save(LPCTSTR pszPathName, ImageFormat nFormat = FormatBMP) const;
 	HGLOBAL SaveToMemory() const;
@@ -141,6 +142,7 @@ void InvertPolyFrame(CDC* pDC, const POINT* points, int nCount);
 void DrawDottedLine(CDC* pDC, const CPoint& ptStart, const CPoint& ptEnd, COLORREF color);
 void DrawDottedRect(CDC* pDC, const CRect& rect, COLORREF color);
 void HighlightRect(CDC* pDC, const CRect& rect, COLORREF color, double fTransparency);
+void HighlightSelection(CDC* pDC, const CRect* pRects, size_t nCount, const CDisplaySettings& displaySettings);
 void HighlightPolygon(CDC* pDC, const POINT* points, int nCount, COLORREF color, double fTransparency);
 
 enum ArrowType

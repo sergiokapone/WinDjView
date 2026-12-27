@@ -152,5 +152,8 @@ void CInstallDicDlg::OnBrowseLocation()
 
 	LPMALLOC pMalloc;
 	if (SUCCEEDED(SHGetMalloc(&pMalloc)))
+	{
 		pMalloc->Free(pItem);
+		pMalloc->Release();
+	}
 }

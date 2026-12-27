@@ -10,8 +10,12 @@
 #include "DocEdit.h"
 #include "XMLParser.h"
 #include "Session.h"
+#include "Scaling.h"
+#include "MyGdiPlus.h"
+#include "AppSettings.h"
 #include "libdjvu/MMRDecoder.h"
 #include "libdjvu/JB2Image.h"
+#include "libdjvu/DjVuAnno.h"
 #include <cstdio>
 #include <fstream>
 
@@ -1200,6 +1204,463 @@ static void TestTruncatedDocuments()
 	}
 }
 
+// ---------------------------------------------------------------- regression tests
+
+static void TestScaling()
+{
+	// Case A: newrows == rows && newcols != cols (used to read uninitialized heap memory)
+	GP<GPixmap> pm = GPixmap::create(60, 120);
+	for (int y = 0; y < 60; ++y)
+		for (int x = 0; x < 120; ++x)
+		{
+			(*pm)[y][x].r = 200;
+			(*pm)[y][x].g = 150;
+			(*pm)[y][x].b = 100;
+		}
+	GP<GPixmap> dstA = RescalePnm(pm, 60, 60);
+	bool bOkA = (dstA->columns() == 60 && dstA->rows() == 60);
+	for (int y = 0; y < 60 && bOkA; ++y)
+		for (int x = 0; x < 60 && bOkA; ++x)
+			if (abs((int)(*dstA)[y][x].r - 200) > 2 || abs((int)(*dstA)[y][x].g - 150) > 2 || abs((int)(*dstA)[y][x].b - 100) > 2)
+				bOkA = false;
+	CHECK(bOkA);
+
+	// Case B: newrows != rows && newcols == cols (used to discard vertical scale & copy raw row)
+	for (int y = 0; y < 60; ++y)
+		for (int x = 0; x < 120; ++x)
+		{
+			BYTE v = (y % 2 == 0) ? 0 : 200;
+			(*pm)[y][x].r = v; (*pm)[y][x].g = v; (*pm)[y][x].b = v;
+		}
+	GP<GPixmap> dstB = RescalePnm(pm, 120, 30);
+	CHECK(abs((int)(*dstB)[0][0].r - 100) <= 2);
+
+	// Case C: 2-gray GBitmap with newcols == cols (used to copy raw 0/1 into 256-gray bitmap)
+	GP<GBitmap> bm = GBitmap::create(60, 120, 4);
+	bm->change_grays(2);
+	for (int y = 0; y < 60; ++y)
+		for (int x = 0; x < 120; ++x)
+			(*bm)[y][x] = 1; // black
+	GP<GBitmap> bdstC = RescalePnm(bm, 120, 30);
+	CHECK((*bdstC)[0][0] == 255);
+	GP<GBitmap> bdstSameH = RescalePnm(bm, 60, 60);
+	CHECK((*bdstSameH)[0][0] == 255);
+
+	// Case D: subpix with newrows == rows
+	GP<GPixmap> sp = RescalePnm_subpix(bm, 60, 60);
+	CHECK(sp->columns() == 60 && sp->rows() == 60);
+	CHECK((*sp)[30][30].r == 0 && (*sp)[30][30].g == 0 && (*sp)[30][30].b == 0);
+
+	// Case E: extreme vertical downscale (rows > 4096 * newrows) must not infinite-loop
+	GP<GBitmap> tall = GBitmap::create(5000, 4, 4);
+	tall->change_grays(2);
+	for (int y = 0; y < 5000; ++y)
+		for (int x = 0; x < 4; ++x)
+			(*tall)[y][x] = 1;
+	GP<GBitmap> tiny = RescalePnm(tall, 4, 1);
+	CHECK(tiny->rows() == 1 && tiny->columns() == 4);
+}
+
+static void TestGdiPlus()
+{
+	// On x64, ULONG token used to corrupt 4 bytes of adjacent globals during GdiplusStartup
+	CHECK(Gdip::IsLoaded());
+	CLSID clsid;
+	CHECK(Gdip::GetEncoderClsid(L"image/png", &clsid));
+	CHECK(!Gdip::GetEncoderClsid(L"image/nonexistent", &clsid));
+}
+
+static void TestMD5AndANSI()
+{
+	// Unfinished MD5 destroyed without leaking; assignment must not double-free
+	{
+		MD5 unfinished;
+		unfinished.Append("abc", 3);
+		MD5 finished("abc", 3);
+		MD5 copy;
+		copy = finished;
+		CHECK(copy == finished);
+		copy = copy;
+		CHECK(copy == finished);
+	}
+	string ansi;
+	MakeANSIString(wstring(L""), ansi);
+	CHECK(ansi.empty());
+	MakeANSIString(CString(_T("Hello 123")), ansi);
+	CHECK(ansi == "Hello 123");
+	MakeANSIString(wstring(L"Hello \x041F\x0440\x0438\x0432\x0435\x0442"), ansi);
+	CHECK(!ansi.empty());
+}
+
+static void TestXMLAndSessionFixes()
+{
+	// XMLNode::operator= preserves nType and ToString() escapes TEXT
+	XMLNode textNode(XMLNode::TEXT);
+	textNode.text = L"a < b & c > d";
+	XMLNode assigned;
+	assigned = textNode;
+	CHECK(assigned.nType == XMLNode::TEXT);
+	CHECK(assigned.ToString() == GUTF8String("a &lt; b &amp; c &gt; d"));
+
+	// Reusing parser after error clears pushed-back buffer
+	XMLParser p;
+	CHECK(!Parse(p, "<a b=\"&x"));
+	CHECK(Parse(p, "<ok v=\"1\"/>") && p.GetRoot() != NULL && p.GetRoot()->tagName == L"ok");
+
+	// UTF-8 BOM accepted
+	CHECK(Parse(p, "\xEF\xBB\xBF<bom/>") && p.GetRoot() != NULL && p.GetRoot()->tagName == L"bom");
+
+	// Surrogate UTF-8 rejected
+	CHECK(!Parse(p, "<r a=\"\xED\xA0\x80\"/>"));
+
+	// Duplicate attributes overwrite instead of concatenating
+	CHECK(Attr("<t a=\"first\" a=\"second\"/>") == L"second");
+
+	// Deep nesting rejected without stack overflow
+	string deep;
+	for (int i = 0; i < 300; ++i) deep += "<a>";
+	for (int i = 0; i < 300; ++i) deep += "</a>";
+	CHECK(!Parse(p, deep.c_str()));
+
+	// ReadSessionFiles rejects non-<session> root tag
+	vector<CString> files;
+	CHECK(Parse(p, "<bookmarks><file path=\"C:\\a.djvu\"/></bookmarks>"));
+	ReadSessionFiles(*p.GetRoot(), files);
+	CHECK(files.empty());
+}
+
+static void TestBookmarksParentAndDelete()
+{
+	DocSettings a, b;
+	Bookmark parent;
+	parent.strTitle = "Parent";
+	parent.nLinkType = Bookmark::Page;
+	parent.nPage = 1;
+	Bookmark child;
+	child.strTitle = "Child";
+	child.nLinkType = Bookmark::Page;
+	child.nPage = 2;
+	parent.children.push_back(child);
+	a.bookmarks.push_back(parent);
+
+	CHECK(Reload(a, b));
+	CHECK(b.bookmarks.size() == 1 && b.bookmarks.front().children.size() == 1);
+	Bookmark& loadedParent = b.bookmarks.front();
+	Bookmark& loadedChild = loadedParent.children.front();
+	CHECK(loadedChild.pParent == &loadedParent);
+	CHECK(b.DeleteBookmark(&loadedChild));
+	CHECK(loadedParent.children.empty());
+
+	// Copy and swap must reparent children
+	Bookmark copy = a.bookmarks.front();
+	CHECK(copy.children.front().pParent == &copy);
+	Bookmark other;
+	other.swap(copy);
+	CHECK(other.children.front().pParent == &other);
+}
+
+struct DummyObserver : public Observer
+{
+	virtual void OnUpdate(const Observable*, const Message*) {}
+};
+
+static void TestSourceCropAndCache()
+{
+	DjVuSource* p = DjVuSource::FromFile(_T("data\\djvu2spec.djvu"));
+	CHECK(p != NULL);
+	if (p == NULL)
+		return;
+
+	// Empty URL fragment must not crash or match page 0
+	CHECK(p->GetUrlToPagenum("#") == -1);
+	CHECK(p->GetUrlToPagenum("#   ") == -1);
+
+	// Cache hit registers second observer
+	DummyObserver obs1, obs2;
+	CHECK(p->GetPage(0, &obs1) != NULL);
+	CHECK(p->GetPage(0, &obs2) != NULL);
+	CHECK(p->IsPageCached(0, &obs1) && p->IsPageCached(0, &obs2));
+	p->RemoveFromCache(0, &obs1);
+	CHECK(p->IsPageCached(0, &obs2));
+	p->RemoveFromCache(0, &obs2);
+
+	// Repeated GetPageInfo with cropping enabled must NOT shift DjVuTXT repeatedly
+	// and must NOT insert empty entries into pageSettings
+	g_app.bCrop = true;
+	CRect rcCrop(20, 30, 10, 15);
+	p->SetCropRect(0, 0, rcCrop);
+	PageInfo info1 = p->GetPageInfo(0, true, true);
+	GRect r1 = info1.pText->page_zone.rect;
+	PageInfo info2 = p->GetPageInfo(0, true, true);
+	GRect r2 = info2.pText->page_zone.rect;
+	PageInfo info3 = p->GetPageInfo(0, true, true);
+	GRect r3 = info3.pText->page_zone.rect;
+	CHECK(r1 == r2 && r2 == r3);
+	CHECK(p->GetSettings()->pageSettings.empty());
+
+	// Clean up global app state
+	g_app.bCrop = false;
+	CRect rcEmpty(0, 0, 0, 0);
+	p->SetCropRect(0, 0, rcEmpty);
+	p->Release();
+}
+
+static void TestDocEditFixes()
+{
+	// 1. MergeTextZone preserves separator when child word has empty strTail
+	TextZone page = Zone(DjVuTXT::PAGE, 0, 0, 1000, 1000);
+	TextZone l1 = Zone(DjVuTXT::LINE, 100, 200, 300, 240, "", "\n");
+	l1.children.push_back(Zone(DjVuTXT::WORD, 100, 200, 300, 240, "Hello", ""));
+	TextZone l2 = Zone(DjVuTXT::LINE, 100, 140, 300, 180, "", "\n");
+	l2.children.push_back(Zone(DjVuTXT::WORD, 100, 140, 300, 180, "World", ""));
+	page.children.push_back(l1);
+	page.children.push_back(l2);
+	TextPath path = Path(0);
+	CHECK(MergeTextZone(page, path) && page.GetText() == GUTF8String("Hello World"));
+
+	// 2. SetLineText preserves last word's trailing newline
+	TextZone page2 = Zone(DjVuTXT::PAGE, 0, 0, 1000, 1000);
+	TextZone line = Zone(DjVuTXT::LINE, 100, 200, 400, 240, "", "");
+	line.children.push_back(Zone(DjVuTXT::WORD, 100, 200, 200, 240, "One", " "));
+	line.children.push_back(Zone(DjVuTXT::WORD, 220, 200, 400, 240, "Two", "\n"));
+	page2.children.push_back(line);
+	CHECK(SetTextZone(page2, Path(0), GUTF8String("One Two Three")));
+	CHECK(Raw(page2) == "One Two Three\n");
+
+	// 3. RescaleZone clamps child coordinates to [0, 32767]
+	TextZone page3 = SampleText();
+	page3.children[0].children[0].children[1].rect = GRect(200, 160, 500, 40); // extends past parent xmax=300
+	CHECK(SetTextZoneRect(page3, Path(0, 0), GRect(30000, 160, 2767, 40)));
+	CHECK(FindTextZone(page3, Path(0, 0, 1))->rect.xmax <= 32767);
+
+	// 4. BuildText on >32KB page with HasOwnText parent + child encodes/decodes cleanly
+	TextZone big = Zone(DjVuTXT::PAGE, 0, 0, 1000, 1000);
+	string pad(34000, 'a');
+	big.children.push_back(Zone(DjVuTXT::LINE, 0, 0, 500, 50, pad.c_str(), "\n"));
+	TextZone own = Zone(DjVuTXT::LINE, 0, 60, 500, 100, "Own", "\n");
+	own.children.push_back(Zone(DjVuTXT::WORD, 0, 60, 100, 100, "Child", ""));
+	big.children.push_back(own);
+	GP<DjVuTXT> bigTxt = BuildText(big);
+	GP<ByteStream> bs = ByteStream::create();
+	bigTxt->encode(bs);
+	bs->seek(0);
+	GP<DjVuTXT> decoded = DjVuTXT::create();
+	bool bDecodedOk = true;
+	try { decoded->decode(bs); } catch (GException&) { bDecodedOk = false; }
+	CHECK(bDecodedOk && decoded->textUTF8 == bigTxt->textUTF8);
+
+	// 5. Outline with bookmarks_showposition and >255 items is valid
+	vector<OutlineItem> outline;
+	for (int i = 0; i < 260; ++i)
+		outline.push_back(Item("Item", "#1"));
+	outline[0].strPosition = "10,20";
+	outline[259].strPosition = "30,40";
+	DetachPositions(outline);
+	CHECK(outline.back().children.size() == 260);
+	CHECK(IsValidOutline(outline));
+	CHECK(BuildOutline(outline) != NULL);
+
+	// 6. GetTempNameNear with relative & forward-slash paths
+	CString strTmp;
+	CHECK(GetTempNameNear(_T("relative.djvu"), strTmp));
+	DeleteFile(strTmp);
+	CHECK(GetTempNameNear(_T("data/synthetic.djvu"), strTmp));
+	DeleteFile(strTmp);
+}
+
+static void TestLibDjVuFixes()
+{
+	// 1. GRectMapper negative coordinates (GRatio operator* / operator/)
+	GRectMapper mapper;
+	mapper.set_input(GRect(0, 0, 100, 100));
+	mapper.set_output(GRect(0, 0, 200, 200));
+	int x = -10, y = -20;
+	mapper.map(x, y);
+	CHECK(x == -20 && y == -40);
+	mapper.unmap(x, y);
+	CHECK(x == -10 && y == -20);
+
+	// 2. Corrupt/empty JPEG stream in GPixmap::create throws GException instead of NULL crash
+	bool bThrown = false;
+	try
+	{
+		GP<ByteStream> empty = ByteStream::create("", 0);
+		GPixmap::create(*empty);
+	}
+	catch (GException&) { bThrown = true; }
+	CHECK(bThrown);
+
+	bThrown = false;
+	try
+	{
+		GP<ByteStream> junk = ByteStream::create("not a valid jpeg or ppm", 23);
+		GPixmap::create(*junk);
+	}
+	catch (GException&) { bThrown = true; }
+	CHECK(bThrown);
+
+	// 3. Malformed empty custom tags in DjVuANT do not crash
+	const char* badAnno = "(maparea \"#1\" \"\" (rect 0 0 10 10) (opacity) (width) (lineclr) (backclr) (textclr))";
+	GP<DjVuANT> ant = DjVuANT::create();
+	GP<ByteStream> abs = ByteStream::create(badAnno, strlen(badAnno));
+	bool bAnnoOk = true;
+	try { ant->decode(*abs); } catch (GException&) { bAnnoOk = false; }
+	CHECK(bAnnoOk);
+}
+
+static void TestWarmPaperSettings()
+{
+	CDisplaySettings s;
+	CHECK(!s.bWarmPaper);
+	CHECK(s.nWarmPaperLevel == 100);
+	CHECK(s.GetWarmColor() == RGB(255, 241, 214));
+
+	s.nWarmPaperLevel = 0;
+	CHECK(s.GetWarmColor() == RGB(255, 255, 255));
+
+	s.nWarmPaperLevel = 50;
+	CHECK(s.GetWarmGreen() == 248 && s.GetWarmBlue() == 234);
+
+	// Monotonic interpolation across the whole slider range 0..100
+	int nPrevG = 255, nPrevB = 255;
+	bool bMonotonic = true;
+	for (int level = 0; level <= 100; ++level)
+	{
+		s.nWarmPaperLevel = level;
+		int g = s.GetWarmGreen();
+		int b = s.GetWarmBlue();
+		COLORREF c = s.GetWarmColor();
+		if (GetRValue(c) != 255 || GetGValue(c) != g || GetBValue(c) != b
+			|| g > nPrevG || b > nPrevB || g < 241 || b < 214)
+		{
+			bMonotonic = false;
+			break;
+		}
+		nPrevG = g;
+		nPrevB = b;
+	}
+	CHECK(bMonotonic && nPrevG == 241 && nPrevB == 214);
+
+	s.nWarmPaperLevel = -10;
+	s.Fix();
+	CHECK(s.nWarmPaperLevel == 100);
+
+	s.nWarmPaperLevel = 150;
+	s.Fix();
+	CHECK(s.nWarmPaperLevel == 100);
+
+	CDisplaySettings a, b;
+	a.bWarmPaper = false; a.nWarmPaperLevel = 20;
+	b.bWarmPaper = false; b.nWarmPaperLevel = 80;
+	CHECK(a == b);
+
+	a.bWarmPaper = true;
+	b.bWarmPaper = true;
+	CHECK(a != b);
+	b.nWarmPaperLevel = 20;
+	CHECK(a == b);
+
+	// Toggling bInvertColors while bWarmPaper is ON must not trigger re-render
+	a.bInvertColors = false;
+	b.bInvertColors = true;
+	CHECK(!a.IsInverted() && !b.IsInverted());
+	CHECK(a == b);
+
+	// With bWarmPaper OFF, bInvertColors does change appearance
+	a.bWarmPaper = false;
+	b.bWarmPaper = false;
+	CHECK(!a.IsInverted() && b.IsInverted());
+	CHECK(a != b);
+
+	// Verify both EN and RU resource files define the slider, label, and format string
+	static const char* rcFiles[] = { "..\\WinDjView.rc", "..\\Languages\\Russian\\WinDjViewRU.rc" };
+	for (size_t i = 0; i < sizeof(rcFiles) / sizeof(rcFiles[0]); ++i)
+	{
+		ifstream in(rcFiles[i]);
+		string text((istreambuf_iterator<char>(in)), istreambuf_iterator<char>());
+		CHECK(text.find("IDC_WARM_PAPER_LEVEL") != string::npos);
+		CHECK(text.find("IDC_WARM_PAPER_TEXT") != string::npos);
+		CHECK(text.find("IDS_WARM_PAPER_TEXT") != string::npos);
+		CHECK(text.find("%d%%") != string::npos);
+	}
+}
+
+static void TestSelectionHighlight()
+{
+	BYTE tabR[256], tabG[256], tabB[256];
+
+	// 1. Standard light mode: white -> #b4cfec (180, 207, 236), black ink stays #000000
+	CDisplaySettings s;
+	s.BuildSelectionTables(tabR, tabG, tabB);
+	CHECK(tabR[0] == 0 && tabG[0] == 0 && tabB[0] == 0);
+	CHECK(tabR[255] == 180 && tabG[255] == 207 && tabB[255] == 236);
+	bool bMonoLight = true;
+	for (int i = 1; i < 256; ++i)
+	{
+		if (tabR[i] < tabR[i - 1] || tabG[i] < tabG[i - 1] || tabB[i] < tabB[i - 1])
+		{
+			bMonoLight = false;
+			break;
+		}
+	}
+	CHECK(bMonoLight);
+
+	// 2. Warm paper mode (0..100%): black ink stays #000000, paper stays distinctly blue (B > G > R)
+	s.bWarmPaper = true;
+	s.nWarmPaperLevel = 0;
+	s.BuildSelectionTables(tabR, tabG, tabB);
+	CHECK(tabR[255] == 180 && tabG[255] == 207 && tabB[255] == 236);
+
+	s.nWarmPaperLevel = 100;
+	s.BuildSelectionTables(tabR, tabG, tabB);
+	int nWarmG = s.GetWarmGreen();
+	int nWarmB = s.GetWarmBlue();
+	CHECK(tabR[0] == 0 && tabG[0] == 0 && tabB[0] == 0);
+	CHECK(tabR[255] == 163 && tabG[nWarmG] == 188 && tabB[nWarmB] == 214);
+	CHECK(tabB[nWarmB] > tabG[nWarmG] && tabG[nWarmG] > tabR[255]);
+
+	bool bWarmAllValid = true;
+	for (int level = 0; level <= 100; ++level)
+	{
+		s.nWarmPaperLevel = level;
+		s.BuildSelectionTables(tabR, tabG, tabB);
+		int wg = s.GetWarmGreen();
+		int wb = s.GetWarmBlue();
+		if (tabR[0] != 0 || tabG[0] != 0 || tabB[0] != 0 ||
+			!(tabB[wb] > tabG[wg] && tabG[wg] > tabR[255]))
+		{
+			bWarmAllValid = false;
+			break;
+		}
+	}
+	CHECK(bWarmAllValid);
+
+	// 3. Dark mode (inverted): black background -> #2a5686 (42, 86, 134), white text stays #ffffff
+	CDisplaySettings dark;
+	dark.bInvertColors = true;
+	dark.bWarmPaper = false;
+	dark.BuildSelectionTables(tabR, tabG, tabB);
+	CHECK(tabR[0] == 42 && tabG[0] == 86 && tabB[0] == 134);
+	CHECK(tabR[255] == 255 && tabG[255] == 255 && tabB[255] == 255);
+	bool bMonoDark = true;
+	for (int i = 1; i < 256; ++i)
+	{
+		if (tabR[i] < tabR[i - 1] || tabG[i] < tabG[i - 1] || tabB[i] < tabB[i - 1])
+		{
+			bMonoDark = false;
+			break;
+		}
+	}
+	CHECK(bMonoDark);
+
+	// 4. Dark mode + Warm paper: Warm paper overrides inversion -> uses light/warm Multiply tables
+	dark.bWarmPaper = true;
+	dark.nWarmPaperLevel = 100;
+	dark.BuildSelectionTables(tabR, tabG, tabB);
+	CHECK(tabR[0] == 0 && tabG[0] == 0 && tabB[0] == 0);
+	CHECK(tabR[255] == 163 && tabG[dark.GetWarmGreen()] == 188 && tabB[dark.GetWarmBlue()] == 214);
+}
+
 static DWORD WINAPI WatchdogProc(void*)
 {
 #ifdef __SANITIZE_ADDRESS__
@@ -1279,6 +1740,16 @@ int wmain(int argc, wchar_t** argv)
 		{ "Source editing", TestSourceEditing },
 		{ "Damaged documents", TestDamagedDocuments },
 		{ "Truncated documents", TestTruncatedDocuments },
+		{ "Scaling edge cases", TestScaling },
+		{ "GDI+ x64 startup", TestGdiPlus },
+		{ "MD5 and ANSI conversion", TestMD5AndANSI },
+		{ "XML and Session fixes", TestXMLAndSessionFixes },
+		{ "Bookmarks parent and delete", TestBookmarksParentAndDelete },
+		{ "Source crop and cache", TestSourceCropAndCache },
+		{ "DocEdit fixes", TestDocEditFixes },
+		{ "libdjvu fixes", TestLibDjVuFixes },
+		{ "Warm paper settings", TestWarmPaperSettings },
+		{ "Selection highlight", TestSelectionHighlight },
 	};
 	// "--part 0 3", "--part 1 3" and "--part 2 3" together run everything
 	bool bPart = (argc > 3 && wcscmp(argv[1], L"--part") == 0 && _wtoi(argv[3]) > 0);

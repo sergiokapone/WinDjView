@@ -82,6 +82,8 @@ struct Annotation
 
 struct PageSettings
 {
+	PageSettings() : bCropped(false) {}
+
 	list<Annotation> anno;
 	bool bCropped;
 	GUTF8String GetXML() const;

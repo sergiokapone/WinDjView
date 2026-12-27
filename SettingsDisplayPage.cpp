@@ -38,13 +38,14 @@ CSettingsDisplayPage::CSettingsDisplayPage()
 	m_bAdjustDisplay = m_displaySettings.bAdjustDisplay;
 	m_bHQColorScaling = m_displaySettings.bScaleColorPnm;
 	m_bSubpixelScaling = m_displaySettings.bScaleSubpix;
-	m_bChangePagesColor = m_displaySettings.bChangePagesColor;
+	m_bChangePagesColor = m_displaySettings.bWarmPaper;
 	m_bCropPages = m_displaySettings.bCropPages;
 	m_bInvertColors = m_displaySettings.bInvertColors;
 
 	m_nBrightness = m_displaySettings.nBrightness + 100;
 	m_nContrast = m_displaySettings.nContrast + 100;
 	m_nGamma = static_cast<int>(m_displaySettings.fGamma * 10 + 0.5);
+	m_nWarmPaperLevel = m_displaySettings.nWarmPaperLevel;
 
 	m_bAdjustPrinting = theApp.GetPrintSettings()->bAdjustPrinting;
 	m_nUnits = theApp.GetAppSettings()->nUnits;
@@ -68,6 +69,7 @@ void CSettingsDisplayPage::DoDataExchange(CDataExchange* pDX)
 	DDX_Control(pDX, IDC_BRIGHTNESS, m_sliderBrightness);
 	DDX_Control(pDX, IDC_CONTRAST, m_sliderContrast);
 	DDX_Control(pDX, IDC_GAMMA, m_sliderGamma);
+	DDX_Control(pDX, IDC_WARM_PAPER_LEVEL, m_sliderWarmPaper);
 
 	if (m_bSlidersInitialized)
 	{
@@ -78,18 +80,21 @@ void CSettingsDisplayPage::DoDataExchange(CDataExchange* pDX)
 		DDX_Slider(pDX, IDC_BRIGHTNESS, m_nBrightness);
 		DDX_Slider(pDX, IDC_CONTRAST, m_nContrast);
 		DDX_Slider(pDX, IDC_GAMMA, m_nGamma);
+		DDX_Slider(pDX, IDC_WARM_PAPER_LEVEL, m_nWarmPaperLevel);
 	}
 
 	DDX_Control(pDX, IDC_COMBO_UNITS, m_cboUnits);
 	DDX_CBIndex(pDX, IDC_COMBO_UNITS, m_nUnits);
 
-	CString strBrightness, strContrast, strGamma;
+	CString strBrightness, strContrast, strGamma, strWarmPaper;
 	strBrightness.Format(m_nBrightness == 100 ? IDS_BRIGHTNESS_TEXT_ZERO : IDS_BRIGHTNESS_TEXT, m_nBrightness - 100);
 	strContrast.Format(m_nContrast == 100 ? IDS_CONTRAST_TEXT_ZERO : IDS_CONTRAST_TEXT, m_nContrast - 100);
 	strGamma.Format(IDS_GAMMA_TEXT, m_nGamma / 10.0);
+	strWarmPaper.Format(IDS_WARM_PAPER_TEXT, m_nWarmPaperLevel);
 	DDX_Text(pDX, IDC_BRIGHTNESS_TEXT, strBrightness);
 	DDX_Text(pDX, IDC_CONTRAST_TEXT, strContrast);
 	DDX_Text(pDX, IDC_GAMMA_TEXT, strGamma);
+	DDX_Text(pDX, IDC_WARM_PAPER_TEXT, strWarmPaper);
 
 	m_sliderBrightness.EnableWindow(m_bAdjustDisplay);
 	m_sliderContrast.EnableWindow(m_bAdjustDisplay);
@@ -97,12 +102,16 @@ void CSettingsDisplayPage::DoDataExchange(CDataExchange* pDX)
 	GetDlgItem(IDC_BRIGHTNESS_TEXT)->EnableWindow(m_bAdjustDisplay);
 	GetDlgItem(IDC_CONTRAST_TEXT)->EnableWindow(m_bAdjustDisplay);
 	GetDlgItem(IDC_GAMMA_TEXT)->EnableWindow(m_bAdjustDisplay);
+
+	m_sliderWarmPaper.EnableWindow(m_bChangePagesColor);
+	GetDlgItem(IDC_WARM_PAPER_TEXT)->EnableWindow(m_bChangePagesColor);
 }
 
 
 BEGIN_MESSAGE_MAP(CSettingsDisplayPage, CPropertyPage)
 	ON_WM_HSCROLL()
 	ON_BN_CLICKED(IDC_ADJUST_DISPLAY, OnAdjustDisplay)
+	ON_BN_CLICKED(IDC_CHANGE_PAGES_COLOR, OnWarmPaper)
 END_MESSAGE_MAP()
 
 
@@ -137,6 +146,14 @@ BOOL CSettingsDisplayPage::OnInitDialog()
 	for (int i = 1; i <= 10; ++i)
 		m_sliderGamma.SetTic(5*i);
 
+	m_sliderWarmPaper.SetRange(0, 100);
+	m_sliderWarmPaper.SetLineSize(1);
+	m_sliderWarmPaper.SetPageSize(10);
+
+	m_sliderWarmPaper.ClearTics();
+	for (int k = 0; k <= 10; ++k)
+		m_sliderWarmPaper.SetTic(10*k);
+
 	CString strAllUnits;
 	strAllUnits.LoadString(IDS_UNITS_FULL);
 
@@ -166,6 +183,11 @@ void CSettingsDisplayPage::OnAdjustDisplay()
 	UpdateData();
 }
 
+void CSettingsDisplayPage::OnWarmPaper()
+{
+	UpdateData();
+}
+
 BOOL CSettingsDisplayPage::OnKillActive()
 {
 	if (!UpdateData())
@@ -174,13 +196,14 @@ BOOL CSettingsDisplayPage::OnKillActive()
 	m_displaySettings.bAdjustDisplay = !!m_bAdjustDisplay;
 	m_displaySettings.bScaleColorPnm = !!m_bHQColorScaling;
 	m_displaySettings.bScaleSubpix = !!m_bSubpixelScaling;
-	m_displaySettings.bChangePagesColor = !!m_bChangePagesColor;
+	m_displaySettings.bWarmPaper = !!m_bChangePagesColor;
 	m_displaySettings.bCropPages = !!m_bCropPages;
 	m_displaySettings.bInvertColors = !!m_bInvertColors;
 
 	m_displaySettings.nBrightness = m_nBrightness - 100;
 	m_displaySettings.nContrast = m_nContrast - 100;
 	m_displaySettings.fGamma = m_nGamma / 10.0;
+	m_displaySettings.nWarmPaperLevel = m_nWarmPaperLevel;
 
 	return true;
 }

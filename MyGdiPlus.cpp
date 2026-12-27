@@ -69,7 +69,8 @@ pfBitmapSetResolution pBitmapSetResolution = NULL;
 
 HMODULE hGdiplusDLL = NULL;
 bool bGdiplusAvailable = false, bGdiplusAPILoaded = false, bGdiplusLoadFailed = false;
-ULONG token = 0;
+ULONG_PTR token = 0;
+CCriticalSection g_gdiplusLock;
 
 //////////////////////////////////////////////////////////////////////
 // Startup and shutdown
@@ -81,8 +82,8 @@ enum DebugEventLevel
 };
 
 typedef VOID (__stdcall *DebugEventProc)(DebugEventLevel level, CHAR* message);
-typedef Status (__stdcall *NotificationHookProc)(ULONG* token);
-typedef VOID (__stdcall *NotificationUnhookProc)(ULONG token);
+typedef Status (__stdcall *NotificationHookProc)(ULONG_PTR* token);
+typedef VOID (__stdcall *NotificationUnhookProc)(ULONG_PTR token);
 
 struct StartupInput
 {
@@ -109,9 +110,9 @@ struct StartupOutput
     NotificationUnhookProc NotificationUnhook;
 };
 
-typedef Status (__stdcall *pfStartup)(ULONG* token, const StartupInput* input,
+typedef Status (__stdcall *pfStartup)(ULONG_PTR* token, const StartupInput* input,
 		StartupOutput* output);
-typedef void (__stdcall *pfShutdown)(ULONG token);
+typedef void (__stdcall *pfShutdown)(ULONG_PTR token);
 pfStartup pStartup = NULL;
 pfShutdown pShutdown = NULL;
 
@@ -169,13 +170,17 @@ void UnloadGdiplusAPI()
 
 bool IsLoaded()
 {
-	if (bGdiplusAvailable && !bGdiplusAPILoaded && !bGdiplusLoadFailed)
+	if (!bGdiplusAPILoaded && bGdiplusAvailable && !bGdiplusLoadFailed)
 	{
-		StartupInput input;
-		StartupOutput output;
-		bGdiplusAPILoaded = (pStartup(&token, &input, &output) == Ok);
-		if (!bGdiplusAPILoaded)
-			bGdiplusLoadFailed = true;
+		CSingleLock lock(&g_gdiplusLock, true);
+		if (bGdiplusAvailable && !bGdiplusAPILoaded && !bGdiplusLoadFailed)
+		{
+			StartupInput input;
+			StartupOutput output;
+			bGdiplusAPILoaded = (pStartup(&token, &input, &output) == Ok);
+			if (!bGdiplusAPILoaded)
+				bGdiplusLoadFailed = true;
+		}
 	}
 
 	return bGdiplusAPILoaded;
@@ -253,21 +258,22 @@ bool GetEncoderClsid(const WCHAR* format, CLSID* pClsid)
 	UINT num = 0;  // number of image encoders
 	UINT size = 0;  // size of the image encoder array in bytes
 
-	GetImageEncodersSize(&num, &size);
-	if (size == 0)
+	if (GetImageEncodersSize(&num, &size) != Ok || size == 0 || num == 0)
 		return false;
 
 	vector<char> buf(size);
 	ImageCodecInfo* pImageCodecInfo = (ImageCodecInfo*) &buf[0];
 
-	GetImageEncoders(num, size, pImageCodecInfo);
+	if (GetImageEncoders(num, size, pImageCodecInfo) != Ok)
+		return false;
+
 	for (UINT j = 0; j < num; ++j)
 	{
-		if (wcscmp(pImageCodecInfo[j].MimeType, format) == 0)
+		if (pImageCodecInfo[j].MimeType != NULL && wcscmp(pImageCodecInfo[j].MimeType, format) == 0)
 		{
 			*pClsid = pImageCodecInfo[j].Clsid;
 			return true;
-		}    
+		}
 	}
 
 	return false;

@@ -199,7 +199,7 @@ BEGIN
         MENUITEM "Пане&ль инструментов",        ID_VIEW_TOOLBAR
         MENUITEM "&Строка состояния",           ID_VIEW_STATUS_BAR
         MENUITEM "&Тёмный режим\tCtrl+I", ID_VIEW_DARK_MODE
-        MENUITEM "Тёплая &бумага\tCtrl+J", ID_VIEW_WARM_PAPER
+        MENUITEM "Тёплая &бумага\tC", ID_VIEW_WARM_PAPER
         MENUITEM SEPARATOR
         POPUP "&Language"
         BEGIN
@@ -272,7 +272,7 @@ BEGIN
         MENUITEM "Панель &вкладок",             ID_VIEW_TAB_BAR
         MENUITEM "&Строка состояния",           ID_VIEW_STATUS_BAR
         MENUITEM "&Тёмный режим\tCtrl+I", ID_VIEW_DARK_MODE
-        MENUITEM "Тёплая &бумага\tCtrl+J", ID_VIEW_WARM_PAPER
+        MENUITEM "Тёплая &бумага\tC", ID_VIEW_WARM_PAPER
         MENUITEM "&Боковая панель",             ID_VIEW_SIDEBAR
         MENUITEM SEPARATOR
         MENUITEM "&На полный экран\tCtrl+L",    ID_VIEW_FULLSCREEN
@@ -506,7 +506,6 @@ BEGIN
     VK_HOME,        ID_VIEW_FIRSTPAGE_SHORTCUT, VIRTKEY, CONTROL, NOINVERT
     VK_RIGHT,       ID_VIEW_FORWARD_SHORTCUT, VIRTKEY, ALT, NOINVERT
     "I",            ID_VIEW_DARK_MODE,      VIRTKEY, CONTROL, NOINVERT
-    "J",            ID_VIEW_WARM_PAPER,     VIRTKEY, CONTROL, NOINVERT
     "L",            ID_VIEW_FULLSCREEN,     VIRTKEY, CONTROL, NOINVERT
     VK_F11,         ID_VIEW_FULLSCREEN,     VIRTKEY, NOINVERT
     "G",            ID_VIEW_GOTO_PAGE,      VIRTKEY, CONTROL, NOINVERT
@@ -732,7 +731,7 @@ BEGIN
     PUSHBUTTON      "Отмена",IDCANCEL,66,27,50,14
 END
 
-IDD_SETTINGS_DISPLAY DIALOGEX 0, 0, 255, 182
+IDD_SETTINGS_DISPLAY DIALOGEX 0, 0, 255, 191
 STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD | WS_DISABLED | WS_CAPTION
 CAPTION "Отображение"
 FONT 8, "MS Shell Dlg", 0, 0, 0xCC
@@ -750,14 +749,16 @@ BEGIN
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,79,133,9
     CONTROL         "&Более качественная (но медленная) прорисовка цветных страниц",IDC_HQ_COLOR_SCALING,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,93,241,10
-    CONTROL         "",IDC_STATIC,"Static",SS_ETCHEDHORZ,7,149,241,1
-    LTEXT           "&Единицы измерения:",IDC_STATIC,7,158,73,10
-    COMBOBOX        IDC_COMBO_UNITS,83,156,87,60,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     CONTROL         "&Субпиксельное сглаживание (лучше для некоторых мониторов)",IDC_SUBPIXEL_SCALING,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,107,241,10
-    CONTROL         "И&зменить цвет страниц",IDC_CHANGE_PAGES_COLOR,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,121,241,10
+    CONTROL         "Тёплая &бумага",IDC_CHANGE_PAGES_COLOR,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,121,241,10
+    LTEXT           "Теплота: 100%",IDC_WARM_PAPER_TEXT,11,136,52,9
+    CONTROL         "",IDC_WARM_PAPER_LEVEL,"msctls_trackbar32",WS_TABSTOP,65,135,183,12
     CONTROL         "Скрывать &обрезанные поля страниц",IDC_CROP_PAGES,
-                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,136,241,10
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,151,241,10
+    CONTROL         "",IDC_STATIC,"Static",SS_ETCHEDHORZ,7,164,241,1
+    LTEXT           "&Единицы измерения:",IDC_STATIC,7,173,73,10
+    COMBOBOX        IDC_COMBO_UNITS,83,171,87,60,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
 END
 
 IDD_ANNOTATION DIALOGEX 0, 0, 210, 325
@@ -1108,7 +1109,7 @@ BEGIN
         LEFTMARGIN, 7
         RIGHTMARGIN, 248
         TOPMARGIN, 7
-        BOTTOMMARGIN, 175
+        BOTTOMMARGIN, 184
     END
 
     IDD_ANNOTATION, DIALOG
@@ -1647,6 +1648,7 @@ BEGIN
     IDS_CONTRAST_TEXT_ZERO  "&Контраст: %d"
     IDS_CONTRAST_TEXT       "&Контраст: %+d"
     IDS_GAMMA_TEXT          "&Гамма: %1.1f"
+    IDS_WARM_PAPER_TEXT     "Теплота: %d%%"
     IDS_FAILED_TO_OPEN      "Невозможно открыть документ\n\n"
     IDS_TOOLBAR_TITLE       "Панель инструментов"
     IDS_TOOLTIP_HIDE        "Скрыть"

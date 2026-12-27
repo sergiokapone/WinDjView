@@ -278,6 +278,8 @@ struct MD5
 	MD5();
 	MD5(const void* data, size_t len);
 	MD5(const MD5& md5);
+	~MD5();
+	MD5& operator=(const MD5& md5);
 
 	void Append(const void* data, size_t len);
 	void Finish();

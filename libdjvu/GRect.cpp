@@ -256,7 +256,7 @@ operator*(int n, GRectMapper::GRatio r )
      rational numbers because it must be exact.  Some lizard changed
      it to double and this is wrong.  I suspect they did so because
      they encountered overflow issues.  Let's use long long ints. */
-  uint64_t x = (uint64_t) n * (uint64_t) r.p;
+  int64_t x = (int64_t) n * (int64_t) r.p;
   if (x >= 0)
 //< Changed for WinDjView project
 //    return   ((r.q/2 + x) / r.q);
@@ -273,7 +273,7 @@ inline int
 operator/(int n, GRectMapper::GRatio r )
 { 
   /* [LB] -- See comment in operator*() above. */
-  uint64_t x = (uint64_t) n * (uint64_t) r.q;
+  int64_t x = (int64_t) n * (int64_t) r.q;
   if (x >= 0)
 //< Changed for WinDjView project
 //    return   ((r.p/2 + x) / r.p);

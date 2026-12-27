@@ -171,6 +171,12 @@ JPEGImage::create(ByteStream& bs)
 GP<GPixmap>
 JPEGImage::get_pixmap()
 {
+	{
+		GCriticalSectionLock guard(&lock);
+		if (decoded)
+			return cached;
+	}
+
 	HGLOBAL hGlobal = reinterpret_cast<HGLOBAL>(bytes);
 
 	// Windows Imaging Component is used, because OleLoadPicture may loop
@@ -185,26 +191,65 @@ JPEGImage::get_pixmap()
 	UINT nWidth = 0, nHeight = 0;
 	GP<GPixmap> pm;
 
-	if (SUCCEEDED(::CreateStreamOnHGlobal(hGlobal, FALSE, &pStream))
-			&& SUCCEEDED(::CoCreateInstance(CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER,
-				IID_IWICImagingFactory, (void**)&pFactory))
-			&& SUCCEEDED(pFactory->CreateDecoderFromStream(pStream, NULL,
-				WICDecodeMetadataCacheOnDemand, &pDecoder))
-			&& SUCCEEDED(pDecoder->GetFrame(0, &pFrame))
-			&& SUCCEEDED(::WICConvertBitmapSource(GUID_WICPixelFormat24bppBGR, pFrame, &pSource))
-			&& SUCCEEDED(pSource->GetSize(&nWidth, &nHeight))
-			&& nWidth > 0 && nHeight > 0 && nWidth < 65536 && nHeight < 65536)
+	try
 	{
-		// Rows which cannot be decoded stay white
-		GPixel white = GPixel::WHITE;
-		pm = GPixmap::create(nHeight, nWidth, &white);
-		for (UINT y = 0; y < nHeight; ++y)
+		if (SUCCEEDED(::CreateStreamOnHGlobal(hGlobal, FALSE, &pStream))
+				&& SUCCEEDED(::CoCreateInstance(CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER,
+					IID_IWICImagingFactory, (void**)&pFactory))
+				&& SUCCEEDED(pFactory->CreateDecoderFromStream(pStream, NULL,
+					WICDecodeMetadataCacheOnDemand, &pDecoder))
+				&& SUCCEEDED(pDecoder->GetFrame(0, &pFrame))
+				&& SUCCEEDED(::WICConvertBitmapSource(GUID_WICPixelFormat24bppBGR, pFrame, &pSource))
+				&& SUCCEEDED(pSource->GetSize(&nWidth, &nHeight))
+				&& nWidth > 0 && nHeight > 0 && nWidth < 32768 && nHeight < 32768
+				&& static_cast<ULONGLONG>(nWidth) * nHeight <= 256ULL * 1024ULL * 1024ULL)
 		{
-			WICRect rect = { 0, (INT) y, (INT) nWidth, 1 };
-			if (FAILED(pSource->CopyPixels(&rect, nWidth*3, nWidth*3,
-					reinterpret_cast<BYTE*>((*pm)[nHeight - 1 - y]))))
-				break;
+			// Rows which cannot be decoded stay white
+			GPixel white = GPixel::WHITE;
+			pm = GPixmap::create(nHeight, nWidth, &white);
+
+			UINT nStride = nWidth * 3;
+			UINT nTotal = nStride * nHeight;
+			// Fast path: decode entire image in a single WIC call, then flip top-down to bottom-up
+			bool bFastOk = false;
+			if (nHeight > 1)
+			{
+				BYTE* pDst = reinterpret_cast<BYTE*>((*pm)[0]);
+				if (SUCCEEDED(pSource->CopyPixels(NULL, nStride, nTotal, pDst)))
+				{
+					vector<BYTE> rowTmp(nStride);
+					for (UINT y = 0; y < nHeight / 2; ++y)
+					{
+						BYTE* rTop = reinterpret_cast<BYTE*>((*pm)[y]);
+						BYTE* rBot = reinterpret_cast<BYTE*>((*pm)[nHeight - 1 - y]);
+						memcpy(&rowTmp[0], rTop, nStride);
+						memcpy(rTop, rBot, nStride);
+						memcpy(rBot, &rowTmp[0], nStride);
+					}
+					bFastOk = true;
+				}
+				else
+				{
+					// Reset partially written rows to white before row-by-row fallback
+					pm->init(nHeight, nWidth, &white);
+				}
+			}
+
+			if (!bFastOk)
+			{
+				for (UINT y = 0; y < nHeight; ++y)
+				{
+					WICRect rect = { 0, (INT) y, (INT) nWidth, 1 };
+					if (FAILED(pSource->CopyPixels(&rect, nStride, nStride,
+							reinterpret_cast<BYTE*>((*pm)[nHeight - 1 - y]))))
+						break;
+				}
+			}
 		}
+	}
+	catch (...)
+	{
+		pm = NULL;
 	}
 
 	if (pSource != NULL)
@@ -220,7 +265,15 @@ JPEGImage::get_pixmap()
 	if (SUCCEEDED(hrInit))
 		::CoUninitialize();
 
-	return pm;
+	{
+		GCriticalSectionLock guard(&lock);
+		if (!decoded)
+		{
+			cached = pm;
+			decoded = true;
+		}
+		return cached;
+	}
 }
 
 #else

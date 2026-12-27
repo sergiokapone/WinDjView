@@ -31,9 +31,7 @@
 #endif
 
 
-// Warm paper: white becomes RGB(255, 241, 214), black stays black
-const int c_nWarmGreen = 241;
-const int c_nWarmBlue = 214;
+// Warm paper: 0 = white, 100 = RGB(255, 241, 214), black stays black
 
 void BuildInvertTable(BYTE* table)
 {
@@ -79,6 +77,55 @@ void BuildTransparentcyTable(double fTransparency, BYTE c, BYTE* table)
 	}
 }
 
+static void FillGrayscalePalette(RGBQUAD* pColors, int nPaletteEntries, const CDisplaySettings& displaySettings)
+{
+	int color = 0xff0000;
+	int decrement = (nPaletteEntries > 1 ? color / (nPaletteEntries - 1) : 0);
+	for (int i = 0; i < nPaletteEntries; ++i)
+	{
+		int level = color >> 16;
+		pColors[i].rgbBlue = static_cast<BYTE>(level);
+		pColors[i].rgbGreen = static_cast<BYTE>(level);
+		pColors[i].rgbRed = static_cast<BYTE>(level);
+		pColors[i].rgbReserved = 0;
+		color -= decrement;
+	}
+
+	int nBrightness = displaySettings.GetBrightness();
+	int nContrast = displaySettings.GetContrast();
+	double fGamma = displaySettings.GetGamma();
+	if (fGamma != 1.0 || nBrightness != 0 || nContrast != 0 || displaySettings.bInvertColors || displaySettings.bWarmPaper)
+	{
+		BYTE table[256];
+		for (int i = 0; i < 256; ++i)
+			table[i] = static_cast<BYTE>(i);
+
+		if (displaySettings.IsInverted())
+			BuildInvertTable(table);
+		if (nBrightness != 0)
+			BuildBrightnessTable(nBrightness, table);
+		if (nContrast != 0)
+			BuildContrastTable(nContrast, table);
+		if (fGamma != 1.0)
+			BuildGammaTable(fGamma, table);
+
+		int nWarmGreen = displaySettings.GetWarmGreen();
+		int nWarmBlue = displaySettings.GetWarmBlue();
+		for (int j = 0; j < nPaletteEntries; ++j)
+		{
+			pColors[j].rgbBlue = table[pColors[j].rgbBlue];
+			pColors[j].rgbGreen = table[pColors[j].rgbGreen];
+			pColors[j].rgbRed = table[pColors[j].rgbRed];
+
+			if (displaySettings.bWarmPaper)
+			{
+				pColors[j].rgbBlue = static_cast<BYTE>(pColors[j].rgbBlue * nWarmBlue / 255);
+				pColors[j].rgbGreen = static_cast<BYTE>(pColors[j].rgbGreen * nWarmGreen / 255);
+			}
+		}
+	}
+}
+
 CDIB* RenderPixmap(GPixmap& pm, const CDisplaySettings& displaySettings)
 {
 	return RenderPixmap(pm, CRect(0, 0, pm.columns(), pm.rows()), displaySettings);
@@ -107,53 +154,60 @@ CDIB* RenderPixmap(GPixmap& pm, const CRect& rcClip, const CDisplaySettings& dis
 	while (nRowLength % 4 != 0)
 		++nRowLength;
 
-	LPBYTE pBits = pBitmap->GetBits();
-	for (int y = rcClip.top; y < rcClip.bottom; ++y, pBits += nRowLength)
-		memcpy(pBits, pm[y] + rcClip.left, rcClip.Width()*3);
-
 	int nBrightness = displaySettings.GetBrightness();
 	int nContrast = displaySettings.GetContrast();
 	double fGamma = displaySettings.GetGamma();
+	LPBYTE pBits = pBitmap->GetBits();
+
 	if (fGamma != 1.0 || nBrightness != 0 || nContrast != 0 || displaySettings.bInvertColors || displaySettings.bWarmPaper)
 	{
-		// Adjust gamma
-		BYTE table[256];
+		// Precompute per-channel LUTs and apply in a single copy pass
+		BYTE tabR[256], tabG[256], tabB[256];
 		for (int i = 0; i < 256; ++i)
-			table[i] = i;
+			tabR[i] = static_cast<BYTE>(i);
 
-		if (displaySettings.bInvertColors && !displaySettings.bWarmPaper)
-			BuildInvertTable(table);
+		if (displaySettings.IsInverted())
+			BuildInvertTable(tabR);
 		if (nBrightness != 0)
-			BuildBrightnessTable(nBrightness, table);
+			BuildBrightnessTable(nBrightness, tabR);
 		if (nContrast != 0)
-			BuildContrastTable(nContrast, table);
+			BuildContrastTable(nContrast, tabR);
 		if (fGamma != 1.0)
-			BuildGammaTable(fGamma, table);
-
-		pBits = pBitmap->GetBits();
-		for (int y = rcClip.top; y < rcClip.bottom; ++y, pBits += nRowLength)
-		{
-			LPBYTE pCurBit = pBits;
-			LPBYTE pEndBit = pCurBit + rcClip.Width()*3;
-			while (pCurBit != pEndBit)
-			{
-				*pCurBit = table[*pCurBit];
-				++pCurBit;
-			}
-		}
+			BuildGammaTable(fGamma, tabR);
 
 		if (displaySettings.bWarmPaper)
 		{
-			pBits = pBitmap->GetBits();
-			for (int y = rcClip.top; y < rcClip.bottom; ++y, pBits += nRowLength)
+			int nWarmGreen = displaySettings.GetWarmGreen();
+			int nWarmBlue = displaySettings.GetWarmBlue();
+			for (int i = 0; i < 256; ++i)
 			{
-				for (int x = 0; x < rcClip.Width(); ++x)
-				{
-					pBits[3*x] = pBits[3*x] * c_nWarmBlue / 255;
-					pBits[3*x + 1] = pBits[3*x + 1] * c_nWarmGreen / 255;
-				}
+				tabG[i] = static_cast<BYTE>(tabR[i] * nWarmGreen / 255);
+				tabB[i] = static_cast<BYTE>(tabR[i] * nWarmBlue / 255);
 			}
 		}
+		else
+		{
+			memcpy(tabG, tabR, sizeof(tabG));
+			memcpy(tabB, tabR, sizeof(tabB));
+		}
+
+		int nWidth = rcClip.Width();
+		for (int y = rcClip.top; y < rcClip.bottom; ++y, pBits += nRowLength)
+		{
+			const GPixel* pSrc = pm[y] + rcClip.left;
+			LPBYTE pDst = pBits;
+			for (int x = 0; x < nWidth; ++x, ++pSrc, pDst += 3)
+			{
+				pDst[0] = tabB[pSrc->b];
+				pDst[1] = tabG[pSrc->g];
+				pDst[2] = tabR[pSrc->r];
+			}
+		}
+	}
+	else
+	{
+		for (int y = rcClip.top; y < rcClip.bottom; ++y, pBits += nRowLength)
+			memcpy(pBits, pm[y] + rcClip.left, rcClip.Width()*3);
 	}
 
 	return pBitmap;
@@ -186,49 +240,7 @@ CDIB* RenderBitmap(GBitmap& bm, const CRect& rcClip, const CDisplaySettings& dis
 	bmih.biClrUsed = nPaletteEntries;
 
 	// Create palette for the bitmap
-	int color = 0xff0000;
-	int decrement = color/(nPaletteEntries - 1);
-	for (int i = 0; i < nPaletteEntries; ++i)
-	{
-		int level = color >> 16;
-		pBMI->bmiColors[i].rgbBlue = level;
-		pBMI->bmiColors[i].rgbGreen = level;
-		pBMI->bmiColors[i].rgbRed = level;
-		color -= decrement;
-	}
-
-	int nBrightness = displaySettings.GetBrightness();
-	int nContrast = displaySettings.GetContrast();
-	double fGamma = displaySettings.GetGamma();
-	if (fGamma != 1.0 || nBrightness != 0 || nContrast != 0 || displaySettings.bInvertColors || displaySettings.bWarmPaper)
-	{
-		// Adjust gamma
-		BYTE table[256];
-		for (int i = 0; i < 256; ++i)
-			table[i] = i;
-
-		if (displaySettings.bInvertColors && !displaySettings.bWarmPaper)
-			BuildInvertTable(table);
-		if (nBrightness != 0)
-			BuildBrightnessTable(nBrightness, table);
-		if (nContrast != 0)
-			BuildContrastTable(nContrast, table);
-		if (fGamma != 1.0)
-			BuildGammaTable(fGamma, table);
-
-		for (int j = 0; j < nPaletteEntries; ++j)
-		{
-			pBMI->bmiColors[j].rgbBlue = table[pBMI->bmiColors[j].rgbBlue];
-			pBMI->bmiColors[j].rgbGreen = table[pBMI->bmiColors[j].rgbGreen];
-			pBMI->bmiColors[j].rgbRed = table[pBMI->bmiColors[j].rgbRed];
-
-			if (displaySettings.bWarmPaper)
-			{
-				pBMI->bmiColors[j].rgbBlue = pBMI->bmiColors[j].rgbBlue * c_nWarmBlue / 255;
-				pBMI->bmiColors[j].rgbGreen = pBMI->bmiColors[j].rgbGreen * c_nWarmGreen / 255;
-			}
-		}
-	}
+	FillGrayscalePalette(pBMI->bmiColors, nPaletteEntries, displaySettings);
 
 	CDIB* pBitmap = CDIB::CreateDIB(pBMI);
 	free(pBMI);
@@ -262,39 +274,7 @@ CDIB* RenderEmpty(const CSize& szBitmap, const CDisplaySettings& displaySettings
 	bmih.biClrUsed = 1;
 
 	// Create palette for the bitmap
-	pBMI->bmiColors[0].rgbBlue = 0xff;
-	pBMI->bmiColors[0].rgbGreen = 0xff;
-	pBMI->bmiColors[0].rgbRed = 0xff;
-
-	int nBrightness = displaySettings.GetBrightness();
-	int nContrast = displaySettings.GetContrast();
-	double fGamma = displaySettings.GetGamma();
-	if (fGamma != 1.0 || nBrightness != 0 || nContrast != 0 || displaySettings.bInvertColors || displaySettings.bWarmPaper)
-	{
-		// Adjust gamma
-		BYTE table[256];
-		for (int i = 0; i < 256; ++i)
-			table[i] = i;
-
-		if (displaySettings.bInvertColors && !displaySettings.bWarmPaper)
-			BuildInvertTable(table);
-		if (nBrightness != 0)
-			BuildBrightnessTable(nBrightness, table);
-		if (nContrast != 0)
-			BuildContrastTable(nContrast, table);
-		if (fGamma != 1.0)
-			BuildGammaTable(fGamma, table);
-
-		pBMI->bmiColors[0].rgbBlue = table[pBMI->bmiColors[0].rgbBlue];
-		pBMI->bmiColors[0].rgbGreen = table[pBMI->bmiColors[0].rgbGreen];
-		pBMI->bmiColors[0].rgbRed = table[pBMI->bmiColors[0].rgbRed];
-
-		if (displaySettings.bWarmPaper)
-		{
-			pBMI->bmiColors[0].rgbBlue = pBMI->bmiColors[0].rgbBlue * c_nWarmBlue / 255;
-			pBMI->bmiColors[0].rgbGreen = pBMI->bmiColors[0].rgbGreen * c_nWarmGreen / 255;
-		}
-	}
+	FillGrayscalePalette(pBMI->bmiColors, 1, displaySettings);
 
 	CDIB* pBitmap = CDIB::CreateDIB(pBMI);
 	free(pBMI);
@@ -332,6 +312,8 @@ void CDIB::Create(const BITMAPINFO* pBMI)
 
 	UINT nSize = sizeof(BITMAPINFOHEADER) + sizeof(RGBQUAD)*pBMI->bmiHeader.biClrUsed;
 	m_pBMI = (LPBITMAPINFO)malloc(nSize);
+	if (m_pBMI == NULL)
+		return;
 	memcpy(m_pBMI, pBMI, nSize);
 
 	BITMAPINFOHEADER& bmih = m_pBMI->bmiHeader;
@@ -352,24 +334,33 @@ void CDIB::Create(const BITMAPINFO* pBMI)
 		CString strTempFile;
 		if (::GetTempFileName(strTempPath, _T("DJV"), 0, strTempFile.GetBuffer(_MAX_PATH)) != 0)
 		{
+			strTempFile.ReleaseBuffer();
 			DWORD nLineLength = static_cast<DWORD>(ceil(1.0*pBMI->bmiHeader.biWidth*pBMI->bmiHeader.biBitCount/8.0));
 			while ((nLineLength % 4) != 0)
 				++nLineLength;
 
-			DWORD nBitsSize = nLineLength*pBMI->bmiHeader.biHeight;
+			DWORD nHeight = static_cast<DWORD>(abs(pBMI->bmiHeader.biHeight));
+			ULONGLONG ullBitsSize = static_cast<ULONGLONG>(nLineLength) * nHeight;
 
 			// Try to create a mapped file section
 			m_hFile = ::CreateFile(strTempFile, GENERIC_READ | GENERIC_WRITE,
 				0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
 			if (m_hFile != NULL && m_hFile != INVALID_HANDLE_VALUE)
 			{
-				m_hSection = ::CreateFileMapping(m_hFile, NULL,
-					PAGE_READWRITE, 0, nBitsSize, NULL);
-				if (m_hSection != NULL)
+				if (ullBitsSize > 0 && ullBitsSize <= MAXDWORD)
 				{
-					hBitmap = ::CreateDIBSection(NULL, m_pBMI, DIB_RGB_COLORS,
-							(VOID**)&m_pBits, m_hSection, 0);
+					m_hSection = ::CreateFileMapping(m_hFile, NULL,
+						PAGE_READWRITE, 0, static_cast<DWORD>(ullBitsSize), NULL);
+					if (m_hSection != NULL)
+					{
+						hBitmap = ::CreateDIBSection(NULL, m_pBMI, DIB_RGB_COLORS,
+								(VOID**)&m_pBits, m_hSection, 0);
+					}
 				}
+			}
+			else
+			{
+				::DeleteFile(strTempFile);
 			}
 
 			if (hBitmap == NULL)
@@ -381,6 +372,10 @@ void CDIB::Create(const BITMAPINFO* pBMI)
 				m_hSection = NULL;
 				m_hFile = NULL;
 			}
+		}
+		else
+		{
+			strTempFile.ReleaseBuffer();
 		}
 	}
 
@@ -507,6 +502,28 @@ CDIB* CDIB::Crop(const CRect& rcCrop)
 	return pDIB;
 }
 
+bool CDIB::UpdateGrayscalePalette(const CDisplaySettings& displaySettings)
+{
+	if (m_hObject == NULL || m_pBMI == NULL)
+		return false;
+
+	int nBitCount = m_pBMI->bmiHeader.biBitCount;
+	int nEntries = m_pBMI->bmiHeader.biClrUsed;
+	if (!((nBitCount == 8 && nEntries >= 2 && nEntries <= 256) || (nBitCount == 1 && nEntries == 1)))
+		return false;
+
+	FillGrayscalePalette(m_pBMI->bmiColors, nEntries, displaySettings);
+
+	CScreenDC dcScreen;
+	CDC dcMem;
+	dcMem.CreateCompatibleDC(&dcScreen);
+	CBitmap* pOldBmp = dcMem.SelectObject(this);
+	UINT nSet = ::SetDIBColorTable(dcMem.m_hDC, 0, nEntries, m_pBMI->bmiColors);
+	dcMem.SelectObject(pOldBmp);
+
+	return nSet == static_cast<UINT>(nEntries);
+}
+
 void CDIB::Draw(CDC* pDC, const CPoint& ptOffset)
 {
 	ASSERT(pDC != NULL && m_pBits != NULL);
@@ -618,6 +635,8 @@ bool CDIB::Save(LPCTSTR pszPathName, ImageFormat nFormat) const
 		LONG nTiffEncoding = Gdip::EncoderValueCompressionLZW;
 		LONG nTiffColorDepth = 24;
 		LONG nJpegQuality = 80;
+		bool bInvertedForTiff = false;
+		DWORD nInvertDwords = 0;
 		switch (nFormat)
 		{
 		case FormatTIF:
@@ -638,16 +657,17 @@ bool CDIB::Save(LPCTSTR pszPathName, ImageFormat nFormat) const
 					nTiffEncoding = Gdip::EncoderValueCompressionCCITT4;
 					nTiffColorDepth = 1;
 
-					// Invert image
-					DWORD nLineLength = static_cast<DWORD>((GetWidth()*GetBitsPerPixel() - 1)/8 + 1);
-					while ((nLineLength % 4) != 0)
-						++nLineLength;
-
-					for (DWORD* pData = (DWORD*)m_pBits;
-						 pData < (DWORD*)m_pBits + GetHeight()*nLineLength/4;
-						 ++pData)
+					if (GetBitsPerPixel() == 1)
 					{
-						*pData = ~*pData;
+						// Invert 1-bpp image temporarily for CCITT4, restore after saving
+						DWORD nLineLength = static_cast<DWORD>((GetWidth()*GetBitsPerPixel() - 1)/8 + 1);
+						while ((nLineLength % 4) != 0)
+							++nLineLength;
+
+						nInvertDwords = GetHeight() * (nLineLength / 4);
+						for (DWORD* pData = (DWORD*)m_pBits; pData < (DWORD*)m_pBits + nInvertDwords; ++pData)
+							*pData = ~*pData;
+						bInvertedForTiff = true;
 					}
 				}
 				else
@@ -668,6 +688,12 @@ bool CDIB::Save(LPCTSTR pszPathName, ImageFormat nFormat) const
 		MakeWString(CString(pszPathName), wstrFileName);
 		bool bResult = (Gdip::SaveImageToFile(pGdipBitmap, wstrFileName.c_str(), &clsid,
 				parameters->Count > 0 ? parameters : NULL) == Gdip::Ok);
+
+		if (bInvertedForTiff)
+		{
+			for (DWORD* pData = (DWORD*)m_pBits; pData < (DWORD*)m_pBits + nInvertDwords; ++pData)
+				*pData = ~*pData;
+		}
 
 		Gdip::DisposeImage(pGdipBitmap);
 		return bResult;
@@ -786,7 +812,7 @@ void FrameOval(CDC* pDC, const CRect& bounds, COLORREF color)
 	CPen* pOldPen = pDC->SelectObject(&penSolid);
 
 	CPoint ptLeft(bounds.left, bounds.CenterPoint().y);
-	CPoint ptRight(bounds.left, bounds.CenterPoint().y);
+	CPoint ptRight(bounds.right, bounds.CenterPoint().y);
 	pDC->Arc(bounds, ptLeft, ptRight);
 	pDC->Arc(bounds, ptRight, ptLeft);
 
@@ -942,6 +968,100 @@ void HighlightRect(CDC* pDC, const CRect& rect, COLORREF color, double fTranspar
 	}
 
 	pDC->BitBlt(rcClip.left, rcClip.top, rcClip.Width(), rcClip.Height(), &offscreenDC, 0, 0, SRCCOPY);
+	offscreenDC.Release();
+}
+
+void HighlightSelection(CDC* pDC, const CRect* pRects, size_t nCount, const CDisplaySettings& displaySettings)
+{
+	if (pRects == NULL || nCount == 0)
+		return;
+
+	CRect rcClip;
+	pDC->GetClipBox(rcClip);
+	if (rcClip.IsRectEmpty())
+		return;
+
+	CRgn rgnSel;
+	if (!rgnSel.CreateRectRgn(0, 0, 0, 0))
+		return;
+
+	CRgn rgnRect;
+	if (!rgnRect.CreateRectRgn(0, 0, 0, 0))
+		return;
+
+	bool bHasAny = false;
+	for (size_t i = 0; i < nCount; ++i)
+	{
+		CRect rc = pRects[i];
+		if (rc.IntersectRect(CRect(rc), rcClip))
+		{
+			rgnRect.SetRectRgn(rc);
+			rgnSel.CombineRgn(&rgnSel, &rgnRect, RGN_OR);
+			bHasAny = true;
+		}
+	}
+
+	if (!bHasAny)
+		return;
+
+	CRect rcUnion;
+	if (rgnSel.GetRgnBox(&rcUnion) == NULLREGION || rcUnion.IsRectEmpty())
+		return;
+
+	DWORD nRgnSize = rgnSel.GetRegionData(NULL, 0);
+	if (nRgnSize == 0)
+		return;
+
+	vector<BYTE> rgnBuf(nRgnSize);
+	RGNDATA* pRgnData = reinterpret_cast<RGNDATA*>(&rgnBuf[0]);
+	if (rgnSel.GetRegionData(pRgnData, nRgnSize) == 0 || pRgnData->rdh.nCount == 0)
+		return;
+
+	static COffscreenDC offscreenDC;
+	if (!offscreenDC.Create(pDC, rcUnion.Size()))
+		return;
+
+	CDIB* pDIB = offscreenDC.GetDIB();
+	if (pDIB == NULL || pDIB->m_hObject == NULL)
+	{
+		offscreenDC.Release();
+		return;
+	}
+
+	ASSERT(pDIB->GetBitsPerPixel() == 24);
+	offscreenDC.BitBlt(0, 0, rcUnion.Width(), rcUnion.Height(), pDC, rcUnion.left, rcUnion.top, SRCCOPY);
+
+	const int nRowLength = (pDIB->GetWidth() * 3 + 3) & ~3;
+	const int nDIBHeight = pDIB->GetHeight();
+	const bool bTopDown = (pDIB->GetBitmapInfo()->bmiHeader.biHeight < 0);
+	LPBYTE pBits = pDIB->GetBits();
+
+	BYTE tableRed[256], tableGreen[256], tableBlue[256];
+	displaySettings.BuildSelectionTables(tableRed, tableGreen, tableBlue);
+
+	const RECT* pBands = reinterpret_cast<const RECT*>(pRgnData->Buffer);
+	for (DWORD i = 0; i < pRgnData->rdh.nCount; ++i)
+	{
+		int x0 = max(0, static_cast<int>(pBands[i].left - rcUnion.left));
+		int y0 = max(0, static_cast<int>(pBands[i].top - rcUnion.top));
+		int x1 = min(rcUnion.Width(), static_cast<int>(pBands[i].right - rcUnion.left));
+		int y1 = min(rcUnion.Height(), static_cast<int>(pBands[i].bottom - rcUnion.top));
+
+		for (int y = y0; y < y1; ++y)
+		{
+			int dibY = bTopDown ? y : (nDIBHeight - 1 - y);
+			LPBYTE pPixel = pBits + static_cast<size_t>(dibY) * nRowLength + static_cast<size_t>(x0) * 3;
+			for (int x = x0; x < x1; ++x)
+			{
+				pPixel[0] = tableBlue[pPixel[0]];
+				pPixel[1] = tableGreen[pPixel[1]];
+				pPixel[2] = tableRed[pPixel[2]];
+				pPixel += 3;
+			}
+		}
+	}
+
+	pDC->BitBlt(rcUnion.left, rcUnion.top, rcUnion.Width(), rcUnion.Height(), &offscreenDC, 0, 0, SRCCOPY);
 	offscreenDC.Release();
 }
 
@@ -1106,13 +1226,21 @@ COffscreenDC::~COffscreenDC()
 
 bool COffscreenDC::Create(CDC* pDC, CSize size)
 {
-	if (m_pBitmap == NULL || m_szBitmap.cx < size.cx || m_szBitmap.cy < size.cy)
+	if (m_pBitmap == NULL || m_pBitmap->m_hObject == NULL || m_szBitmap.cx < size.cx || m_szBitmap.cy < size.cy)
 	{
-		m_szBitmap.cx = max(m_szBitmap.cx, static_cast<int>(size.cx*1.1 + 0.5));
-		m_szBitmap.cy = max(m_szBitmap.cy, static_cast<int>(size.cy*1.1 + 0.5));
+		CSize szNew(
+			max(m_szBitmap.cx, static_cast<int>(size.cx*1.1 + 0.5)),
+			max(m_szBitmap.cy, static_cast<int>(size.cy*1.1 + 0.5)));
 
+		CDIB* pNewBitmap = CDIB::CreateDIB(szNew.cx, -szNew.cy, 24); // Top-down DIB
+		if (pNewBitmap == NULL || pNewBitmap->m_hObject == NULL)
+		{
+			delete pNewBitmap;
+			return false;
+		}
 		delete m_pBitmap;
-		m_pBitmap = CDIB::CreateDIB(m_szBitmap.cx, -m_szBitmap.cy, 24); // Top-down DIB
+		m_pBitmap = pNewBitmap;
+		m_szBitmap = szNew;
 	}
 
 	ASSERT(m_hDC == NULL);
@@ -1170,38 +1298,50 @@ CRect FindContentRect(GP<DjVuImage> pImage)
 	if (pImage->is_legal_photo() || pImage->is_legal_compound())
 	{
 		GP<GPixmap> pm = pImage->get_pixmap(rect, rect);
-		pBmpPage = RenderPixmap(*pm, CDisplaySettings());
-		ASSERT(pBmpPage->GetBitsPerPixel() == 24);
+		if (pm != NULL)
+		{
+			pBmpPage = RenderPixmap(*pm, CDisplaySettings());
+			ASSERT(pBmpPage->GetBitsPerPixel() == 24);
+		}
 	}
 	else if (pImage->is_legal_bilevel())
 	{
 		GP<GBitmap> bm = pImage->get_bitmap(rect, rect, 4);
-		pBmpPage = RenderBitmap(*bm, CDisplaySettings());
-
-		nPixelSize = 1;
-
-		int nColorCount = pBmpPage->GetColorCount();
-		RGBQUAD* pColors = pBmpPage->GetPalette();
-
-		bool bFound = false;
-		for (int i = 0; i < nColorCount; ++i)
+		if (bm != NULL)
 		{
-			if (pColors[i].rgbRed == 0xff &&
-				pColors[i].rgbGreen == 0xff &&
-				pColors[i].rgbBlue == 0xff)
+			pBmpPage = RenderBitmap(*bm, CDisplaySettings());
+
+			nPixelSize = 1;
+
+			int nColorCount = pBmpPage->GetColorCount();
+			RGBQUAD* pColors = pBmpPage->GetPalette();
+
+			bool bFound = false;
+			for (int i = 0; i < nColorCount; ++i)
 			{
-				nWhite = i;
-				bFound = true;
-				break;
+				if (pColors[i].rgbRed == 0xff &&
+					pColors[i].rgbGreen == 0xff &&
+					pColors[i].rgbBlue == 0xff)
+				{
+					nWhite = i;
+					bFound = true;
+					break;
+				}
+			}
+
+			if (!bFound)
+			{
+				delete pBmpPage;
+				return rcResult; // No white color in the palette
 			}
 		}
-
-		if (!bFound)
-			return rcResult; // No white color in the palette
 	}
 
 	if (pBmpPage == NULL || pBmpPage->m_hObject == NULL)
+	{
+		delete pBmpPage;
 		return rcResult;
+	}
 
 	LPBYTE pBits = pBmpPage->GetBits();
 	int nRowLength = szImage.cx*nPixelSize;
@@ -1301,6 +1441,9 @@ void PrintPage(CDC* pDC, GP<DjVuImage> pImage, int nRotate, int nMode, const CRe
 		szDjVuPage = rcContent.Size();
 	}
 
+	if (szDjVuPage.cx <= 0 || szDjVuPage.cy <= 0)
+		return;
+
 	int nTotalRotate = GetTotalRotate(pImage, nRotate);
 	if (nTotalRotate % 2 != 0)
 		swap(szDjVuPage.cx, szDjVuPage.cy);
@@ -1313,13 +1456,17 @@ void PrintPage(CDC* pDC, GP<DjVuImage> pImage, int nRotate, int nMode, const CRe
 					   static_cast<int>(settings.fMarginRight*fPrinterMMx),
 					   static_cast<int>(settings.fMarginBottom*fPrinterMMy));
 
+	if (rcPage.Width() <= 0 || rcPage.Height() <= 0)
+		return;
+
 	if (settings.bAutoRotate && (rcPage.Width() - rcPage.Height())*(szDjVuPage.cx - szDjVuPage.cy) < 0)
 	{
 		nTotalRotate = (nTotalRotate + 3) % 4;
 		swap(szDjVuPage.cx, szDjVuPage.cy);
 	}
 
-	double fSourceMM = pImage->get_dpi() / 25.4;
+	int nDPI = pImage->get_dpi();
+	double fSourceMM = (nDPI > 0 ? nDPI : 300) / 25.4;
 
 	CSize szScaled;
 	CPoint ptOffset;
@@ -1472,7 +1619,7 @@ void PrintPage(CDC* pDC, GP<DjVuImage> pImage, int nRotate, int nMode, const CRe
 
 		pBmpPage = RenderBitmap(*bm, displaySettings);
 
-		if (!bPreview)
+		if (!bPreview && pBmpPage != NULL && pBmpPage->m_hObject != NULL)
 		{
 			CDIB* pBmpReduced = pBmpPage->ReduceColors();
 			if (pBmpReduced != NULL)
@@ -1483,8 +1630,11 @@ void PrintPage(CDC* pDC, GP<DjVuImage> pImage, int nRotate, int nMode, const CRe
 		}
 	}
 
-	if (pBmpPage == NULL)
+	if (pBmpPage == NULL || pBmpPage->m_hObject == NULL)
+	{
+		delete pBmpPage;
 		return;
+	}
 
 	int nDC = pDC->SaveDC();
 	pDC->IntersectClipRect(rcFullPage);
@@ -1603,8 +1753,9 @@ unsigned int __stdcall PrintThreadProc(void* pvData)
 			return 0;
 		}
 
-		int nPage = dlg.m_arrPages[i].first - 1;
-		int nSecondPage = dlg.m_arrPages[i].second - 1;
+		int nIdx = i % static_cast<int>(dlg.m_arrPages.size());
+		int nPage = dlg.m_arrPages[nIdx].first - 1;
+		int nSecondPage = dlg.m_arrPages[nIdx].second - 1;
 
 		if ((nPage < 0 || nPage >= pSource->GetPageCount()) &&
 				(!printSettings.bTwoPages || nSecondPage < 0 || nSecondPage >= pSource->GetPageCount()))

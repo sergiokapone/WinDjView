@@ -19,15 +19,24 @@
 
 GUTF8String MakeSessionXML(const vector<CString>& files)
 {
-	GUTF8String strXML = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<session>\n";
+	string strXML;
+	strXML.reserve(64 + files.size() * 80);
+	strXML += "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<session>\n";
 	for (size_t i = 0; i < files.size(); ++i)
-		strXML += "<file path=\"" + MakeUTF8String(files[i]).toEscaped() + "\" />\n";
+	{
+		GUTF8String escaped = MakeUTF8String(files[i]).toEscaped();
+		strXML += "<file path=\"";
+		strXML.append((const char*) escaped, escaped.length());
+		strXML += "\" />\n";
+	}
 	strXML += "</session>";
-	return strXML;
+	return GUTF8String(strXML.c_str(), static_cast<unsigned int>(strXML.length()));
 }
 
 void ReadSessionFiles(const XMLNode& root, vector<CString>& files)
 {
+	if (root.tagName != L"session")
+		return;
 	list<XMLNode>::const_iterator it;
 	for (it = root.childElements.begin(); it != root.childElements.end(); ++it)
 	{

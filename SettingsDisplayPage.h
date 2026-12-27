@@ -43,9 +43,11 @@ public:
 	CSliderCtrl m_sliderBrightness;
 	CSliderCtrl m_sliderContrast;
 	CSliderCtrl m_sliderGamma;
+	CSliderCtrl m_sliderWarmPaper;
 	int m_nBrightness;
 	int m_nContrast;
 	int m_nGamma;
+	int m_nWarmPaperLevel;
 	int m_nUnits;
 	CComboBox m_cboUnits;
 
@@ -59,5 +61,6 @@ protected:
 	virtual BOOL OnKillActive();
 	afx_msg void OnHScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar);
 	afx_msg void OnAdjustDisplay();
+	afx_msg void OnWarmPaper();
 	DECLARE_MESSAGE_MAP()
 };
