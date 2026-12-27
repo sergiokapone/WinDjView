@@ -939,7 +939,10 @@ struct ChangeCounter : public Observer
 
 static void TestSourceEditing()
 {
-	CString strFile = TempFile("", 0), strCopy = TempFile("", 0), strBackup = strFile + _T(".bak");
+	CString strFolder = TempFile("", 0);
+	DeleteFile(strFolder);
+	CHECK(CreateDirectory(strFolder, NULL));
+	CString strFile = strFolder + _T("\\book.djvu"), strCopy = strFolder + _T("\\copy.djvu"), strBackup = strFile + _T(".bak");
 	CHECK(CopyFile(_T("data\\djvu2spec.djvu"), strFile, false));
 	string original = DumpFile(strFile);
 	string bytes = ReadAll(CT2A(strFile));
@@ -1030,29 +1033,20 @@ static void TestSourceEditing()
 
 	// No temporary files are left
 	WIN32_FIND_DATA fd;
-	int nLeft = 0;
-	HANDLE hFind = FindFirstFile(strFile.Left(strFile.ReverseFind('\\') + 1) + _T("wdv*.tmp"), &fd);
-	if (hFind != INVALID_HANDLE_VALUE)
+	int nFiles = 0;
+	HANDLE hFind = FindFirstFile(strFolder + _T("\\*.*"), &fd);
+	do
 	{
-		FILETIME ft;
-		CFileStatus status;
-		HANDLE hOurs = CreateFile(strBackup, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-		GetFileTime(hOurs, &ft, NULL, NULL);
-		CloseHandle(hOurs);
-		do
-		{
-			CString strName = fd.cFileName;
-			if (CompareFileTime(&fd.ftCreationTime, &ft) > 0 && strFile.Right(strName.GetLength()).CompareNoCase(strName) != 0
-					&& strCopy.Right(strName.GetLength()).CompareNoCase(strName) != 0)
-				++nLeft;
-		} while (FindNextFile(hFind, &fd));
-		FindClose(hFind);
-	}
-	CHECK(nLeft == 0);
+		if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0)
+			++nFiles;
+	} while (FindNextFile(hFind, &fd));
+	FindClose(hFind);
+	CHECK(nFiles == 3);
 
 	DeleteFile(strFile);
 	DeleteFile(strCopy);
 	DeleteFile(strBackup);
+	CHECK(RemoveDirectory(strFolder));
 }
 
 static void TestDamagedDocuments()

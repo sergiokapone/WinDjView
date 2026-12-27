@@ -122,6 +122,7 @@ using namespace std;
 #define WM_COLLAPSE_NAV (WM_APP + 6)
 #define WM_CLICKED_NAV_TAB (WM_APP + 7)
 #define WM_SHOW_SETTINGS (WM_APP + 8)
+#define WM_QUERY_CLOSE_TAB (WM_APP + 60)  // Returns non-zero to keep the tab
 #define WM_MDI_ACTIVATE (WM_APP + 9)
 #define WM_SHOWPARENT (WM_APP + 10)
 #define WM_NOTIFY_NEW_VERSION (WM_APP + 11)

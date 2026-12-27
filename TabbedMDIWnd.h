@@ -93,6 +93,8 @@ protected:
 	int TabFromFrame(CWnd* pWnd);
 	void ActivateTab(int nTab, bool bRedraw = true);
 	void CloseTab(int nTab, bool bRedraw = true);
+	// Asks to save the changes
+	bool RequestCloseTab(int nTab, bool bRedraw = true);
 	void InvalidateTabs();
 	void UpdateSize(int cx, int cy);
 

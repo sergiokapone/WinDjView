@@ -220,7 +220,8 @@ BEGIN
         MENUITEM "Ope&n Session...",            ID_FILE_OPEN_SESSION
         MENUITEM "Sa&ve Session...",            ID_FILE_SAVE_SESSION
         MENUITEM "Open Las&t Documents",        ID_FILE_OPEN_LAST_SESSION
-        MENUITEM "Save Copy &As...\tCtrl+S",    ID_FILE_SAVE_COPY_AS
+        MENUITEM "&Save Changes\tCtrl+S", ID_FILE_SAVE_CHANGES
+        MENUITEM "Save Copy &As...\tCtrl+Shift+S",    ID_FILE_SAVE_COPY_AS
         MENUITEM "Save Pa&ges...",              ID_FILE_SAVE_PAGES
         MENUITEM "Edit Document...",            ID_FILE_EDIT_DOC
         MENUITEM "&Close\tCtrl+W",              ID_FILE_CLOSE
@@ -244,6 +245,8 @@ BEGIN
     END
     POPUP "&Edit"
     BEGIN
+        MENUITEM "&Undo Change\tCtrl+Z", ID_EDIT_UNDO
+        MENUITEM SEPARATOR
         MENUITEM "Select Text In &All Pages\tCtrl+A", ID_SELECT_ALL
         MENUITEM "Select Text In Current &Page\tShift+A", ID_SELECT_PAGE
         MENUITEM SEPARATOR
@@ -416,6 +419,14 @@ BEGIN
         MENUITEM "&Close Tab",                  ID_TAB_CLOSE
         MENUITEM "Close &Other Tabs",           ID_TAB_CLOSE_OTHER
     END
+    POPUP "Text"
+    BEGIN
+        MENUITEM "&Edit\tF2", ID_TEXT_EDIT
+        MENUITEM "&Merge With Next\tCtrl+M", ID_TEXT_MERGE
+        MENUITEM "&Delete\tDel", ID_TEXT_DELETE
+        MENUITEM SEPARATOR
+        MENUITEM "&Undo Change\tCtrl+Z", ID_EDIT_UNDO
+    END
 END
 
 
@@ -449,7 +460,9 @@ BEGIN
     VK_DELETE,      ID_FILE_DELETE,         VIRTKEY, CONTROL, NOINVERT
     "U",            ID_FILE_RELOAD,         VIRTKEY, CONTROL, NOINVERT
     "P",            ID_FILE_PRINT,          VIRTKEY, CONTROL, NOINVERT
-    "S",            ID_FILE_SAVE_COPY_AS,   VIRTKEY, CONTROL, NOINVERT
+    "S",            ID_SAVE_SHORTCUT,       VIRTKEY, CONTROL, NOINVERT
+    "S",            ID_FILE_SAVE_COPY_AS,   VIRTKEY, SHIFT, CONTROL, NOINVERT
+    "Z",            ID_EDIT_UNDO,           VIRTKEY, CONTROL, NOINVERT
     VK_OEM_COMMA,   ID_FILE_SETTINGS,       VIRTKEY, CONTROL, NOINVERT
     VK_F3,          ID_FIND_STRING,         VIRTKEY, NOINVERT
     VK_F3,          ID_FIND_PREV,           VIRTKEY, SHIFT, NOINVERT
@@ -1275,6 +1288,10 @@ BEGIN
     ID_FILE_PRINT_SETUP     "Change the printer and printing options\nPrint Setup"
     ID_FILE_PRINT           "Print the active document\nPrint"
     ID_FILE_PRINT_PREVIEW   "Display full pages\nPrint Preview"
+    ID_TEXT_EDIT "Edit the selected text"
+    ID_TEXT_MERGE "Join the selected item with the next one"
+    ID_TEXT_DELETE "Delete the selected text"
+    ID_FILE_SAVE_CHANGES "Save changes to the file, the original is kept with the extension .bak"
     ID_FILE_SAVE_PAGES      "Save pages with the given numbers to a new DjVu document or to image files"
     ID_FILE_SAVE_COPY_AS    "Save a copy of the active document with a new name\nSave Copy As"
 END
@@ -1611,6 +1628,14 @@ BEGIN
     IDS_SAVE_PAGES_DJVU     "Save Pages As DjVu"
     IDS_SAVE_PAGES_HINT     "For example: 5, 12-20 (%d pages in total)"
     IDS_INVALID_PAGE_NUMBERS "Enter page numbers from 1 to %d, for example: 5, 12-20"
+    IDS_TEXT_TAB "Text"
+    IDS_TEXT_PAGE "Page %d"
+    IDS_TEXT_NO_TEXT "Page %d: no text"
+    IDS_TEXT_COLUMN "Column:"
+    IDS_TEXT_REGION "Region:"
+    IDS_CANNOT_EDIT_DOCUMENT "This document consists of several files or has an old format, so it cannot be changed."
+    IDS_PROMPT_SAVE_CHANGES "Save changes in the document ""%s""?"
+    IDS_SAVE_CHANGES_ERROR "Could not save the changes. The file was not changed. It may be read-only or used by another program.\n\n%s"
     IDS_EXPORT_BOOKMARKS    "Export Bookmarks and Annotations"
     IDS_IMPORT_BOOKMARKS    "Import Bookmarks and Annotations"
     IDS_CANNOT_OPEN_BOOKMARKS "Could not open bookmarks file for reading."

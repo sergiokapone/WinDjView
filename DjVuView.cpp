@@ -35,6 +35,7 @@
 #include "SearchResultsView.h"
 #include "FullscreenWnd.h"
 #include "ThumbnailsView.h"
+#include "TextLayerView.h"
 #include "PageIndexWnd.h"
 #include "MagnifyWnd.h"
 #include "AnnotationDlg.h"
@@ -292,7 +293,7 @@ CDjVuView::CDjVuView()
 	  m_bDraggingMagnify(false), m_bControlDown(false), m_nType(Normal),
 	  m_bHoverIsCustom(false), m_bDraggingRect(false), m_nSelectionPage(-1),
 	  m_pHoverAnno(NULL), m_pClickedAnno(NULL), m_bDraggingLink(false),
-	  m_bPopupMenu(false), m_bClickedCustom(false), m_bUpdateBitmaps(false),
+	  m_nTextZonePage(-1), m_bPopupMenu(false), m_bClickedCustom(false), m_bUpdateBitmaps(false),
 	  m_nWhitePoint(15), m_nMinWhiteMargins(20), m_bMouseNavigation(false)
 {
 	m_historyPoint = m_history.end();
@@ -453,6 +454,24 @@ void CDjVuView::OnDraw(CDC* pDC)
 				pageAnno.rectBounds = rcPage;
 
 				DrawAnnotation(&m_offscreenDC, pageAnno, nPage, false);
+			}
+
+			// Zone selected in the text layer
+			if (nPage == m_nTextZonePage && page.info.pText != NULL)
+			{
+				const DjVuTXT::Zone* pZone = FindTextZone(page.info.pText->page_zone, m_textZonePath);
+				if (pZone != NULL)
+				{
+					GRect rect = pZone->rect;
+					rect.inflate(3, 3);
+					Annotation zoneAnno;
+					zoneAnno.fTransparency = 0.6;
+					zoneAnno.nBorderType = Annotation::BorderSolid;
+					zoneAnno.crBorder = RGB(255, 0, 0);
+					zoneAnno.rects.push_back(rect);
+					zoneAnno.rectBounds = rect;
+					DrawAnnotation(&m_offscreenDC, zoneAnno, nPage, false);
+				}
 			}
 
 			// Draw selection
@@ -1078,6 +1097,8 @@ void CDjVuView::OnInitialUpdate()
 
 		GetMDIChild()->GetThumbnailsView()->AddObserver(this);
 		AddObserver(GetMDIChild()->GetThumbnailsView());
+		GetMDIChild()->GetTextLayerView()->AddObserver(this);
+		AddObserver(GetMDIChild()->GetTextLayerView());
 		if (GetMDIChild()->GetContentsTree() != NULL)
 			GetMDIChild()->GetContentsTree()->AddObserver(this);
 		if (GetMDIChild()->GetPageIndex() != NULL)
@@ -3010,6 +3031,8 @@ BOOL CDjVuView::OnSetCursor(CWnd* pWnd, UINT nHitTest, UINT message)
 
 void CDjVuView::OnLButtonDown(UINT nFlags, CPoint point)
 {
+	m_ptLButtonDown = point;
+
 	if (m_bDraggingRight)
 	{
 		m_bMouseNavigation = true;
@@ -3285,10 +3308,71 @@ int CDjVuView::GetTextPosFromPoint(int nPage, const CPoint& point, bool bReturnB
 	return nPos;
 }
 
+void CDjVuView::SelectTextZone(int nPage, const TextPath& path, bool bGoTo)
+{
+	if (m_nTextZonePage != -1)
+		InvalidatePage(m_nTextZonePage);
+
+	// Nothing is shown for the whole page
+	m_nTextZonePage = (path.empty() ? -1 : nPage);
+	m_textZonePath = path;
+	if (m_nTextZonePage == -1)
+		return;
+
+	Page& page = m_pages[nPage];
+	if (!page.info.bDecoded || !page.info.bTextDecoded)
+		page.Init(m_pSource, nPage, true);
+	InvalidatePage(nPage);
+
+	const DjVuTXT::Zone* pZone = (page.info.pText != NULL ? FindTextZone(page.info.pText->page_zone, path) : NULL);
+	if (pZone != NULL && bGoTo && m_nType == Normal)
+	{
+		DjVuSelection selection;
+		selection.append(const_cast<DjVuTXT::Zone*>(pZone));
+		if (!IsSelectionVisible(nPage, selection))
+			EnsureSelectionVisible(nPage, selection);
+	}
+}
+
+void CDjVuView::NotifyTextClick(CPoint point)
+{
+	// Find the word in the text layer tab
+	if (m_nType != Normal || !GetMDIChild()->GetTextLayerView()->IsWindowVisible()
+			|| m_pHoverAnno != NULL && m_pHoverAnno->strURL.length() != 0)
+		return;
+
+	bool bMoved = (abs(point.x - m_ptLButtonDown.x) > 3 || abs(point.y - m_ptLButtonDown.y) > 3);
+	int nPage = (bMoved ? m_nStartPage : GetPageFromPoint(point));
+	if (nPage == -1 || bMoved && !m_bDraggingText)
+		return;
+
+	Page& page = m_pages[nPage];
+	if (!page.info.bDecoded || page.info.bHasText && !page.info.bTextDecoded)
+		page.Init(m_pSource, nPage, true);
+	if (page.info.pText == NULL)
+		return;
+
+	TextPath path;
+	bool bFound = false;
+	if (bMoved)
+	{
+		bFound = page.nSelStart != -1 && FindTextPath(page.info.pText->page_zone, page.nSelStart, path);
+	}
+	else
+	{
+		CPoint pt = ScreenToDjVu(nPage, point + GetScrollPosition() - page.ptOffset);
+		bFound = FindTextPath(page.info.pText->page_zone, pt.x, pt.y, path);
+	}
+	if (bFound)
+		UpdateObservers(TextZoneMsg(TEXT_ZONE_CLICKED, nPage, path, false));
+}
+
 void CDjVuView::OnLButtonUp(UINT nFlags, CPoint point)
 {
 	if (m_bDraggingRight)
 		return;
+
+	NotifyTextClick(point);
 
 	GUTF8String strURL, strComment;
 	GUTF8String strSelTxt;
@@ -8506,6 +8590,24 @@ void CDjVuView::OnUpdate(const Observable* source, const Message* message)
 	{
 		const PageRangeMsg* msg = (const PageRangeMsg*) message;
 		ExportPages(msg->pages);
+	}
+	else if (message->code == TEXT_ZONE_SELECTED)
+	{
+		const TextZoneMsg* msg = (const TextZoneMsg*) message;
+		SelectTextZone(msg->nPage, msg->path, msg->bGoTo);
+	}
+	else if (message->code == TEXT_CHANGED)
+	{
+		int nPage = ((const PageMsg*) message)->nPage;
+		Page& page = m_pages[nPage];
+		// The selection has pointers to the old text
+		ClearSelection(nPage);
+		UpdateSelectionStatus();
+		page.info.pText = NULL;
+		page.info.bTextDecoded = false;
+		page.info.bTextCropped = false;
+		page.Init(m_pSource, nPage, true);
+		InvalidatePage(nPage);
 	}
 	else if (message->code == SAVE_PAGES_DJVU)
 	{

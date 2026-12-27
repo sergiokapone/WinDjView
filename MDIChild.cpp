@@ -26,6 +26,7 @@
 #include "ThumbnailsView.h"
 #include "PageIndexWnd.h"
 #include "SearchResultsView.h"
+#include "TextLayerView.h"
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -40,7 +41,7 @@ static HCURSOR s_hCursorSplitter = NULL;
 IMPLEMENT_DYNCREATE(CMDIChild, CWnd)
 
 CMDIChild::CMDIChild()
-	: m_pContentWnd(NULL), m_pDocument(NULL), m_pThumbnailsView(NULL),
+	: m_pContentWnd(NULL), m_pDocument(NULL), m_pThumbnailsView(NULL), m_pTextLayerView(NULL),
 	  m_pContentsTree(NULL), m_pResultsView(NULL), m_pBMSearchTree(NULL), m_pBookmarksTree(NULL),
 	  m_pPageIndexWnd(NULL), m_nSplitterPos(0), m_bDragging(false)
 {
@@ -65,6 +66,7 @@ BEGIN_MESSAGE_MAP(CMDIChild, CWnd)
 	ON_WM_LBUTTONDOWN()
 	ON_WM_LBUTTONUP()
 	ON_WM_SETCURSOR()
+	ON_MESSAGE(WM_QUERY_CLOSE_TAB, OnQueryCloseTab)
 	ON_MESSAGE_VOID(WM_EXPAND_NAV, OnExpandNav)
 	ON_MESSAGE_VOID(WM_COLLAPSE_NAV, OnCollapseNav)
 	ON_MESSAGE(WM_CLICKED_NAV_TAB, OnClickedNavTab)
@@ -164,6 +166,12 @@ void CMDIChild::OnInitialUpdate()
 	m_navPane.AddTab(LoadString(IDS_THUMBNAILS_TAB), m_pThumbnailsView);
 	m_navPane.SetTabSettings(m_pThumbnailsView, true);
 
+	m_pTextLayerView = new CTextLayerView(pSource);
+	m_pTextLayerView->Create(NULL, NULL, WS_CHILD | WS_TABSTOP | WS_CLIPCHILDREN | TVS_HASLINES
+		| TVS_LINESATROOT | TVS_HASBUTTONS | TVS_DISABLEDRAGDROP
+		| TVS_SHOWSELALWAYS | TVS_TRACKSELECT, CRect(0, 0, 0, 0), &m_navPane, 7);
+	m_navPane.AddTab(LoadString(IDS_TEXT_TAB), m_pTextLayerView);
+
 	if (!pSource->GetSettings()->bookmarks.empty())
 	{
 		CBookmarksView* pBookmarks = GetBookmarksTree(false);
@@ -179,6 +187,8 @@ void CMDIChild::OnInitialUpdate()
 		m_navPane.ActivateTab(m_pBookmarksTree, false);
 	else if (nOpenTab == DocSettings::PageIndex && m_pPageIndexWnd != NULL)
 		m_navPane.ActivateTab(m_pPageIndexWnd, false);
+	else if (nOpenTab == DocSettings::Text)
+		m_navPane.ActivateTab(m_pTextLayerView, false);
 
 	m_navPane.AddObserver(this);
 	m_navPane.UpdateObservers(SIDEBAR_TAB_CHANGED);
@@ -495,6 +505,11 @@ LRESULT CMDIChild::OnClickedNavTab(WPARAM wparam, LPARAM lParam)
 	return 1;
 }
 
+LRESULT CMDIChild::OnQueryCloseTab(WPARAM wParam, LPARAM lParam)
+{
+	return m_pDocument != NULL && !m_pDocument->SaveModified();
+}
+
 void CMDIChild::PostNcDestroy()
 {
 	CWnd::PostNcDestroy();
@@ -508,6 +523,9 @@ void CMDIChild::OnUpdate(const Observable* source, const Message* message)
 	{
 		if (m_pThumbnailsView != NULL)
 			m_navPane.SetTabName(m_pThumbnailsView, LoadString(IDS_THUMBNAILS_TAB));
+
+		if (m_pTextLayerView != NULL)
+			m_navPane.SetTabName(m_pTextLayerView, LoadString(IDS_TEXT_TAB));
 
 		if (m_pContentsTree != NULL)
 			m_navPane.SetTabName(m_pContentsTree, LoadString(IDS_CONTENTS_TAB));
@@ -539,6 +557,8 @@ void CMDIChild::OnUpdate(const Observable* source, const Message* message)
 				pSettings->nOpenSidebarTab = DocSettings::Bookmarks;
 			else if (pActiveTab == m_pPageIndexWnd)
 				pSettings->nOpenSidebarTab = DocSettings::PageIndex;
+			else if (pActiveTab == m_pTextLayerView)
+				pSettings->nOpenSidebarTab = DocSettings::Text;
 			else
 				pSettings->nOpenSidebarTab = -1;
 		}

@@ -442,6 +442,11 @@ protected:
 	map<int, HFONT> m_fonts;
 
 	CPoint m_ptClicked;
+	CPoint m_ptLButtonDown;
+	int m_nTextZonePage;
+	TextPath m_textZonePath;
+	void SelectTextZone(int nPage, const TextPath& path, bool bGoTo);
+	void NotifyTextClick(CPoint point);
 	int m_nClickedPage;
 	bool m_bDragging, m_bDraggingRight;
 	bool m_bMouseNavigation;

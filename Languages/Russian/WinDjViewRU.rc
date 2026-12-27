@@ -220,7 +220,8 @@ BEGIN
         MENUITEM "О&ткрыть сеанс...",           ID_FILE_OPEN_SESSION
         MENUITEM "Со&хранить сеанс...",         ID_FILE_SAVE_SESSION
         MENUITEM "Откр&ыть последние документы", ID_FILE_OPEN_LAST_SESSION
-        MENUITEM "&Сохранить копию как...\tCtrl+S", ID_FILE_SAVE_COPY_AS
+        MENUITEM "Сохранить и&зменения\tCtrl+S", ID_FILE_SAVE_CHANGES
+        MENUITEM "&Сохранить копию как...\tCtrl+Shift+S", ID_FILE_SAVE_COPY_AS
         MENUITEM "Сохранить стра&ницы...",      ID_FILE_SAVE_PAGES
         MENUITEM "Редактировать документ...",   ID_FILE_EDIT_DOC
         MENUITEM "&Закрыть\tCtrl+W",            ID_FILE_CLOSE
@@ -244,6 +245,8 @@ BEGIN
     END
     POPUP "&Правка"
     BEGIN
+        MENUITEM "&Отменить правку\tCtrl+Z", ID_EDIT_UNDO
+        MENUITEM SEPARATOR
         MENUITEM "&Выделить текст на всех страницах\tCtrl+A", ID_SELECT_ALL
         MENUITEM "Выделить &текст на текущей странице\tShift+A", ID_SELECT_PAGE
         MENUITEM SEPARATOR
@@ -416,6 +419,14 @@ BEGIN
         MENUITEM "&Закрыть вкладку",            ID_TAB_CLOSE
         MENUITEM "Закрыть &остальные вкладки",  ID_TAB_CLOSE_OTHER
     END
+    POPUP "Text"
+    BEGIN
+        MENUITEM "&Изменить\tF2", ID_TEXT_EDIT
+        MENUITEM "&Объединить со следующим\tCtrl+M", ID_TEXT_MERGE
+        MENUITEM "&Удалить\tDel", ID_TEXT_DELETE
+        MENUITEM SEPARATOR
+        MENUITEM "&Отменить правку\tCtrl+Z", ID_EDIT_UNDO
+    END
 END
 
 
@@ -449,7 +460,9 @@ BEGIN
     VK_DELETE,      ID_FILE_DELETE,         VIRTKEY, CONTROL, NOINVERT
     "U",            ID_FILE_RELOAD,         VIRTKEY, CONTROL, NOINVERT
     "P",            ID_FILE_PRINT,          VIRTKEY, CONTROL, NOINVERT
-    "S",            ID_FILE_SAVE_COPY_AS,   VIRTKEY, CONTROL, NOINVERT
+    "S",            ID_SAVE_SHORTCUT,       VIRTKEY, CONTROL, NOINVERT
+    "S",            ID_FILE_SAVE_COPY_AS,   VIRTKEY, SHIFT, CONTROL, NOINVERT
+    "Z",            ID_EDIT_UNDO,           VIRTKEY, CONTROL, NOINVERT
     VK_OEM_COMMA,   ID_FILE_SETTINGS,       VIRTKEY, CONTROL, NOINVERT
     VK_F3,          ID_FIND_STRING,         VIRTKEY, NOINVERT
     VK_F3,          ID_FIND_PREV,           VIRTKEY, SHIFT, NOINVERT
@@ -1279,6 +1292,10 @@ BEGIN
     ID_FILE_PRINT_SETUP     "Change the printer and printing options\nPrint Setup"
     ID_FILE_PRINT           "Печать текущего документа\nПечать"
     ID_FILE_PRINT_PREVIEW   "Display full pages\nPrint Preview"
+    ID_TEXT_EDIT "Изменить выделенный текст"
+    ID_TEXT_MERGE "Объединить выделенный элемент со следующим"
+    ID_TEXT_DELETE "Удалить выделенный текст"
+    ID_FILE_SAVE_CHANGES "Сохранить изменения в файл, исходный файл останется с расширением .bak"
     ID_FILE_SAVE_PAGES      "Сохранить страницы с указанными номерами в новый документ DjVu или в графические файлы"
     ID_FILE_SAVE_COPY_AS    "Сохранить копию файла"
 END
@@ -1614,6 +1631,14 @@ BEGIN
     IDS_SAVE_PAGES_DJVU     "Сохранить страницы в DjVu"
     IDS_SAVE_PAGES_HINT     "Например: 5, 12-20 (всего страниц: %d)"
     IDS_INVALID_PAGE_NUMBERS "Введите номера страниц от 1 до %d, например: 5, 12-20"
+    IDS_TEXT_TAB "Текст"
+    IDS_TEXT_PAGE "Страница %d"
+    IDS_TEXT_NO_TEXT "Страница %d: нет текста"
+    IDS_TEXT_COLUMN "Колонка:"
+    IDS_TEXT_REGION "Область:"
+    IDS_CANNOT_EDIT_DOCUMENT "Документ состоит из нескольких файлов или записан в старом формате, поэтому изменить его нельзя."
+    IDS_PROMPT_SAVE_CHANGES "Сохранить изменения в документе ""%s""?"
+    IDS_SAVE_CHANGES_ERROR "Не удалось сохранить изменения. Файл остался прежним. Возможно, он доступен только для чтения или занят другой программой.\n\n%s"
     IDS_EXPORT_BOOKMARKS    "Экспорт закладок и аннотаций"
     IDS_IMPORT_BOOKMARKS    "Импорт закладок и аннотаций"
     IDS_CANNOT_OPEN_BOOKMARKS 

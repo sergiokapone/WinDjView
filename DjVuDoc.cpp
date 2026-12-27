@@ -29,6 +29,8 @@
 #include "XMLParser.h"
 #include "Session.h"
 #include "TabbedMDIWnd.h"
+#include "MDIChild.h"
+#include "TextLayerView.h"
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -41,6 +43,11 @@ IMPLEMENT_DYNCREATE(CDjVuDoc, CDocument)
 
 BEGIN_MESSAGE_MAP(CDjVuDoc, CDocument)
 	ON_COMMAND(ID_FILE_SAVE_COPY_AS, OnSaveCopyAs)
+	ON_COMMAND(ID_FILE_SAVE_CHANGES, OnSaveChanges)
+	ON_UPDATE_COMMAND_UI(ID_FILE_SAVE_CHANGES, OnUpdateSaveChanges)
+	ON_COMMAND(ID_SAVE_SHORTCUT, OnSaveShortcut)
+	ON_COMMAND(ID_EDIT_UNDO, OnEditUndo)
+	ON_UPDATE_COMMAND_UI(ID_EDIT_UNDO, OnUpdateEditUndo)
 	ON_COMMAND(ID_FILE_EXPORT_TEXT, OnFileExportText)
 	ON_COMMAND(ID_EXPORT_ALL_PAGES, OnExportAllPages)
 	ON_UPDATE_COMMAND_UI(ID_FILE_EXPORT_TEXT, OnUpdateFileExportText)
@@ -165,8 +172,75 @@ CDjVuView* CDjVuDoc::GetDjVuView()
 	return (CDjVuView*) GetNextView(pos);
 }
 
+bool CDjVuDoc::FinishEditing()
+{
+	if (m_pSource == NULL)
+		return false;
+
+	CDjVuView* pView = GetDjVuView();
+	CMDIChild* pMDIChild = (pView != NULL ? pView->GetMDIChild() : NULL);
+	if (pMDIChild != NULL && pMDIChild->GetTextLayerView() != NULL)
+		pMDIChild->GetTextLayerView()->EndEdit(true);
+	return true;
+}
+
+bool CDjVuDoc::SaveChanges()
+{
+	CWaitCursor wait;
+	if (m_pSource->SaveChanges())
+		return true;
+
+	AfxMessageBox(FormatString(IDS_SAVE_CHANGES_ERROR, m_pSource->GetFileName()), MB_ICONERROR | MB_OK);
+	return false;
+}
+
+BOOL CDjVuDoc::SaveModified()
+{
+	if (!FinishEditing() || !m_pSource->IsModified())
+		return true;
+
+	int nResult = AfxMessageBox(FormatString(IDS_PROMPT_SAVE_CHANGES, GetTitle()), MB_ICONQUESTION | MB_YESNOCANCEL);
+	return nResult == IDNO || nResult == IDYES && SaveChanges();
+}
+
+void CDjVuDoc::OnSaveChanges()
+{
+	if (FinishEditing() && m_pSource->IsModified())
+		SaveChanges();
+}
+
+void CDjVuDoc::OnUpdateSaveChanges(CCmdUI* pCmdUI)
+{
+	pCmdUI->Enable(m_pSource != NULL && m_pSource->IsModified());
+}
+
+void CDjVuDoc::OnSaveShortcut()
+{
+	// Save a copy if there is nothing to save, as it always was
+	if (FinishEditing() && m_pSource->IsModified())
+		SaveChanges();
+	else if (m_pSource != NULL && !m_pSource->CanUndo())
+		OnSaveCopyAs();
+}
+
+void CDjVuDoc::OnEditUndo()
+{
+	TCHAR szClass[20] = { 0 };
+	HWND hWndFocus = ::GetFocus();
+	if (hWndFocus != NULL && ::GetClassName(hWndFocus, szClass, 20) != 0 && _tcsicmp(szClass, _T("Edit")) == 0)
+		::SendMessage(hWndFocus, EM_UNDO, 0, 0);
+	else
+		m_pSource->Undo();
+}
+
+void CDjVuDoc::OnUpdateEditUndo(CCmdUI* pCmdUI)
+{
+	pCmdUI->Enable(m_pSource != NULL && m_pSource->CanUndo());
+}
+
 void CDjVuDoc::OnSaveCopyAs()
 {
+	FinishEditing();
 	CString strFileName = GetTitle();
 
 	CMyFileDialog dlg(false, _T("djvu"), strFileName, OFN_OVERWRITEPROMPT |
@@ -530,6 +604,7 @@ void CDjVuDoc::OnFileDelete()
 	if (AfxMessageBox(IDS_PROMPT_FILE_DELETE, MB_ICONEXCLAMATION | MB_OKCANCEL) == IDOK)
 	{
 		CString csFileName = m_pSource->GetFileName();
+		m_pSource->DiscardChanges();
 		OnFileClose();
 		if (!MoveToTrash(csFileName))
 			AfxMessageBox(FormatString(IDS_FILE_DELETE_FAILED, csFileName), MB_ICONEXCLAMATION | MB_OK);

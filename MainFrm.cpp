@@ -1444,6 +1444,9 @@ void CMainFrame::OnClose()
 
 	if (theApp.m_bTopLevelDocs && theApp.GetDocumentCount() > 1)
 	{
+		if (GetActiveDocument() != NULL && !GetActiveDocument()->SaveModified())
+			return;
+
 		// This is not the last top-level window.
 		// Remove it from the application list before closing.
 		theApp.RemoveMainFrame(this);

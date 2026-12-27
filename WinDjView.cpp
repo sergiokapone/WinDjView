@@ -2866,6 +2866,16 @@ BOOL CDjViewApp::SaveAllModified()
 		}
 	}
 
+	DocIterator itModified;
+	for (; itModified; ++itModified)
+	{
+		if (!(*itModified)->SaveModified())
+			return false;
+	}
+	// Do not ask again when the windows are closed
+	for (DocIterator it; it; ++it)
+		((CDjVuDoc*) *it)->GetSource()->DiscardChanges();
+
 		// save last opened documents
 
 	// delete old

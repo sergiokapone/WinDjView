@@ -146,7 +146,8 @@ struct DocSettings : public Observable
 		Thumbnails = 0,
 		Contents = 1,
 		Bookmarks = 2,
-		PageIndex = 3
+		PageIndex = 3,
+		Text = 4
 	};
 
 	int nPage;

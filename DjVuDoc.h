@@ -38,6 +38,7 @@ public:
 public:
 	virtual BOOL OnNewDocument();
 	virtual void OnCloseDocument();
+	virtual BOOL SaveModified();
 	virtual void Serialize(CArchive& ar);
 
 // Implementation
@@ -55,6 +56,13 @@ protected:
 	// Generated message map functions
 	virtual BOOL OnSaveDocument(LPCTSTR lpszPathName);
 	virtual BOOL OnOpenDocument(LPCTSTR lpszPathName);
+	bool FinishEditing();
+	bool SaveChanges();
+	afx_msg void OnSaveChanges();
+	afx_msg void OnUpdateSaveChanges(CCmdUI* pCmdUI);
+	afx_msg void OnSaveShortcut();
+	afx_msg void OnEditUndo();
+	afx_msg void OnUpdateEditUndo(CCmdUI* pCmdUI);
 	afx_msg void OnSaveCopyAs();
 	afx_msg void OnFileExportText();
 	afx_msg void OnExportAllPages();

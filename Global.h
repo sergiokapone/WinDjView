@@ -167,6 +167,8 @@ inline CSize GetClientSize(const CWnd& wnd)
 #define SAVE_PAGES_DJVU 31
 #define TEXT_CHANGED 32
 #define OUTLINE_CHANGED 33
+#define TEXT_ZONE_SELECTED 34
+#define TEXT_ZONE_CLICKED 35
 
 class CDIB;
 struct Bookmark;
@@ -178,6 +180,16 @@ struct PageMsg : public Message
 		: Message(msg), nPage(nPage_) {}
 
 	int nPage;
+};
+
+struct TextZoneMsg : public Message
+{
+	TextZoneMsg(int msg, int nPage_, const vector<int>& path_, bool bGoTo_)
+		: Message(msg), nPage(nPage_), path(path_), bGoTo(bGoTo_) {}
+
+	int nPage;  // -1 if nothing is selected
+	vector<int> path;  // See TextZone
+	bool bGoTo;
 };
 
 struct BitmapMsg : public Message

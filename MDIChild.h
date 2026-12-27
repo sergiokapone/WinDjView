@@ -24,6 +24,7 @@
 class CThumbnailsView;
 class CBookmarksView;
 class CSearchResultsView;
+class CTextLayerView;
 class CPageIndexWnd;
 class CDjVuDoc;
 
@@ -53,6 +54,7 @@ public:
 	CThumbnailsView* GetThumbnailsView() { return m_pThumbnailsView; }
 	CBookmarksView* GetContentsTree() { return m_pContentsTree; }
 	CPageIndexWnd* GetPageIndex() { return m_pPageIndexWnd; }
+	CTextLayerView* GetTextLayerView() { return m_pTextLayerView; }
 	bool HasBookmarksTree() const { return m_pBookmarksTree != NULL; }
 	CBookmarksView* GetBookmarksTree(bool bActivate = true);
 	CSearchResultsView* GetSearchResults(bool bActivate = true);
@@ -71,6 +73,7 @@ protected:
 	CBookmarksView* m_pBookmarksTree;
 	CBookmarksView* m_pBMSearchTree;
 	CSearchResultsView* m_pResultsView;
+	CTextLayerView* m_pTextLayerView;
 	CPageIndexWnd* m_pPageIndexWnd;
 
 	CRect m_rcNavPane;
@@ -100,6 +103,7 @@ protected:
 	afx_msg void OnLButtonDown(UINT nFlags, CPoint point);
 	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
 	afx_msg BOOL OnSetCursor(CWnd* pWnd, UINT nHitTest, UINT message);
+	afx_msg LRESULT OnQueryCloseTab(WPARAM wParam, LPARAM lParam);
 	afx_msg void OnExpandNav();
 	afx_msg void OnCollapseNav();
 	afx_msg LRESULT OnClickedNavTab(WPARAM wparam, LPARAM lParam);

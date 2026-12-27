@@ -451,6 +451,15 @@ void CTabbedMDIWnd::CloseTab(CWnd* pWnd)
 	CloseTab(nTab);
 }
 
+bool CTabbedMDIWnd::RequestCloseTab(int nTab, bool bRedraw)
+{
+	if (m_tabs[nTab].pWnd->SendMessage(WM_QUERY_CLOSE_TAB) != 0)
+		return false;
+
+	CloseTab(nTab, bRedraw);
+	return true;
+}
+
 void CTabbedMDIWnd::CloseTab(int nTab, bool bRedraw)
 {
 	bool bWasActive = false;
@@ -639,7 +648,7 @@ void CTabbedMDIWnd::OnLButtonUp(UINT nFlags, CPoint point)
 		int nTab = TabFromPoint(point);
 		CRect rcClose;
 		if (nTab == m_nClosePressedTab && HasCloseButton(nTab, &rcClose) && rcClose.PtInRect(point))
-			CloseTab(nTab);
+			RequestCloseTab(nTab);
 
 		ReleaseCapture();
 		m_nClosePressedTab = -1;
@@ -751,7 +760,7 @@ void CTabbedMDIWnd::OnMButtonUp(UINT nFlags, CPoint point)
 	{
 		int nTab = TabFromPoint(point);
 		if (nTab == m_nMButtonPressedTab)
-			CloseTab(nTab);
+			RequestCloseTab(nTab);
 
 		ReleaseCapture();
 		m_nMButtonPressedTab = -1;
@@ -784,8 +793,7 @@ void CTabbedMDIWnd::OnContextMenu(CWnd* pWnd, CPoint pos)
 			pos.x, pos.y, this);
 	if (nID == ID_TAB_CLOSE)
 	{
-		CWnd* pWnd = m_tabs[nTab].pWnd;
-		CloseTab(nTab);
+		RequestCloseTab(nTab);
 	}
 	else if (nID == ID_TAB_CLOSE_OTHER && m_tabs.size() > 1)
 	{
@@ -796,8 +804,8 @@ void CTabbedMDIWnd::OnContextMenu(CWnd* pWnd, CPoint pos)
 		{
 			if (i != nTab)
 			{
-				CWnd* pWnd = m_tabs[i].pWnd;
-				CloseTab(i, false);
+				if (!RequestCloseTab(i, false))
+					break;
 			}
 		}
 
