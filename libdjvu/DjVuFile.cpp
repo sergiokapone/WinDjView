@@ -97,6 +97,11 @@ namespace DJVU {
 
 static GP<GPixmap> (*djvu_decode_codec)(ByteStream &bs)=0;
 
+#if HAVE_GCCTLS
+// Nesting depth of INCL chunk processing in this thread
+static __thread int incl_depth=0;
+#endif
+
 class ProgressByteStream : public ByteStream
 {
 public:
@@ -570,7 +575,7 @@ DjVuFile::process_incl_chunk(ByteStream & str, int file_num)
   
   if (incl_str.length()>0)
   {
-    if (strchr(incl_str, '/'))
+    if (strchr(incl_str,'/') || strchr(incl_str,'\\') || strchr(incl_str,':'))
       G_THROW( ERR_MSG("DjVuFile.malformed") );
     
     DEBUG_MSG("incl_str='" << incl_str << "'\n");
@@ -578,6 +583,8 @@ DjVuFile::process_incl_chunk(ByteStream & str, int file_num)
     GURL incl_url=pcaster->id_to_url(this, incl_str);
     if (incl_url.is_empty())	// Fallback. Should never be used.
       incl_url=GURL::UTF8(incl_str,url.base());
+    if (incl_url == url)        // Infinite loop avoidance
+      G_THROW( ERR_MSG("DjVuFile.malformed") );
     
     // Now see if there is already a file with this *name* created
     {
@@ -596,7 +603,27 @@ DjVuFile::process_incl_chunk(ByteStream & str, int file_num)
     GP<DjVuFile> file;
     G_TRY
     {
+#if HAVE_GCCTLS
+      // Included files are created, and process their own INCL chunks,
+      // before they can be found by name.  A cycle of INCL chunks would
+      // thus recurse until the stack overflows.
+      if (incl_depth >= 32)
+        G_THROW("DjVuFile: INCL chunks nested too deeply (corrupted file?)");
+      incl_depth++;
+      G_TRY
+      {
+        file=pcaster->id_to_file(this, incl_str);
+      }
+      G_CATCH_ALL
+      {
+        incl_depth--;
+        G_RETHROW;
+      }
+      G_ENDCATCH;
+      incl_depth--;
+#else
       file=pcaster->id_to_file(this, incl_str);
+#endif
     }
     G_CATCH(ex)
     {
@@ -660,31 +687,22 @@ DjVuFile::report_error(const GException &ex,bool throw_errors)
 {
   data_pool->clear_stream();
   if((!verbose_eof)|| (ex.cmp_cause(ByteStream::EndOfFile)))
-  {
-    if(throw_errors)
     {
-      G_EMTHROW(ex);
-    }else
-    {
-      get_portcaster()->notify_error(this,ex.get_cause());
+      if(throw_errors)
+        G_RETHROW(ex);
+      else
+        get_portcaster()->notify_error(this,ex.get_cause());
     }
-  }else
-  {
-    GURL url=get_url();
-    GUTF8String url_str=url.get_string();
-//    if (url.is_local_file_url())
-//      url_str=url.filename();
-    
-    GUTF8String msg = GUTF8String( ERR_MSG("DjVuFile.EOF") "\t") + url;
-    if(throw_errors)
+  else
     {
-      G_EMTHROW(GException(msg, ex.get_file(), ex.get_line(), 
-                           ex.get_function() ));
-    }else
-    {
-      get_portcaster()->notify_error(this,msg);
+      GURL url=get_url();
+      GUTF8String url_str=url.get_string();
+      GUTF8String msg = GUTF8String( ERR_MSG("DjVuFile.EOF") "\t") + url;
+      if(throw_errors)
+        G_RETHROW(GException(msg,ex.get_file(),ex.get_line(),ex.get_function()));
+      else
+        get_portcaster()->notify_error(this,msg);
     }
-  }
 }
 
 void
@@ -1375,11 +1393,16 @@ DjVuFile::start_decode(void)
       decode_life_saver=this;
       
       decode_thread=new GThread();
-      decode_thread->create(static_decode_func, this);
+      // Otherwise DECODING stays set forever and waiters hang
+      if (decode_thread->create(static_decode_func, this) != 0)
+        G_THROW("DjVuFile: cannot create decoding thread");
     }
   }
   G_CATCH_ALL
   {
+    // No decoding thread will release the life saver
+    GP<DjVuFile> life_saver=this;
+    decode_life_saver=0;
     flags&=~DECODING;
     flags|=DECODE_FAILED;
     flags.leave();

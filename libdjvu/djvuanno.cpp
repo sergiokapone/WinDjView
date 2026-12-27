@@ -82,6 +82,7 @@ namespace DJVU {
 #endif
 
 
+
 // GLParser.h and GLParser.cpp used to be separate files capable to decode
 // that weird ANTa chunk format into C++ structures and lists. But since
 // its implementation is temporary and is used only in this file (DjVuAnno.cpp)
@@ -233,7 +234,11 @@ static GUTF8String make_c_string(GUTF8String string)
           char buf[8];
           static const char *tr1 = "\"\\tnrbf";
           static const char *tr2 = "\"\\\t\n\r\b\f";
+#if HAVE_SNPRINTF
+          snprintf(buf, sizeof(buf), "\\%03o", (int)(((unsigned char*)data)[span]));
+#else
           sprintf(buf,"\\%03o", (int)(((unsigned char*)data)[span]));
+#endif
           for (int i=0; tr2[i]; i++)
             if (data[span] == tr2[i])
               buf[1] = tr1[i];
@@ -406,7 +411,7 @@ GLObject::get_list(void)
 void
 GLParser::skip_white_space(const char * & start)
 {
-   while(*start && isspace(*start)) start++;
+  while(*start && isspace((unsigned char)(*start))) start++;
    if (!*start) 
        G_THROW( ByteStream::EndOfFile );
 }
@@ -426,20 +431,7 @@ GLParser::get_token(const char * & start)
        start++;
        return GLToken(GLToken::CLOSE_PAR, 0);
      }
-   else if (c=='-' || (c>='0' && c<='9'))
-     {
-//< Changed for WinDjView project
-//       return GLToken(GLToken::OBJECT,
-//				  new GLObject(strtol(start, (char **) &start, 10)));
-	   const char* prev_start = start;
-	   int number = strtol(start, (char **) &start, 10);
-	   if (start != prev_start)
-	     return GLToken(GLToken::OBJECT, new GLObject(number));
-
-	   // If could not parse the number, fall back to a string token
-//>
-     }
-   else if (c=='"')
+   else if (c == '"')
      {
        GUTF8String str;
        start++;
@@ -501,27 +493,26 @@ GLParser::get_token(const char * & start)
                G_THROW( ByteStream::EndOfFile );
              }
          }
-       return GLToken(GLToken::OBJECT, 
-                      new GLObject(GLObject::STRING, str));
+       return GLToken(GLToken::OBJECT, new GLObject(GLObject::STRING, str));
      }
-//< Changed for WinDjView project
-//   else
-//     {
-//>
-       GUTF8String str;
-       while(1)
-	 {
-           char ch=*start++;
-           if (!ch)
-             G_THROW( ByteStream::EndOfFile );
-           if (ch==')') { start--; break; }
-           if (isspace(ch)) break;
-           str+=ch;
-	 }
-       return GLToken(GLToken::OBJECT, new GLObject(GLObject::SYMBOL, str));
-//< Changed for WinDjView project
-//     }
-//>
+   else if (c=='-' || (c>='0' && c<='9'))
+     {
+       const char *here = start;
+       long val = strtol(start, (char**) &start, 10);
+       if (start > here)
+         return GLToken(GLToken::OBJECT, new GLObject(val));
+     }
+   
+   GUTF8String str;
+   while(c != 0 && c != ')' && c != '(' && c != '"' && !isspace((unsigned char)c))
+     {
+       str += c;
+       c = *++start;
+     }
+   if (c == 0)
+     G_THROW(ByteStream::EndOfFile);
+   else
+     return GLToken(GLToken::OBJECT, new GLObject(GLObject::SYMBOL, str));
 } 
 
 void
@@ -536,7 +527,7 @@ GLParser::parse(const char * cur_name, GPList<GLObject> & list,
     GLToken token=get_token(start);
     if (token.type==GLToken::OPEN_PAR)
     {
-      if (isspace(*start))
+      if (isspace((unsigned char)(*start)))
       {
         GUTF8String mesg=GUTF8String( ERR_MSG("DjVuAnno.paren") "\t")+cur_name;
         G_THROW(mesg);
@@ -1527,7 +1518,7 @@ DjVuANT::is_empty(void) const
 {
    GUTF8String raw=encode_raw();
    for(int i=raw.length()-1;i>=0;i--)
-      if (isspace(raw[i])) raw.setat(i, 0);
+     if (isspace((unsigned char)raw[i])) raw.setat(i, 0);
       else break;
    return raw.length()==0;
 }

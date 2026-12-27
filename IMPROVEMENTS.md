@@ -73,3 +73,16 @@ https://forum.ru-board.com/topic.cgi?forum=5&bm=1&topic=38467#1
 
 Просмотреть сообщение и выписать отсюда кандидатов в фичи (пока не разобрано):
 https://forum.ru-board.com/topic.cgi?forum=5&topic=38467&start=455&limit=1&m=1#1
+
+## Тесты и версия DjVuLibre (записано 2026-12-27)
+
+- Тесты: `tests\test.cmd [x64] [asan]`. Эталон рендеринга — `tests\data\documents.expected.txt`,
+  после прогона рядом есть `tests\out\documents.actual.txt`. Повреждённые файлы:
+  `tests\out\tests.exe --fuzz файл.djvu от до`.
+- `libdjvu` — это DjVuLibre, коммит `5099075` (2026-12-05, то есть 3.5.30 и более поздние исправления
+  безопасности) с правками WinDjView, помеченными `//< Changed for WinDjView project … //>`.
+  Коммиты 13–19 декабря (переделка JB2/ZPCodec, #374) намеренно не взяты.
+- JPEG внутри DjVu декодирует WIC, а не `OleLoadPicture`: тот зависал на обрезанных данных.
+- После изменения заголовков `libdjvu` собирать с `rebuild`.
+- Не исправлено: `ReadAnnotations` в `DjVuSource.cpp` не читает аннотации из вложенных INCL
+  (передаётся `pInclStream` вместо `chunk_stream`).

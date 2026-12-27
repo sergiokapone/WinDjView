@@ -62,13 +62,17 @@
 
 #ifdef NEED_JPEG_DECODER
 
-#include "JPEGDecoder.h"
+#include "GSmartPointer.h"
+#include "ByteStream.h"
+#include "GPixmap.h"
 
 //< Changed for WinDjView project
 #ifdef WIN32_JPEG
 
-#include <olectl.h>
-#include <tchar.h>
+#include <windows.h>
+#include <wincodec.h>
+#pragma comment(lib, "windowscodecs.lib")
+#pragma comment(lib, "ole32.lib")
 #include <vector>
 using std::vector;
 
@@ -80,10 +84,15 @@ extern "C" {
 #endif
 #undef HAVE_STDLIB_H
 #undef HAVE_STDDEF_H
+#define INT32 jpeg_INT32
+#define INT16 jpeg_INT16
 #include <stdio.h>
 #include <jconfig.h>
 #include <jpeglib.h>
 #include <jerror.h>
+#undef FAR
+#undef INT32
+#undef INT16
 #ifdef __cplusplus
 }
 #endif
@@ -92,6 +101,7 @@ extern "C" {
 #endif
 //>
 
+#include "JPEGDecoder.h"
 #include "ByteStream.h"
 #include "GPixmap.h"
 #ifdef LIBJPEGNAME
@@ -133,6 +143,10 @@ JPEGImage::create(ByteStream& bs)
 		size += read;
 	} while (read == block);
 
+	buffer.resize(size);
+	if (size == 0)
+		return NULL;
+
 	HGLOBAL hGlobal = ::GlobalAlloc(GMEM_MOVEABLE | GMEM_NODISCARD, size);
 	if (!hGlobal)
 	{
@@ -159,83 +173,52 @@ JPEGImage::get_pixmap()
 {
 	HGLOBAL hGlobal = reinterpret_cast<HGLOBAL>(bytes);
 
-	// Use standard COM functions to decode JPEG
+	// Windows Imaging Component is used, because OleLoadPicture may loop
+	// forever if the data is damaged or truncated.
+	HRESULT hrInit = ::CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+
 	IStream* pStream = NULL;
-	if (::CreateStreamOnHGlobal(hGlobal, FALSE, &pStream) != S_OK)
+	IWICImagingFactory* pFactory = NULL;
+	IWICBitmapDecoder* pDecoder = NULL;
+	IWICBitmapFrameDecode* pFrame = NULL;
+	IWICBitmapSource* pSource = NULL;
+	UINT nWidth = 0, nHeight = 0;
+	GP<GPixmap> pm;
+
+	if (SUCCEEDED(::CreateStreamOnHGlobal(hGlobal, FALSE, &pStream))
+			&& SUCCEEDED(::CoCreateInstance(CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER,
+				IID_IWICImagingFactory, (void**)&pFactory))
+			&& SUCCEEDED(pFactory->CreateDecoderFromStream(pStream, NULL,
+				WICDecodeMetadataCacheOnDemand, &pDecoder))
+			&& SUCCEEDED(pDecoder->GetFrame(0, &pFrame))
+			&& SUCCEEDED(::WICConvertBitmapSource(GUID_WICPixelFormat24bppBGR, pFrame, &pSource))
+			&& SUCCEEDED(pSource->GetSize(&nWidth, &nHeight))
+			&& nWidth > 0 && nHeight > 0 && nWidth < 65536 && nHeight < 65536)
 	{
-		return NULL;
+		// Rows which cannot be decoded stay white
+		GPixel white = GPixel::WHITE;
+		pm = GPixmap::create(nHeight, nWidth, &white);
+		for (UINT y = 0; y < nHeight; ++y)
+		{
+			WICRect rect = { 0, (INT) y, (INT) nWidth, 1 };
+			if (FAILED(pSource->CopyPixels(&rect, nWidth*3, nWidth*3,
+					reinterpret_cast<BYTE*>((*pm)[nHeight - 1 - y]))))
+				break;
+		}
 	}
 
-	IPicture* pIPicture = NULL;
-	HRESULT hResult = ::OleLoadPicture(pStream, 0, FALSE, IID_IPicture, (void**)&pIPicture);
-	if (hResult != S_OK || pIPicture == NULL)
-	{
-		return NULL;
-	}
-
-	SIZE szHimetric; // HIMETRIC units
-	pIPicture->get_Width(&szHimetric.cx);
-	pIPicture->get_Height(&szHimetric.cy);
-
-	// Get image size in pixels
-	SIZE sz = szHimetric;
-
-	HDC hdcScreen = ::CreateDC(_T("DISPLAY"), NULL, NULL, NULL);
-	int cxPerInch = ::GetDeviceCaps(hdcScreen, LOGPIXELSX);
-	int cyPerInch = ::GetDeviceCaps(hdcScreen, LOGPIXELSY);
-
-	const int HIMETRIC_INCH = 2540;
-	sz.cx = MulDiv(sz.cx, cxPerInch, HIMETRIC_INCH);
-	sz.cy = MulDiv(sz.cy, cyPerInch, HIMETRIC_INCH);
-	::DPtoLP(hdcScreen, (POINT*)&sz, 1);
-
-	::DeleteDC(hdcScreen);
-
-	// Create GPixmap from IPicture
-	BITMAPINFOHEADER bmih;
-
-	bmih.biSize = sizeof(BITMAPINFOHEADER);
-	bmih.biWidth = sz.cx;
-	bmih.biHeight = sz.cy;
-	bmih.biBitCount = 24;
-	bmih.biCompression = BI_RGB;
-	bmih.biClrUsed = 0;
-	bmih.biPlanes = 1;
-	bmih.biSizeImage = 0;
-	bmih.biXPelsPerMeter = 0;
-	bmih.biYPelsPerMeter = 0;
-	bmih.biClrImportant = 0;
-
-	LPBYTE pBits;
-	HBITMAP hBitmap = ::CreateDIBSection(NULL, (BITMAPINFO*)&bmih,
-			DIB_RGB_COLORS, (VOID**)&pBits, NULL, 0);
-
-	if (hBitmap == NULL)
-	{
-		pIPicture->Release();
-		return NULL;
-	}
-
-	HDC hdc = ::CreateCompatibleDC(NULL);
-	HGDIOBJ hOldBitmap = ::SelectObject(hdc, hBitmap);
-	pIPicture->Render(hdc, 0, 0, sz.cx, sz.cy, 0,
-			szHimetric.cy, szHimetric.cx, -szHimetric.cy, NULL);
-	::GdiFlush();
-	::SelectObject(hdc, hOldBitmap);
-	::DeleteDC(hdc);
-
-	// Copy DIB into Pixmap
-	GP<GPixmap> pm = GPixmap::create(sz.cy, sz.cx);
-
-	int nRowLength = sz.cx*3;
-	while (nRowLength % 4 != 0)
-		++nRowLength;
-
-	for (int y = 0; y < sz.cy; ++y, pBits += nRowLength)
-		memcpy((*pm)[y], pBits, sz.cx*3);
-
-	::DeleteObject(hBitmap);
-	pIPicture->Release();
+	if (pSource != NULL)
+		pSource->Release();
+	if (pFrame != NULL)
+		pFrame->Release();
+	if (pDecoder != NULL)
+		pDecoder->Release();
+	if (pFactory != NULL)
+		pFactory->Release();
+	if (pStream != NULL)
+		pStream->Release();
+	if (SUCCEEDED(hrInit))
+		::CoUninitialize();
 
 	return pm;
 }
@@ -266,11 +249,6 @@ djvu_error_exit (j_common_ptr cinfo)
 {
   /* cinfo->err really points to a djvu_error_mgr struct, so coerce pointer */
   djvu_error_ptr djvuerr = (djvu_error_ptr) cinfo->err;
-
-  /* Always display the message. */
-  /* We could postpone this until after returning, if we chose. */
-  (*cinfo->err->output_message) (cinfo);
-
   /* Return control to the setjmp point */
   longjmp(djvuerr->setjmp_buffer, 1);
 }
@@ -281,14 +259,7 @@ GP<GPixmap>
 JPEGDecoder::decode(ByteStream & bs )
 {
   GP<GPixmap> retval=GPixmap::create();
-  G_TRY
-  {
-    decode(bs,*retval);
-  } G_CATCH_ALL
-  {
-    retval=0;
-  }
-  G_ENDCATCH;
+  decode(bs,*retval);
   return retval;
 }
 
@@ -310,9 +281,14 @@ JPEGDecoder::decode(ByteStream & bs,GPixmap &pix)
 
   if (setjmp(jerr.setjmp_buffer))
   {
-
+    /* Prepare error message - untranslated */
+    char msg[JMSG_LENGTH_MAX + 100];
+    strcpy(msg, "LibJpeg error: ");
+    char *emsg = msg + strlen(msg);
+    (*cinfo.err->format_message) ((j_common_ptr)&cinfo, emsg);
+    /* clean and throw */
     jpeg_destroy_decompress(&cinfo);
-    G_THROW( ERR_MSG("GPixmap.unk_PPM") );
+    G_THROW( msg );
   }
 
   jpeg_create_decompress(&cinfo);

@@ -205,7 +205,15 @@ DjVuDocument::start_init(
 
    init_thread_flags=STARTED;
    init_life_saver=this;
-   init_thr.create(static_init_thread, this);
+   if (init_thr.create(static_init_thread, this) != 0)
+     {
+       // Otherwise wait_for_complete_init() would hang
+       GP<DjVuDocument> life_saver=this;
+       init_life_saver=0;
+       flags |= DOC_INIT_FAILED;
+       init_thread_flags |= FINISHED;
+       G_THROW("DjVuDocument: cannot create initialization thread");
+     }
 }
 
 DjVuDocument::~DjVuDocument(void)
@@ -825,11 +833,9 @@ DjVuDocument::id_to_url(const GUTF8String & id) const
 	    {
 	      GP<DjVmDir::File> file=djvm_dir->id_to_file(id);
 	      if (!file)
-              {
                 file=djvm_dir->name_to_file(id);
-	        if (!file)
-                  file=djvm_dir->title_to_file(id);
-              }
+	      if (!file)
+                file=djvm_dir->title_to_file(id);
 	      if (file)
 	        return GURL::UTF8(file->get_load_name(),init_url);
 	    }
@@ -839,11 +845,9 @@ DjVuDocument::id_to_url(const GUTF8String & id) const
 	    {
 	       GP<DjVmDir::File> file=djvm_dir->id_to_file(id);
 	       if (!file)
-               {
                  file=djvm_dir->name_to_file(id);
-	         if (!file)
-                   file=djvm_dir->title_to_file(id);
-               }
+	      if (!file)
+                file=djvm_dir->title_to_file(id);
 	       if (file)
 	         return GURL::UTF8(file->get_load_name(),init_url.base());
 	    }
@@ -858,7 +862,12 @@ DjVuDocument::id_to_url(const GUTF8String & id) const
 	    break;
 	 case OLD_INDEXED:
 	 case SINGLE_PAGE:
-	    return GURL::UTF8(id,init_url.base());
+	    {
+	       GURL url = GURL::UTF8(id,init_url.base());
+	       if (url.fname() == "-")
+	          G_THROW("Illegal include chunk (corrupted file?)");
+	       return url;
+	    }
 	    break;
       }
    return GURL();
@@ -1165,8 +1174,8 @@ DjVuDocument::process_threqs(void)
         msg+=exc.get_cause();
         get_portcaster()->notify_error(this, msg);
 	       // Switch this request to the "decoding" mode
-        req->image_file=get_djvu_file(req->page_num);
         req->thumb_file=0;
+        req->image_file=get_djvu_file(req->page_num);
         req->data_pool->set_eof();
         remove=true;
       } G_ENDCATCH;
@@ -1672,7 +1681,7 @@ DjVuDocument::get_url_names(void)
         // Why is this try/catch block here?
         G_TRY { 
           get_portcaster()->notify_error(this, ex.get_cause()); 
-          GUTF8String emsg = ERR_MSG("DjVuDocument.exclude_page") "\t" + (i+1);
+          GUTF8String emsg = ERR_MSG("DjVuDocument.exclude_page") "\t" + GUTF8String(i+1);
           get_portcaster()->notify_error(this, emsg);
         }
         G_CATCH_ALL
@@ -1763,7 +1772,7 @@ DjVuDocument::get_djvm_doc()
                    G_TRY { 
                      get_portcaster()->notify_error(this, ex.get_cause());
                      GUTF8String emsg = ERR_MSG("DjVuDocument.skip_page") "\t" 
-                                      + (page_num+1);
+                                      + GUTF8String(page_num+1);
                      get_portcaster()->notify_error(this, emsg);
                    }
                    G_CATCH_ALL

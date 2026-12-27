@@ -790,7 +790,8 @@ DataPool::create(const GP<DataPool> & pool, int start, int length)
 {
   DEBUG_MSG("DataPool::DataPool: pool=" << (void *)((DataPool *)pool) << " start=" << start << " length= " << length << "\n");
   DEBUG_MAKE_INDENT(3);
-
+  if (!pool)
+    G_THROW( ERR_MSG("DataPool.zero_DataPool") );
   DataPool *xpool=new DataPool();
   GP<DataPool> retval=xpool;
   xpool->init();
@@ -1283,9 +1284,12 @@ DataPool::wait_for_data(const GP<Reader> & reader)
 	     ", length=" << reader->size << "\n");
    DEBUG_MAKE_INDENT(3);
 
-#if THREADMODEL==NOTHREADS
+//< Changed for WinDjView project
+#if defined(THREADMODEL) && THREADMODEL==NOTHREADS
+   // Nobody else can deliver the data
    G_THROW( ERR_MSG("DataPool.no_threadless") );
-#else
+#endif
+//>
    for(;;)
    {
       if (stop_flag)
@@ -1303,7 +1307,6 @@ DataPool::wait_for_data(const GP<Reader> & reader)
       DEBUG_MSG("calling event.wait()...\n");
       reader->event.wait();
    }
-#endif
    
    DEBUG_MSG("Got some data to read\n");
 }
@@ -1370,14 +1373,7 @@ DataPool::stop(bool only_blocked)
 	 // to continue issuing this command until we get rid of all
 	 // "active_readers"
       while(*active_readers)
-      {
-//< Changed for WinDjView project
-//#if (THREADMODEL==COTHREADS) || (THREADMODEL==MACTHREADS)
-//	 GThread::yield();
-//#endif
-//>
-	 pool->restart_readers();
-      }
+        pool->restart_readers();
    }
 }
 
@@ -1759,7 +1755,7 @@ PoolByteStream::seek(long offset, int whence, bool nothrow)
   {
     case SEEK_CUR:
       offset+=position;
-      // fallthrough;
+      /* FALLTHRU */
     case SEEK_SET:
       if(offset<position)
       {

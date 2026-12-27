@@ -2,6 +2,7 @@
 //
 //	tests.exe                       run all tests (from the tests folder)
 //	tests.exe --dump a.djvu ...     print what is decoded from the files
+//	tests.exe --ppm a.djvu n o.ppm  render page n
 //	tests.exe --fuzz a.djvu from to decode copies damaged with these seeds
 
 #include "stdafx.h"
@@ -522,6 +523,30 @@ static void TestDamagedDocuments()
 	CHECK(true);
 }
 
+// A partly downloaded file. The last page has a JPEG background, which made
+// the system JPEG decoder loop forever.
+static void TestTruncatedDocuments()
+{
+	ifstream in("data\\synthetic.djvu", ios::binary);
+	stringstream s;
+	s << in.rdbuf();
+	string data = s.str();
+	for (size_t nPart = 1; nPart < 24; ++nPart)
+	{
+		CString strFile = TempFile(data.data(), data.length()*nPart/24);
+		CHECK(DumpFile(strFile).length() > 0);
+		DeleteFile(strFile);
+	}
+}
+
+static DWORD WINAPI WatchdogProc(void*)
+{
+	::Sleep(90000);
+	printf("  TIMEOUT: the last test does not finish\n");
+	::ExitProcess(2);
+	return 0;
+}
+
 int wmain(int argc, wchar_t** argv)
 {
 	AfxWinInit(::GetModuleHandle(NULL), NULL, ::GetCommandLine(), 0);
@@ -533,6 +558,20 @@ int wmain(int argc, wchar_t** argv)
 	{
 		for (int i = 2; i < argc; ++i)
 			printf("%s", DumpFile(argv[i]).c_str());
+		return 0;
+	}
+	if (argc > 4 && wcscmp(argv[1], L"--ppm") == 0)
+	{
+		DjVuSource* p = DjVuSource::FromFile(argv[2]);
+		int nPage = _wtoi(argv[3]) - 1;
+		GP<DjVuImage> image = (p != NULL && nPage >= 0 && nPage < p->GetPageCount() ? p->GetPage(nPage) : GP<DjVuImage>());
+		if (image == NULL)
+			return 1;
+		GRect rect(0, 0, image->get_width(), image->get_height());
+		GP<GPixmap> pm = image->get_pixmap(rect, rect);
+		if (pm == NULL)
+			return 1;
+		pm->save_ppm(*ByteStream::create(GURL::Filename::UTF8(MakeUTF8String(CString(argv[4]))), "wb"));
 		return 0;
 	}
 	if (argc > 4 && wcscmp(argv[1], L"--fuzz") == 0)
@@ -547,6 +586,8 @@ int wmain(int argc, wchar_t** argv)
 		}
 		return 0;
 	}
+
+	::CloseHandle(::CreateThread(NULL, 0, WatchdogProc, NULL, 0, NULL));
 
 	static const struct { const char* name; void (*func)(); } tests[] = {
 		{ "XML references", TestXMLReferences },
@@ -565,6 +606,7 @@ int wmain(int argc, wchar_t** argv)
 		{ "MMR overflow (CVE-2025-53367)", TestMMROverflow },
 		{ "Documents", TestDocuments },
 		{ "Damaged documents", TestDamagedDocuments },
+		{ "Truncated documents", TestTruncatedDocuments },
 	};
 	for (size_t i = 0; i < sizeof(tests)/sizeof(tests[0]); ++i)
 	{

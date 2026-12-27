@@ -833,7 +833,10 @@ MMRDecoder::scanline(void)
 {
   // Obtain run lengths
   const unsigned short *xre;
+//< Changed for WinDjView project
+//  const unsigned short *xr = scanruns();
   const unsigned short *xr = scanruns(&xre);
+//>
   if (!xr) return 0;
   // Allocate data buffer if needed
   unsigned char *p = line;

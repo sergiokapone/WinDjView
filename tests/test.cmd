@@ -32,7 +32,7 @@ exit /b %ERRORLEVEL%
 rem Everything, including libdjvu, with AddressSanitizer
 set "EXE=out\tests%SUF%_asan.exe"
 if not exist out\asan%SUF%\lib mkdir out\asan%SUF%\lib
-cl /nologo /c /MP /MT /w /EHsc /GR- /O1 /Zi /fsanitize=address /Fdout\asan%SUF%\ /DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /DHAS_WCTYPE=1 /DTHREADMODEL=0 /DDO_CHANGELOCALE=0 /DWIN32_MONITOR /DNEED_JPEG_DECODER /DWIN32_JPEG /DLIBDJVU_STATIC %DEFS% /Foout\asan%SUF%\lib\ ..\libdjvu\*.cpp || exit /b 1
-cl /nologo /utf-8 /MP /MT /w /EHsc /GR- /O1 /Zi /fsanitize=address /Fdout\asan%SUF%\ /DNDEBUG %DEFS% /I.. /Foout\asan%SUF%\ %SRC% /Fe%EXE% /link out\asan%SUF%\lib\*.obj /nodefaultlib:libvcasan.lib %LINKOPTS% %LIBS% || exit /b 1
+cl /nologo /c /MP /MT /w /EHsc /GR- /O1 /Zi /FS /fsanitize=address /fno-sanitize-address-vcasan-lib /Fdout\asan%SUF%\ /DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /DHAS_WCTYPE=1 /DTHREADMODEL=0 /DDO_CHANGELOCALE=0 /DNEED_JPEG_DECODER /DWIN32_JPEG /DLIBDJVU_STATIC %DEFS% /Foout\asan%SUF%\lib\ ..\libdjvu\*.cpp || exit /b 1
+cl /nologo /utf-8 /MP /MT /w /EHsc /GR- /O1 /Zi /FS /fsanitize=address /fno-sanitize-address-vcasan-lib /Fdout\asan%SUF%\ /DNDEBUG %DEFS% /I.. /Foout\asan%SUF%\ %SRC% /Fe%EXE% /link out\asan%SUF%\lib\*.obj %LINKOPTS% %LIBS% || exit /b 1
 %EXE%
 exit /b %ERRORLEVEL%
