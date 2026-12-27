@@ -422,6 +422,7 @@ BEGIN
     POPUP "Text"
     BEGIN
         MENUITEM "&Изменить\tF2", ID_TEXT_EDIT
+        MENUITEM "&Текст и размеры...\tCtrl+Enter", ID_TEXT_POSITION
         MENUITEM "&Объединить со следующим\tCtrl+M", ID_TEXT_MERGE
         MENUITEM "&Удалить\tDel", ID_TEXT_DELETE
         MENUITEM SEPARATOR
@@ -798,6 +799,35 @@ BEGIN
     CONTROL         "",IDC_SPIN_ANNO_WIDTH,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,189,128,11,14
     EDITTEXT        IDC_ANNO_HEIGHT,157,144,44,12,ES_AUTOHSCROLL | ES_NUMBER
     CONTROL         "",IDC_SPIN_ANNO_HEIGHT,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,189,146,11,14
+END
+
+IDD_TEXT_ZONE DIALOGEX 0, 0, 226, 130
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Текст и размеры"
+FONT 8, "MS Shell Dlg", 0, 0, 0xCC
+BEGIN
+    EDITTEXT        IDC_ZONE_TEXT,7,7,212,40,ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL
+    LTEXT           "X1:",IDC_STATIC,7,54,14,12,SS_CENTERIMAGE
+    EDITTEXT        IDC_ZONE_X1,22,54,42,12,ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "",IDC_ZONE_SPIN1,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,65,54,10,12
+    LTEXT           "X2:",IDC_STATIC,74,54,14,12,SS_CENTERIMAGE
+    EDITTEXT        IDC_ZONE_X2,89,54,42,12,ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "",IDC_ZONE_SPIN2,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,132,54,10,12
+    LTEXT           "Ширина:",IDC_STATIC,141,54,34,12,SS_CENTERIMAGE
+    EDITTEXT        IDC_ZONE_WIDTH,176,54,42,12,ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "",IDC_ZONE_SPIN3,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,219,54,10,12
+    LTEXT           "Y1:",IDC_STATIC,7,72,14,12,SS_CENTERIMAGE
+    EDITTEXT        IDC_ZONE_Y1,22,72,42,12,ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "",IDC_ZONE_SPIN4,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,65,72,10,12
+    LTEXT           "Y2:",IDC_STATIC,74,72,14,12,SS_CENTERIMAGE
+    EDITTEXT        IDC_ZONE_Y2,89,72,42,12,ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "",IDC_ZONE_SPIN5,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,132,72,10,12
+    LTEXT           "Высота:",IDC_STATIC,141,72,34,12,SS_CENTERIMAGE
+    EDITTEXT        IDC_ZONE_HEIGHT,176,72,42,12,ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "",IDC_ZONE_SPIN6,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,219,72,10,12
+    AUTOCHECKBOX    "&Фиксировать размеры",IDC_ZONE_KEEP_SIZE,7,91,212,10
+    DEFPUSHBUTTON   "OK",IDOK,115,109,50,14
+    PUSHBUTTON      "Отмена",IDCANCEL,169,109,50,14
 END
 
 IDD_RENAME_BOOKMARK DIALOGEX 0, 0, 206, 90
@@ -1296,6 +1326,7 @@ BEGIN
     ID_TEXT_MERGE "Объединить выделенный элемент со следующим"
     ID_TEXT_DELETE "Удалить выделенный текст"
     ID_FILE_SAVE_CHANGES "Сохранить изменения в файл, исходный файл останется с расширением .bak"
+    ID_TEXT_POSITION "Изменить выделенный текст и его место на странице"
     ID_FILE_SAVE_PAGES      "Сохранить страницы с указанными номерами в новый документ DjVu или в графические файлы"
     ID_FILE_SAVE_COPY_AS    "Сохранить копию файла"
 END
@@ -1631,14 +1662,17 @@ BEGIN
     IDS_SAVE_PAGES_DJVU     "Сохранить страницы в DjVu"
     IDS_SAVE_PAGES_HINT     "Например: 5, 12-20 (всего страниц: %d)"
     IDS_INVALID_PAGE_NUMBERS "Введите номера страниц от 1 до %d, например: 5, 12-20"
-    IDS_TEXT_TAB "Текст"
+    IDS_TEXT_TAB "Текстовый слой"
     IDS_TEXT_PAGE "Страница %d"
     IDS_TEXT_NO_TEXT "Страница %d: нет текста"
-    IDS_TEXT_COLUMN "Колонка:"
-    IDS_TEXT_REGION "Область:"
+    IDS_TEXT_COLUMN "Колонка %d"
+    IDS_TEXT_REGION "Область %d"
     IDS_CANNOT_EDIT_DOCUMENT "Документ состоит из нескольких файлов или записан в старом формате, поэтому изменить его нельзя."
     IDS_PROMPT_SAVE_CHANGES "Сохранить изменения в документе ""%s""?"
     IDS_SAVE_CHANGES_ERROR "Не удалось сохранить изменения. Файл остался прежним. Возможно, он доступен только для чтения или занят другой программой.\n\n%s"
+    IDS_TEXT_PARAGRAPH "Абзац %d"
+    IDS_TEXT_LINE "Строка %d"
+    IDS_TEXT_WORD "Слово %d"
     IDS_EXPORT_BOOKMARKS    "Экспорт закладок и аннотаций"
     IDS_IMPORT_BOOKMARKS    "Импорт закладок и аннотаций"
     IDS_CANNOT_OPEN_BOOKMARKS 

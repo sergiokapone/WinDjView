@@ -113,6 +113,7 @@ LINK_OBJS = \
 	"$(INTDIR)\stdafx.obj" \
 	"$(INTDIR)\TabbedMDIWnd.obj" \
 	"$(INTDIR)\TextLayerView.obj" \
+	"$(INTDIR)\TextZoneDlg.obj" \
 	"$(INTDIR)\ThumbnailsThread.obj" \
 	"$(INTDIR)\ThumbnailsView.obj" \
 	"$(INTDIR)\UpdateDlg.obj" \
@@ -173,6 +174,7 @@ $(OUT) : "$(INTDIR)" $(LINK_OBJS)
 "$(INTDIR)\SettingsDlg.obj" : SettingsDlg.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\SettingsGeneralPage.obj" : SettingsGeneralPage.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\TabbedMDIWnd.obj" : TabbedMDIWnd.cpp "$(INTDIR)" $(PCH)
+"$(INTDIR)\TextZoneDlg.obj" : TextZoneDlg.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\TextLayerView.obj" : TextLayerView.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\ThumbnailsThread.obj" : ThumbnailsThread.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\ThumbnailsView.obj" : ThumbnailsView.cpp "$(INTDIR)" $(PCH)

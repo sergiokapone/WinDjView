@@ -422,6 +422,7 @@ BEGIN
     POPUP "Text"
     BEGIN
         MENUITEM "&Edit\tF2", ID_TEXT_EDIT
+        MENUITEM "Text and &Position...\tCtrl+Enter", ID_TEXT_POSITION
         MENUITEM "&Merge With Next\tCtrl+M", ID_TEXT_MERGE
         MENUITEM "&Delete\tDel", ID_TEXT_DELETE
         MENUITEM SEPARATOR
@@ -795,6 +796,35 @@ BEGIN
     CONTROL         "",IDC_SPIN_ANNO_WIDTH,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,189,128,11,14
     EDITTEXT        IDC_ANNO_HEIGHT,157,144,44,12,ES_AUTOHSCROLL | ES_NUMBER
     CONTROL         "",IDC_SPIN_ANNO_HEIGHT,"msctls_updown32",UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,189,146,11,14
+END
+
+IDD_TEXT_ZONE DIALOGEX 0, 0, 226, 130
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Text and Position"
+FONT 8, "MS Shell Dlg", 0, 0, 0x0
+BEGIN
+    EDITTEXT        IDC_ZONE_TEXT,7,7,212,40,ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL
+    LTEXT           "X1:",IDC_STATIC,7,54,14,12,SS_CENTERIMAGE
+    EDITTEXT        IDC_ZONE_X1,22,54,42,12,ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "",IDC_ZONE_SPIN1,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,65,54,10,12
+    LTEXT           "X2:",IDC_STATIC,74,54,14,12,SS_CENTERIMAGE
+    EDITTEXT        IDC_ZONE_X2,89,54,42,12,ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "",IDC_ZONE_SPIN2,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,132,54,10,12
+    LTEXT           "Width:",IDC_STATIC,141,54,34,12,SS_CENTERIMAGE
+    EDITTEXT        IDC_ZONE_WIDTH,176,54,42,12,ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "",IDC_ZONE_SPIN3,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,219,54,10,12
+    LTEXT           "Y1:",IDC_STATIC,7,72,14,12,SS_CENTERIMAGE
+    EDITTEXT        IDC_ZONE_Y1,22,72,42,12,ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "",IDC_ZONE_SPIN4,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,65,72,10,12
+    LTEXT           "Y2:",IDC_STATIC,74,72,14,12,SS_CENTERIMAGE
+    EDITTEXT        IDC_ZONE_Y2,89,72,42,12,ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "",IDC_ZONE_SPIN5,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,132,72,10,12
+    LTEXT           "Height:",IDC_STATIC,141,72,34,12,SS_CENTERIMAGE
+    EDITTEXT        IDC_ZONE_HEIGHT,176,72,42,12,ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "",IDC_ZONE_SPIN6,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,219,72,10,12
+    AUTOCHECKBOX    "&Keep size",IDC_ZONE_KEEP_SIZE,7,91,212,10
+    DEFPUSHBUTTON   "OK",IDOK,115,109,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,169,109,50,14
 END
 
 IDD_RENAME_BOOKMARK DIALOGEX 0, 0, 206, 90
@@ -1292,6 +1322,7 @@ BEGIN
     ID_TEXT_MERGE "Join the selected item with the next one"
     ID_TEXT_DELETE "Delete the selected text"
     ID_FILE_SAVE_CHANGES "Save changes to the file, the original is kept with the extension .bak"
+    ID_TEXT_POSITION "Edit the selected text and its position on the page"
     ID_FILE_SAVE_PAGES      "Save pages with the given numbers to a new DjVu document or to image files"
     ID_FILE_SAVE_COPY_AS    "Save a copy of the active document with a new name\nSave Copy As"
 END
@@ -1628,14 +1659,17 @@ BEGIN
     IDS_SAVE_PAGES_DJVU     "Save Pages As DjVu"
     IDS_SAVE_PAGES_HINT     "For example: 5, 12-20 (%d pages in total)"
     IDS_INVALID_PAGE_NUMBERS "Enter page numbers from 1 to %d, for example: 5, 12-20"
-    IDS_TEXT_TAB "Text"
+    IDS_TEXT_TAB "Text Layer"
     IDS_TEXT_PAGE "Page %d"
     IDS_TEXT_NO_TEXT "Page %d: no text"
-    IDS_TEXT_COLUMN "Column:"
-    IDS_TEXT_REGION "Region:"
+    IDS_TEXT_COLUMN "Column %d"
+    IDS_TEXT_REGION "Region %d"
     IDS_CANNOT_EDIT_DOCUMENT "This document consists of several files or has an old format, so it cannot be changed."
     IDS_PROMPT_SAVE_CHANGES "Save changes in the document ""%s""?"
     IDS_SAVE_CHANGES_ERROR "Could not save the changes. The file was not changed. It may be read-only or used by another program.\n\n%s"
+    IDS_TEXT_PARAGRAPH "Paragraph %d"
+    IDS_TEXT_LINE "Line %d"
+    IDS_TEXT_WORD "Word %d"
     IDS_EXPORT_BOOKMARKS    "Export Bookmarks and Annotations"
     IDS_IMPORT_BOOKMARKS    "Import Bookmarks and Annotations"
     IDS_CANNOT_OPEN_BOOKMARKS "Could not open bookmarks file for reading."

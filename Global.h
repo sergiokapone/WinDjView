@@ -185,11 +185,12 @@ struct PageMsg : public Message
 struct TextZoneMsg : public Message
 {
 	TextZoneMsg(int msg, int nPage_, const vector<int>& path_, bool bGoTo_)
-		: Message(msg), nPage(nPage_), path(path_), bGoTo(bGoTo_) {}
+		: Message(msg), nPage(nPage_), path(path_), bGoTo(bGoTo_), rcShift(0, 0, 0, 0) {}
 
 	int nPage;  // -1 if nothing is selected
 	vector<int> path;  // See TextZone
 	bool bGoTo;
+	CRect rcShift;  // Preview of a new position: added to xmin, ymin, xmax, ymax
 };
 
 struct BitmapMsg : public Message

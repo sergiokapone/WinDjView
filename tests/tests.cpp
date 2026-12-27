@@ -797,6 +797,37 @@ static void TestTextZones()
 	CHECK(Raw(root) == "Tech ed Mamu lo \n\037");
 	CHECK(FindTextZone(root, path)->rect == GRect(100, 100, 400, 100));
 
+	// Position
+	root = sample;
+	CHECK(SetTextZoneRect(root, Path(0, 0, 1), GRect(210, 165, 400, 40)));
+	CHECK(FindTextZone(root, Path(0, 0, 1))->rect == GRect(210, 165, 400, 40));
+	CHECK(FindTextZone(root, Path(0, 0))->rect == GRect(100, 160, 510, 45));
+	CHECK(FindTextZone(root, Path(0))->rect == GRect(100, 100, 510, 105));
+	CHECK(FindTextZone(root, Path(0, 0, 0))->rect == GRect(100, 160, 80, 40));
+	CHECK(root.rect == sample.rect && Raw(root) == Raw(sample));
+
+	root = sample;
+	CHECK(SetTextZoneRect(root, Path(0, 1), GRect(200, 50, 800, 80)));
+	CHECK(FindTextZone(root, Path(0, 1, 0))->rect == GRect(200, 50, 400, 80));
+	CHECK(FindTextZone(root, Path(0, 1, 1))->children[1].rect == GRect(800, 50, 200, 80));
+	CHECK(!SetTextZoneRect(root, Path(0, 1), GRect(200, 50, 800, 80)));
+	CHECK(!SetTextZoneRect(root, Path(0, 1), GRect(200, 50, 0, 80)));
+	CHECK(!SetTextZoneRect(root, Path(0, 1), GRect(-1, 50, 10, 80)));
+	CHECK(!SetTextZoneRect(root, Path(), GRect(1, 50, 10, 80)));
+	CHECK(!SetTextZoneRect(root, Path(4), GRect(1, 50, 10, 80)));
+
+	ZoneSpan span(10, 30);
+	span.Set(ZoneSpan::First, 15, false);
+	CHECK(span.nFirst == 15 && span.nLast == 30);
+	span.Set(ZoneSpan::First, 20, true);
+	CHECK(span.nFirst == 20 && span.nLast == 35);
+	span.Set(ZoneSpan::Last, 40, true);
+	CHECK(span.nFirst == 25 && span.nLast == 40);
+	span.Set(ZoneSpan::Size, 5, true);
+	CHECK(span.nFirst == 25 && span.nLast == 30 && span.IsValid());
+	span.Set(ZoneSpan::Last, 25, false);
+	CHECK(!span.IsValid());
+
 	// Deleting
 	root = sample;
 	CHECK(DeleteTextZone(root, path = Path(0, 1, 1)) && path == Path(0, 1, 0));

@@ -19,6 +19,7 @@
 #include "stdafx.h"
 #include "WinDjView.h"
 #include "TextLayerView.h"
+#include "TextZoneDlg.h"
 #include "DjVuSource.h"
 #include "DarkMode.h"
 
@@ -35,6 +36,8 @@
 BEGIN_MESSAGE_MAP(CTextLayerEdit, CEdit)
 	ON_WM_KILLFOCUS()
 	ON_WM_CTLCOLOR_REFLECT()
+	ON_WM_NCPAINT()
+	ON_CONTROL_REFLECT(EN_CHANGE, OnChange)
 END_MESSAGE_MAP()
 
 BOOL CTextLayerEdit::PreTranslateMessage(MSG* pMsg)
@@ -87,11 +90,50 @@ void CTextLayerEdit::OnKillFocus(CWnd* pNewWnd)
 
 HBRUSH CTextLayerEdit::CtlColor(CDC* pDC, UINT nCtlColor)
 {
-	if (m_brush.m_hObject == NULL)
-		m_brush.CreateSolidBrush(::UiColor(COLOR_WINDOW));
+	// The theme could be changed since the last time
+	m_brush.DeleteObject();
+	m_brush.CreateSolidBrush(::UiColor(COLOR_WINDOW));
 	pDC->SetBkColor(::UiColor(COLOR_WINDOW));
 	pDC->SetTextColor(::UiColor(COLOR_WINDOWTEXT));
 	return m_brush;
+}
+
+void CTextLayerEdit::OnNcPaint()
+{
+	CWindowDC dc(this);
+	CRect rcWindow;
+	GetWindowRect(rcWindow);
+	rcWindow.OffsetRect(-rcWindow.TopLeft());
+	FrameRect(&dc, rcWindow, ::UiColor(COLOR_HIGHLIGHT));
+}
+
+void CTextLayerEdit::OnChange()
+{
+	AdjustHeight();
+}
+
+void CTextLayerEdit::AdjustHeight()
+{
+	const int nMarginX = 3, nMarginY = 2, nBorder = 1;
+
+	CClientDC dc(this);
+	CFont* pOldFont = dc.SelectObject(GetFont());
+	TEXTMETRIC tm;
+	dc.GetTextMetrics(&tm);
+	dc.SelectObject(pOldFont);
+
+	CRect rcWindow;
+	GetWindowRect(rcWindow);
+	int nHeight = GetLineCount() * tm.tmHeight + 2*(nMarginY + nBorder);
+	if (rcWindow.Height() != nHeight)
+		SetWindowPos(NULL, 0, 0, rcWindow.Width(), nHeight, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+
+	CRect rcText = ::GetClientRect(this);
+	rcText.DeflateRect(nMarginX, nMarginY);
+	CRect rcOld;
+	GetRect(rcOld);
+	if (rcOld != rcText)
+		SetRect(rcText);
 }
 
 
@@ -205,32 +247,31 @@ void CTextLayerView::OnShowWindow(BOOL bShow, UINT nStatus)
 	}
 }
 
-CString CTextLayerView::GetLabel(const TextZone& zone) const
+CString CTextLayerView::GetLabel(const TextZone& zone, const TextPath& path) const
 {
-	CString strText = MakeCString(zone.GetText());
-	if (zone.nType >= DjVuTXT::LINE)
-		return strText;
+	static const UINT nNames[] = { IDS_TEXT_PAGE, IDS_TEXT_COLUMN, IDS_TEXT_REGION, IDS_TEXT_PARAGRAPH,
+			IDS_TEXT_LINE, IDS_TEXT_WORD };
 
+	CString strText = MakeCString(zone.GetText());
 	const int nMaxLength = 120;
-	if (strText.GetLength() > nMaxLength)
+	if (zone.nType < DjVuTXT::LINE && strText.GetLength() > nMaxLength)
 		strText = strText.Left(nMaxLength) + _T("...");
 
-	switch (zone.nType)
+	if (path.empty())
 	{
-	case DjVuTXT::PAGE:
-		return FormatString(zone.children.empty() && strText.IsEmpty() ? IDS_TEXT_NO_TEXT : IDS_TEXT_PAGE, m_nPage + 1);
-	case DjVuTXT::COLUMN:
-		return LoadString(IDS_TEXT_COLUMN) + _T(" ") + strText;
-	case DjVuTXT::REGION:
-		return LoadString(IDS_TEXT_REGION) + _T(" ") + strText;
-	default:
-		return CString(_T("\x00B6 ")) + strText;
+		if (zone.children.empty() && strText.IsEmpty())
+			return FormatString(IDS_TEXT_NO_TEXT, m_nPage + 1);
+		return FormatString(IDS_TEXT_PAGE, m_nPage + 1);
 	}
+	if (zone.nType < DjVuTXT::PAGE || zone.nType > DjVuTXT::WORD)
+		return strText;
+
+	return FormatString(nNames[zone.nType - DjVuTXT::PAGE], path.back() + 1) + _T(" \x2013 ") + strText;
 }
 
 void CTextLayerView::AddZone(const TextZone& zone, const TextPath& path, HTREEITEM hParent)
 {
-	HTREEITEM hItem = InsertItem(GetLabel(zone), hParent);
+	HTREEITEM hItem = InsertItem(GetLabel(zone, path), hParent);
 	CString strLink(_T("text"));  // Items without links are gray
 	SetItemData(hItem, m_paths.size(), strLink);
 	m_paths.push_back(path);
@@ -397,15 +438,53 @@ void CTextLayerView::BeginEdit()
 	CSize szViewport = GetViewportSize();
 	rcEdit.left = max(0, min(rcEdit.left, szViewport.cx - 120));
 	rcEdit.right = szViewport.cx - 2;
-	rcEdit.bottom += 2;
+	rcEdit.top -= 2;
 	// Long lines are wrapped, as in the tree
 	if (!m_edit.Create(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL, rcEdit, this, 1))
 		return;
 
 	m_edit.SetFont(&m_font);
 	m_edit.SetWindowText(MakeCString(FindTextZone(m_root, m_paths[nIndex])->GetText()));
+	m_edit.AdjustHeight();
+	m_edit.AdjustHeight();  // The width of the text was changed
 	m_edit.SetSel(0, -1);
 	m_edit.SetFocus();
+}
+
+void CTextLayerView::PreviewRect(const GRect& rect)
+{
+	int nIndex = GetSelectedIndex();
+	if (nIndex == -1)
+		return;
+
+	const GRect& rcZone = FindTextZone(m_root, m_paths[nIndex])->rect;
+	TextZoneMsg msg(TEXT_ZONE_SELECTED, m_nPage, m_paths[nIndex], false);
+	msg.rcShift = CRect(rect.xmin - rcZone.xmin, rect.ymin - rcZone.ymin,
+			rect.xmax - rcZone.xmax, rect.ymax - rcZone.ymax);
+	UpdateObservers(msg);
+}
+
+void CTextLayerView::EditInDialog()
+{
+	int nIndex = GetSelectedIndex();
+	if (nIndex == -1 || m_paths[nIndex].empty() || !CheckCanEdit())
+		return;
+
+	TextPath path = m_paths[nIndex];
+	TextZone root = m_root;
+	const TextZone* pZone = FindTextZone(root, path);
+	CTextZoneDlg dlg(this, MakeCString(pZone->GetText()), CanEditTextZone(root, path), pZone->rect);
+	if (dlg.DoModal() == IDOK)
+	{
+		// The position is the first, because a word can be split
+		bool bChanged = SetTextZoneRect(root, path, dlg.GetRect());
+		if (SetTextZone(root, path, MakeUTF8String(dlg.m_strText)))
+			bChanged = true;
+		if (bChanged)
+			Apply(root, path);
+	}
+	NotifySelection(false);
+	SetFocus();
 }
 
 void CTextLayerView::EndEdit(bool bSave, int nNext)
@@ -489,6 +568,11 @@ BOOL CTextLayerView::PreTranslateMessage(MSG* pMsg)
 			BeginEdit();
 			return true;
 		}
+		if (pMsg->wParam == VK_RETURN && bControl)
+		{
+			EditInDialog();
+			return true;
+		}
 		if (pMsg->wParam == VK_DELETE && !bControl)
 		{
 			DeleteSelected();
@@ -541,6 +625,8 @@ void CTextLayerView::OnContextMenu(CWnd* pWnd, CPoint point)
 	TextZone root = m_root;
 	if (!CanEditTextZone(root, path))
 		pPopup->EnableMenuItem(ID_TEXT_EDIT, MF_BYCOMMAND | MF_DISABLED | MF_GRAYED);
+	if (path.empty())
+		pPopup->EnableMenuItem(ID_TEXT_POSITION, MF_BYCOMMAND | MF_DISABLED | MF_GRAYED);
 	if (!MergeTextZone(root, path))
 		pPopup->EnableMenuItem(ID_TEXT_MERGE, MF_BYCOMMAND | MF_DISABLED | MF_GRAYED);
 	if (!m_pSource->CanUndo())
@@ -550,6 +636,8 @@ void CTextLayerView::OnContextMenu(CWnd* pWnd, CPoint point)
 			point.x, point.y, this);
 	if (nCommand == ID_TEXT_EDIT)
 		BeginEdit();
+	else if (nCommand == ID_TEXT_POSITION)
+		EditInDialog();
 	else if (nCommand == ID_TEXT_MERGE)
 		MergeSelected();
 	else if (nCommand == ID_TEXT_DELETE)

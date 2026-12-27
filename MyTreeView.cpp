@@ -238,7 +238,8 @@ int CMyTreeView::PaintNode(CDC* pDC, TreeNode* pNode, const CRect& rcClip)
 		if (pNode->HasChildren() && m_bHasGlyphs && (pNode->pParent != m_pRoot || m_bLinesAtRoot))
 		{
 			// Draw glyph
-			if (m_hTheme != NULL)
+			// The dark theme of Windows has arrows here instead of boxes
+			if (m_hTheme != NULL && !IsDarkMode())
 			{
 				int iGlyph = (pNode->bCollapsed ? GLPS_CLOSED : GLPS_OPENED);
 
@@ -247,17 +248,17 @@ int CMyTreeView::PaintNode(CDC* pDC, TreeNode* pNode, const CRect& rcClip)
 			else
 			{
 				pDC->FillSolidRect(pNode->rcGlyph - ptScroll, crBackground);
-				FrameRect(pDC, pNode->rcGlyph - ptScroll, ::UiColor(COLOR_BTNSHADOW));
+				FrameRect(pDC, pNode->rcGlyph - ptScroll, ::UiColor(IsDarkMode() ? COLOR_GRAYTEXT : COLOR_BTNSHADOW));
 
 				CRect rcHorz(pNode->rcGlyph.left + 2, pNode->rcGlyph.CenterPoint().y,
 					pNode->rcGlyph.right - 2, pNode->rcGlyph.CenterPoint().y + 1);
-				pDC->FillSolidRect(rcHorz - ptScroll, RGB(0, 0, 0));
+				pDC->FillSolidRect(rcHorz - ptScroll, ::UiColor(COLOR_WINDOWTEXT));
 
 				if (pNode->bCollapsed)
 				{
 					CRect rcVert(pNode->rcGlyph.CenterPoint().x, pNode->rcGlyph.top + 2,
 						pNode->rcGlyph.CenterPoint().x + 1, pNode->rcGlyph.bottom - 2);
-					pDC->FillSolidRect(rcVert - ptScroll, RGB(0, 0, 0));
+					pDC->FillSolidRect(rcVert - ptScroll, ::UiColor(COLOR_WINDOWTEXT));
 				}
 			}
 		}
@@ -446,7 +447,7 @@ void CMyTreeView::RecalcLayout()
 	int nTextOffsetTop = max(0, (m_nItemHeight - nFontHeight) / 2);
 
 	CSize szGlyph(9, 9);
-	if (m_hTheme != NULL)
+	if (m_hTheme != NULL && !IsDarkMode())
 	{
 		CSize sz(9, 9);
 		XPGetThemePartSize(m_hTheme, dc.m_hDC, TVP_GLYPH, GLPS_CLOSED, NULL, TS_TRUE, &sz);

@@ -59,6 +59,24 @@ bool FindTextPath(const DjVuTXT::Zone& root, int nPos, TextPath& path);
 bool CanEditTextZone(TextZone& root, const TextPath& path);
 bool SetTextZone(TextZone& root, const TextPath& path, const GUTF8String& strText);
 
+// Moves or resizes the zone together with its children. Parents are changed so
+// that they contain the zone. The page itself cannot be changed.
+bool SetTextZoneRect(TextZone& root, const TextPath& path, const GRect& rect);
+
+// Two borders of a zone and the distance between them, changed one at a time
+struct ZoneSpan
+{
+	enum Part { First, Last, Size };
+
+	ZoneSpan(int nFirst_ = 0, int nLast_ = 0) : nFirst(nFirst_), nLast(nLast_) {}
+	int GetSize() const { return nLast - nFirst; }
+	bool IsValid() const { return nFirst >= 0 && nLast > nFirst && nLast <= 32767; }
+	// With bKeepSize the other border moves as well
+	void Set(Part part, int nValue, bool bKeepSize);
+
+	int nFirst, nLast;
+};
+
 // Joins the zone with the next one (or with the previous one if it is the
 // last). The path is changed to the resulting zone.
 bool MergeTextZone(TextZone& root, TextPath& path);

@@ -445,6 +445,7 @@ protected:
 	CPoint m_ptLButtonDown;
 	int m_nTextZonePage;
 	TextPath m_textZonePath;
+	CRect m_rcTextZoneShift;
 	void SelectTextZone(int nPage, const TextPath& path, bool bGoTo);
 	void NotifyTextClick(CPoint point);
 	int m_nClickedPage;

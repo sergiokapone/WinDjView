@@ -32,12 +32,17 @@ public:
 	CTextLayerEdit() : m_pOwner(NULL) {}
 	CTextLayerView* m_pOwner;
 
+	// Makes the control as high as its text
+	void AdjustHeight();
+
 protected:
 	CBrush m_brush;
 
 	virtual BOOL PreTranslateMessage(MSG* pMsg);
 	afx_msg void OnKillFocus(CWnd* pNewWnd);
 	afx_msg HBRUSH CtlColor(CDC* pDC, UINT nCtlColor);
+	afx_msg void OnNcPaint();
+	afx_msg void OnChange();
 	DECLARE_MESSAGE_MAP()
 };
 
@@ -58,6 +63,8 @@ public:
 
 	// nNext: edit the next (1) or the previous (-1) item of the same type
 	void EndEdit(bool bSave, int nNext = 0);
+	// Shows the selected item in a different place
+	void PreviewRect(const GRect& rect);
 
 protected:
 	DjVuSource* m_pSource;
@@ -72,13 +79,14 @@ protected:
 	void SetPage(int nPage);
 	void Reload(bool bKeepState);
 	void AddZone(const TextZone& zone, const TextPath& path, HTREEITEM hParent);
-	CString GetLabel(const TextZone& zone) const;
+	CString GetLabel(const TextZone& zone, const TextPath& path) const;
 	int GetSelectedIndex() const;
 	void SelectPath(const TextPath& path, bool bNotify);
 	void NotifySelection(bool bGoTo);
 	bool CheckCanEdit();
 	void Apply(const TextZone& root, const TextPath& path);
 	void BeginEdit();
+	void EditInDialog();
 	void MergeSelected();
 	void DeleteSelected();
 

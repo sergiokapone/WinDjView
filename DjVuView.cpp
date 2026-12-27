@@ -293,7 +293,7 @@ CDjVuView::CDjVuView()
 	  m_bDraggingMagnify(false), m_bControlDown(false), m_nType(Normal),
 	  m_bHoverIsCustom(false), m_bDraggingRect(false), m_nSelectionPage(-1),
 	  m_pHoverAnno(NULL), m_pClickedAnno(NULL), m_bDraggingLink(false),
-	  m_nTextZonePage(-1), m_bPopupMenu(false), m_bClickedCustom(false), m_bUpdateBitmaps(false),
+	  m_nTextZonePage(-1), m_rcTextZoneShift(0, 0, 0, 0), m_bPopupMenu(false), m_bClickedCustom(false), m_bUpdateBitmaps(false),
 	  m_nWhitePoint(15), m_nMinWhiteMargins(20), m_bMouseNavigation(false)
 {
 	m_historyPoint = m_history.end();
@@ -463,6 +463,10 @@ void CDjVuView::OnDraw(CDC* pDC)
 				if (pZone != NULL)
 				{
 					GRect rect = pZone->rect;
+					rect.xmin += m_rcTextZoneShift.left;
+					rect.ymin += m_rcTextZoneShift.top;
+					rect.xmax += m_rcTextZoneShift.right;
+					rect.ymax += m_rcTextZoneShift.bottom;
 					rect.inflate(3, 3);
 					Annotation zoneAnno;
 					zoneAnno.fTransparency = 0.6;
@@ -8594,6 +8598,7 @@ void CDjVuView::OnUpdate(const Observable* source, const Message* message)
 	else if (message->code == TEXT_ZONE_SELECTED)
 	{
 		const TextZoneMsg* msg = (const TextZoneMsg*) message;
+		m_rcTextZoneShift = msg->rcShift;
 		SelectTextZone(msg->nPage, msg->path, msg->bGoTo);
 	}
 	else if (message->code == TEXT_CHANGED)

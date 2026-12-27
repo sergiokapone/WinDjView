@@ -21,6 +21,7 @@
 #define IDD_DOC_PROPERTIES              116
 #define IDD_CROP_PAGES                  117
 #define IDD_SAVE_PAGES                  118
+#define IDD_TEXT_ZONE                   119
 #define IDR_MAINFRAME                   128
 #define IDR_DjVuTYPE                    129
 #define IDR_POPUP                       130
@@ -217,6 +218,9 @@
 #define IDS_CANNOT_EDIT_DOCUMENT        363
 #define IDS_PROMPT_SAVE_CHANGES         364
 #define IDS_SAVE_CHANGES_ERROR          365
+#define IDS_TEXT_PARAGRAPH              366
+#define IDS_TEXT_LINE                   367
+#define IDS_TEXT_WORD                   368
 #define IDS_SELECT_EDITOR               354
 #define IDC_COMBO_PRINTER               1000
 #define IDC_COMBO_PAPER                 1001
@@ -519,14 +523,29 @@
 #define ID_TEXT_DELETE                  33169
 #define ID_FILE_SAVE_CHANGES            33170
 #define ID_SAVE_SHORTCUT                33171
+#define IDC_ZONE_TEXT                   1156
+#define IDC_ZONE_X1                     1157
+#define IDC_ZONE_X2                     1158
+#define IDC_ZONE_WIDTH                  1159
+#define IDC_ZONE_Y1                     1160
+#define IDC_ZONE_Y2                     1161
+#define IDC_ZONE_HEIGHT                 1162
+#define IDC_ZONE_SPIN1                  1163
+#define IDC_ZONE_SPIN2                  1164
+#define IDC_ZONE_SPIN3                  1165
+#define IDC_ZONE_SPIN4                  1166
+#define IDC_ZONE_SPIN5                  1167
+#define IDC_ZONE_SPIN6                  1168
+#define IDC_ZONE_KEEP_SIZE              1169
+#define ID_TEXT_POSITION                33172
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        351
-#define _APS_NEXT_COMMAND_VALUE         33172
-#define _APS_NEXT_CONTROL_VALUE         1156
+#define _APS_NEXT_COMMAND_VALUE         33173
+#define _APS_NEXT_CONTROL_VALUE         1170
 #define _APS_NEXT_SYMED_VALUE           117
 #endif
 #endif

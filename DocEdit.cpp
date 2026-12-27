@@ -436,6 +436,64 @@ bool SetTextZone(TextZone& root, const TextPath& path, const GUTF8String& strTex
 	return true;
 }
 
+static int Rescale(int n, const ZoneSpan& from, const ZoneSpan& to)
+{
+	if (from.GetSize() <= 0)
+		return to.nFirst;
+	double f = to.nFirst + static_cast<double>(n - from.nFirst) * to.GetSize() / from.GetSize();
+	return static_cast<int>(floor(f + 0.5));
+}
+
+static void RescaleZone(TextZone& zone, const GRect& from, const GRect& to)
+{
+	ZoneSpan fromX(from.xmin, from.xmax), fromY(from.ymin, from.ymax);
+	ZoneSpan toX(to.xmin, to.xmax), toY(to.ymin, to.ymax);
+
+	GRect& rect = zone.rect;
+	rect.xmin = Rescale(rect.xmin, fromX, toX);
+	rect.xmax = max(Rescale(rect.xmax, fromX, toX), rect.xmin + 1);
+	rect.ymin = Rescale(rect.ymin, fromY, toY);
+	rect.ymax = max(Rescale(rect.ymax, fromY, toY), rect.ymin + 1);
+	for (size_t i = 0; i < zone.children.size(); ++i)
+		RescaleZone(zone.children[i], from, to);
+}
+
+bool SetTextZoneRect(TextZone& root, const TextPath& path, const GRect& rect)
+{
+	TextZone* pZone = FindTextZone(root, path);
+	if (path.empty() || pZone == NULL || pZone->rect == rect
+			|| !ZoneSpan(rect.xmin, rect.xmax).IsValid() || !ZoneSpan(rect.ymin, rect.ymax).IsValid())
+		return false;
+
+	GRect old = pZone->rect;
+	for (size_t i = 0; i < pZone->children.size(); ++i)
+		RescaleZone(pZone->children[i], old, rect);
+	pZone->rect = rect;
+	UpdateParentRects(root, path);
+	return true;
+}
+
+void ZoneSpan::Set(Part part, int nValue, bool bKeepSize)
+{
+	int nSize = GetSize();
+	if (part == First)
+	{
+		nFirst = nValue;
+		if (bKeepSize)
+			nLast = nFirst + nSize;
+	}
+	else if (part == Last)
+	{
+		nLast = nValue;
+		if (bKeepSize)
+			nFirst = nLast - nSize;
+	}
+	else
+	{
+		nLast = nFirst + nValue;
+	}
+}
+
 bool MergeTextZone(TextZone& root, TextPath& path)
 {
 	if (path.empty() || FindTextZone(root, path) == NULL)
