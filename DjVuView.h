@@ -395,6 +395,7 @@ protected:
 	void ExportPages(const set<int>& pages);
 	void SavePagesAsDjVu(const set<int>& pages);
 	afx_msg void OnSavePageAsDjVu();
+	afx_msg void OnFileSavePages();
 	void DoExportPage(int nPage, bool bCrop = false, GRect rect = GRect());
 
 	int m_nMode, m_nType;

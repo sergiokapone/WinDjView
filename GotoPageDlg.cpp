@@ -100,3 +100,41 @@ void CGotoPageDlg::OnOK()
 
 	CMyDialog::OnOK();
 }
+
+
+// CSavePagesDlg dialog
+
+IMPLEMENT_DYNAMIC(CSavePagesDlg, CMyDialog)
+
+CSavePagesDlg::CSavePagesDlg(const CString& strPages, int nPageCount, CWnd* pParent)
+	: CMyDialog(CSavePagesDlg::IDD, pParent), m_strPages(strPages), m_nPageCount(nPageCount)
+{
+}
+
+void CSavePagesDlg::DoDataExchange(CDataExchange* pDX)
+{
+	CMyDialog::DoDataExchange(pDX);
+	DDX_Text(pDX, IDC_PAGE, m_strPages);
+
+	if (!pDX->m_bSaveAndValidate)
+	{
+		CString strHint = FormatString(IDS_SAVE_PAGES_HINT, m_nPageCount);
+		DDX_Text(pDX, IDC_PAGE_COUNT, strHint);
+	}
+}
+
+void CSavePagesDlg::OnOK()
+{
+	UpdateData();
+
+	if (!ParsePageNumbers(m_strPages, m_nPageCount, m_pages))
+	{
+		AfxMessageBox(FormatString(IDS_INVALID_PAGE_NUMBERS, m_nPageCount), MB_ICONEXCLAMATION | MB_OK);
+		CEdit* pEdit = (CEdit*) GetDlgItem(IDC_PAGE);
+		pEdit->SetFocus();
+		pEdit->SetSel(0, -1);
+		return;
+	}
+
+	CMyDialog::OnOK();
+}

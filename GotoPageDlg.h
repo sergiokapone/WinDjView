@@ -51,3 +51,28 @@ protected:
 	afx_msg void OnUpdateDialogData();
 	DECLARE_MESSAGE_MAP()
 };
+
+
+// CSavePagesDlg dialog
+
+class CSavePagesDlg : public CMyDialog
+{
+	DECLARE_DYNAMIC(CSavePagesDlg)
+
+public:
+	CSavePagesDlg(const CString& strPages, int nPageCount, CWnd* pParent = NULL);
+
+// Dialog Data
+	enum { IDD = IDD_SAVE_PAGES };
+	CString m_strPages;
+	set<int> m_pages;
+
+// Overrides
+protected:
+	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
+	virtual void OnOK();
+
+// Implementation
+protected:
+	int m_nPageCount;
+};

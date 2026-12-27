@@ -20,6 +20,7 @@
 #define IDD_SETTINGS_DICT               115
 #define IDD_DOC_PROPERTIES              116
 #define IDD_CROP_PAGES                  117
+#define IDD_SAVE_PAGES                  118
 #define IDR_MAINFRAME                   128
 #define IDR_DjVuTYPE                    129
 #define IDR_POPUP                       130
@@ -206,6 +207,8 @@
 #define IDS_PAGE_METADATA               352
 #define IDS_EDITORS_FILTER              353
 #define IDS_SAVE_PAGES_DJVU             355
+#define IDS_SAVE_PAGES_HINT             356
+#define IDS_INVALID_PAGE_NUMBERS        357
 #define IDS_SELECT_EDITOR               354
 #define IDC_COMBO_PRINTER               1000
 #define IDC_COMBO_PAPER                 1001
@@ -501,13 +504,14 @@
 #define ID_ANNOTATION_ADD               33163
 #define ID_THUMBNAILS_SAVE_DJVU         33164
 #define ID_SAVE_PAGE_DJVU               33165
+#define ID_FILE_SAVE_PAGES              33166
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        351
-#define _APS_NEXT_COMMAND_VALUE         33166
+#define _APS_NEXT_COMMAND_VALUE         33167
 #define _APS_NEXT_CONTROL_VALUE         1152
 #define _APS_NEXT_SYMED_VALUE           117
 #endif

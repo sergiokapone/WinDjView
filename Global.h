@@ -83,6 +83,10 @@ void MakeANSIString(const CString& strText, string& result);
 CString MakeCString(const wstring& text);
 CString MakeCString(const GUTF8String& text);
 GUTF8String MakeUTF8String(const CString& strText);
+
+// Reads page numbers like "5, 12-20, 30-" (starting from 1, "30-" means up to
+// the last page) and returns zero-based pages. False if anything is wrong.
+bool ParsePageNumbers(const CString& strText, int nPageCount, set<int>& pages);
 GUTF8String MakeUTF8String(const wstring& strText);
 
 bool MoveToTrash(LPCTSTR lpszFileName);

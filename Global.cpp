@@ -195,6 +195,69 @@ bool MoveToTrash(LPCTSTR lpszFileName)
 
 // String conversion
 
+static bool ReadPageNumber(const CString& strText, int& i, int nPageCount, int& nPage)
+{
+	nPage = 0;
+	int nStart = i;
+	for (; i < strText.GetLength() && strText[i] >= '0' && strText[i] <= '9'; ++i)
+	{
+		nPage = 10*nPage + (strText[i] - '0');
+		if (nPage > nPageCount)
+			return false;
+	}
+	return i > nStart && nPage > 0;
+}
+
+static void SkipSpaces(const CString& strText, int& i)
+{
+	while (i < strText.GetLength() && (strText[i] <= ' ' || strText[i] == 0xA0))
+		++i;
+}
+
+bool ParsePageNumbers(const CString& strText, int nPageCount, set<int>& pages)
+{
+	pages.clear();
+	set<int> result;
+
+	int i = 0;
+	SkipSpaces(strText, i);
+	while (i < strText.GetLength())
+	{
+		int nFirst, nLast;
+		if (!ReadPageNumber(strText, i, nPageCount, nFirst))
+			return false;
+		nLast = nFirst;
+		SkipSpaces(strText, i);
+
+		// Hyphen, en dash or em dash
+		if (i < strText.GetLength() && (strText[i] == '-' || strText[i] == 0x2013 || strText[i] == 0x2014))
+		{
+			++i;
+			SkipSpaces(strText, i);
+			if (i == strText.GetLength() || strText[i] == ',' || strText[i] == ';')
+				nLast = nPageCount;
+			else if (!ReadPageNumber(strText, i, nPageCount, nLast))
+				return false;
+			SkipSpaces(strText, i);
+		}
+
+		if (nFirst > nLast)
+			swap(nFirst, nLast);
+		for (int nPage = nFirst; nPage <= nLast; ++nPage)
+			result.insert(nPage - 1);
+
+		// Numbers can be separated with spaces only
+		if (i < strText.GetLength() && (strText[i] == ',' || strText[i] == ';'))
+		{
+			++i;
+			SkipSpaces(strText, i);
+		}
+	}
+
+	pages.swap(result);
+	return !pages.empty();
+}
+
 GUTF8String MakeUTF8String(const CString& strText)
 {
 	LPCWSTR pszUnicodeText = strText;

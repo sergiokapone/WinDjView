@@ -513,6 +513,34 @@ static void Fuzz(const string& original, int nSeed)
 	DeleteFile(strFile);
 }
 
+static string PageNumbers(const wchar_t* text, int nPageCount = 40)
+{
+	set<int> pages;
+	pages.insert(1000);
+	if (!ParsePageNumbers(CString(text), nPageCount, pages))
+		return pages.empty() ? "error" : "error, but has pages";
+	ostringstream out;
+	for (set<int>::iterator it = pages.begin(); it != pages.end(); ++it)
+		out << *it << " ";
+	return out.str();
+}
+
+static void TestPageNumbers()
+{
+	CHECK(PageNumbers(L"5") == "4 ");
+	CHECK(PageNumbers(L" 5 , 12-14 ") == "4 11 12 13 ");
+	CHECK(PageNumbers(L"3;1 2") == "0 1 2 ");
+	CHECK(PageNumbers(L"7 - 5, 6") == "4 5 6 ");
+	CHECK(PageNumbers(L"2\x2013" L"3, 9\x2014" L"10") == "1 2 8 9 ");
+	CHECK(PageNumbers(L"38-") == "37 38 39 ");
+	CHECK(PageNumbers(L"39-, 1") == "0 38 39 ");
+	CHECK(PageNumbers(L"40,") == "39 ");
+	const wchar_t* wrong[] = { L"", L"  ", L"0", L"41", L"0-3", L"1-41", L"-3", L"a", L"1,,2",
+			L"1-2-3", L"1--2", L"99999999999999999999", L"4294967297", L"1.5", L"," };
+	for (size_t i = 0; i < sizeof(wrong)/sizeof(wrong[0]); ++i)
+		CHECK(PageNumbers(wrong[i]) == "error");
+}
+
 // Lines of the dump which describe one page, without its number and title
 static string PageDump(const string& dump, int nPage)
 {
@@ -676,6 +704,7 @@ int wmain(int argc, wchar_t** argv)
 		{ "Crop rotation", TestCropRotation },
 		{ "MMR overflow (CVE-2025-53367)", TestMMROverflow },
 		{ "Documents", TestDocuments },
+		{ "Page numbers", TestPageNumbers },
 		{ "Save pages", TestSavePages },
 		{ "Damaged documents", TestDamagedDocuments },
 		{ "Truncated documents", TestTruncatedDocuments },

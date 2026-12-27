@@ -231,6 +231,7 @@ BEGIN_MESSAGE_MAP(CDjVuView, CMyScrollView)
 	ON_COMMAND(ID_PAGE_INFORMATION, OnPageInformation)
 	ON_COMMAND_RANGE(ID_EXPORT_PAGE, ID_EXPORT_SELECTION, OnExportPage)
 	ON_COMMAND(ID_SAVE_PAGE_DJVU, OnSavePageAsDjVu)
+	ON_COMMAND(ID_FILE_SAVE_PAGES, OnFileSavePages)
 	ON_UPDATE_COMMAND_UI(ID_EXPORT_SELECTION, OnUpdateExportSelection)
 	ON_COMMAND_RANGE(ID_MODE_DRAG, ID_MODE_ZOOM_RECT, OnChangeMode)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_MODE_DRAG, ID_MODE_ZOOM_RECT, OnUpdateMode)
@@ -8362,6 +8363,19 @@ void CDjVuView::OnSavePageAsDjVu()
 	set<int> pages;
 	pages.insert(m_nClickedPage);
 	SavePagesAsDjVu(pages);
+}
+
+void CDjVuView::OnFileSavePages()
+{
+	// Suggest the pages which are visible now
+	set<int> pages;
+	pages.insert(m_nPage);
+	if (GetCurrentFacingPage() != -1)
+		pages.insert(GetCurrentFacingPage());
+
+	CSavePagesDlg dlg(FormatRange(pages), m_nPageCount);
+	if (dlg.DoModal() == IDOK)
+		SavePagesAsDjVu(dlg.m_pages);
 }
 
 void CDjVuView::SavePagesAsDjVu(const set<int>& pages)
