@@ -397,8 +397,9 @@ void CTextLayerView::BeginEdit()
 	CSize szViewport = GetViewportSize();
 	rcEdit.left = max(0, min(rcEdit.left, szViewport.cx - 120));
 	rcEdit.right = szViewport.cx - 2;
-	rcEdit.InflateRect(0, 1);
-	if (!m_edit.Create(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, rcEdit, this, 1))
+	rcEdit.bottom += 2;
+	// Long lines are wrapped, as in the tree
+	if (!m_edit.Create(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL, rcEdit, this, 1))
 		return;
 
 	m_edit.SetFont(&m_font);
@@ -414,6 +415,7 @@ void CTextLayerView::EndEdit(bool bSave, int nNext)
 
 	CString strText;
 	m_edit.GetWindowText(strText);
+	strText.Replace(_T("\r\n"), _T(" "));
 	bool bHadFocus = (::GetFocus() == m_edit.m_hWnd);
 	HWND hWndEdit = m_edit.Detach();
 	::DestroyWindow(hWndEdit);
