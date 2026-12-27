@@ -558,6 +558,14 @@ static void TestFilterNames()
 	CHECK(FilterNames(_T("A")) == "");
 	CHECK(FilterNames(_T("||")) == "");
 	CHECK(FilterNames(_T("")) == "");
+	CHECK(AddFileType(_T("A|*.a|B|*.b||"), _T("C (*.c)|*.c|D|*.d||")) == _T("A|*.a|B|*.b|C (*.c)|*.c||"));
+	CHECK(AddFileType(_T("A|*.a||"), _T("C")) == _T("A|*.a||"));
+
+	CHECK(FillFileTemplate(_T("C:\\a#b\\doc_####.djvu"), _T("1-3")) == _T("C:\\a#b\\doc_1-3.djvu"));
+	CHECK(FillFileTemplate(_T("C:\\x\\doc_####.png"), _T("5")) == _T("C:\\x\\doc_5.djvu"));
+	CHECK(FillFileTemplate(_T("C:\\x\\####"), _T("5")) == _T("C:\\x\\5.djvu"));
+	CHECK(FillFileTemplate(_T("C:\\x.y\\Vol. 2"), _T("5")) == _T("C:\\x.y\\Vol. 2.djvu"));
+	CHECK(FillFileTemplate(_T("my.DJVU"), _T("5")) == _T("my.DJVU"));
 
 	// The list of formats in the "Save Pages" dialog relies on the order of
 	// file types in the resources: DjVu first, images as in CDIB::ImageFormat

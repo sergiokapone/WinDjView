@@ -214,6 +214,52 @@ static void SkipSpaces(const CString& strText, int& i)
 		++i;
 }
 
+CString AddFileType(const CString& strFilter, const CString& strOther)
+{
+	int nEnd = strOther.Find('|');
+	nEnd = (nEnd == -1 ? -1 : strOther.Find('|', nEnd + 1));
+	if (nEnd == -1)
+		return strFilter;
+
+	CString strResult = strFilter;
+	strResult.TrimRight('|');
+	return strResult + _T("|") + strOther.Left(nEnd) + _T("||");
+}
+
+CString FillFileTemplate(const CString& strPathName, const CString& strText)
+{
+	int nName = max(strPathName.ReverseFind('\\'), strPathName.ReverseFind('/')) + 1;
+	CString strPath = strPathName.Left(nName), strName = strPathName.Mid(nName);
+
+	CString strExt;
+	int nDot = strName.ReverseFind('.');
+	if (nDot != -1)
+		strExt = strName.Mid(nDot + 1).MakeLower();
+	static const TCHAR* pszImages[] = { _T("bmp"), _T("png"), _T("gif"), _T("tif"), _T("tiff"), _T("jpg"), _T("jpeg") };
+	for (int i = 0; i < sizeof(pszImages)/sizeof(pszImages[0]); ++i)
+	{
+		if (strExt == pszImages[i])
+		{
+			strName = strName.Left(nDot);
+			strExt.Empty();
+			break;
+		}
+	}
+
+	int nEnd = strName.ReverseFind('#') + 1;
+	if (nEnd > 0)
+	{
+		int nStart = nEnd;
+		while (nStart > 0 && strName[nStart - 1] == '#')
+			--nStart;
+		strName = strName.Left(nStart) + strText + strName.Mid(nEnd);
+	}
+
+	if (strExt != _T("djvu") && strExt != _T("djv"))
+		strName += _T(".djvu");
+	return strPath + strName;
+}
+
 vector<CString> GetFilterNames(const CString& strFilter)
 {
 	vector<CString> names;

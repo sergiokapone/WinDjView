@@ -90,6 +90,10 @@ bool ParsePageNumbers(const CString& strText, int nPageCount, set<int>& pages);
 
 // Names of the file types from a file dialog filter "Name|*.ext|Name|*.ext||"
 vector<CString> GetFilterNames(const CString& strFilter);
+// Adds the first file type of the other filter to the end
+CString AddFileType(const CString& strFilter, const CString& strOther);
+// Replaces "####" in the file name, and sets the extension of DjVu documents
+CString FillFileTemplate(const CString& strPathName, const CString& strText);
 GUTF8String MakeUTF8String(const wstring& strText);
 
 bool MoveToTrash(LPCTSTR lpszFileName);

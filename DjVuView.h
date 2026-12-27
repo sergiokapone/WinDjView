@@ -394,6 +394,8 @@ protected:
 	static unsigned int __stdcall ExportThreadProc(void* pvData);
 	void ExportPages(const set<int>& pages);
 	void SavePagesAsDjVu(const set<int>& pages);
+	void WritePagesAsDjVu(const CString& strFileName, const set<int>& pages);
+	static CString GetRangeName(const set<int>& pages);
 	afx_msg void OnSavePageAsDjVu();
 	afx_msg void OnFileSavePages();
 	void DoExportPage(int nPage, bool bCrop = false, GRect rect = GRect());

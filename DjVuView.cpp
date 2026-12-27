@@ -4979,6 +4979,13 @@ void CDjVuView::DoExportPage(int nPage, bool bCrop, GRect rect)
 	CString strFileName = FormatString(GetDocument()->GetTitle()+_T("_%04d%s"), nPage + 1, bCrop ? _T("-sel") : _T(""));
 
 	CString strFilter = LoadString(Gdip::IsLoaded() ? IDS_IMAGE_FILTER : IDS_BMP_FILTER);
+	DWORD nDjVuIndex = 0;
+	if (!bCrop)
+	{
+		// A whole page can be also saved as DjVu
+		strFilter = AddFileType(strFilter, LoadString(IDS_DJVU_FILTER));
+		nDjVuIndex = (DWORD) GetFilterNames(strFilter).size();
+	}
 	CMyFileDialog dlg(false, _T("png"), strFileName, OFN_OVERWRITEPROMPT |
 		OFN_HIDEREADONLY | OFN_NOREADONLYRETURN | OFN_PATHMUSTEXIST, strFilter);
 
@@ -4995,6 +5002,14 @@ void CDjVuView::DoExportPage(int nPage, bool bCrop, GRect rect)
 	CWaitCursor wait;
 
 	CString strPathName = dlg.GetPathName();
+	if (nDjVuIndex != 0 && dlg.m_ofn.nFilterIndex == nDjVuIndex)
+	{
+		set<int> pages;
+		pages.insert(nPage);
+		WritePagesAsDjVu(strPathName, pages);
+		return;
+	}
+
 	CDIB::ImageFormat nFormat = (CDIB::ImageFormat) dlg.m_ofn.nFilterIndex;
 	theApp.GetAppSettings()->nImageFormat = nFormat;
 
@@ -5242,7 +5257,8 @@ void CDjVuView::ExportPages(const set<int>& pages)
 
 	CString strFileName = GetDocument()->GetTitle() + _T("_####");
 
-	CString strFilter = LoadString(Gdip::IsLoaded() ? IDS_IMAGE_FILTER : IDS_BMP_FILTER);
+	CString strFilter = AddFileType(LoadString(Gdip::IsLoaded() ? IDS_IMAGE_FILTER : IDS_BMP_FILTER),
+			LoadString(IDS_DJVU_FILTER));
 	CMyFileDialog dlg(false, _T("png"), strFileName,
 		OFN_HIDEREADONLY | OFN_NOREADONLYRETURN | OFN_PATHMUSTEXIST, strFilter);
 
@@ -5255,6 +5271,16 @@ void CDjVuView::ExportPages(const set<int>& pages)
 	SetFocus();
 	if (nResult != IDOK)
 		return;
+
+	if (dlg.m_ofn.nFilterIndex == GetFilterNames(strFilter).size())
+	{
+		// All pages go to one document
+		CString strPathName = FillFileTemplate(dlg.GetPathName(), GetRangeName(pages));
+		if (!PathFileExists(strPathName)
+				|| AfxMessageBox(IDS_EXPORT_PROMPT_OVERWRITE, MB_ICONEXCLAMATION | MB_YESNO) == IDYES)
+			WritePagesAsDjVu(strPathName, pages);
+		return;
+	}
 
 	ExportData data(pages);
 	data.pView = this;
@@ -8481,10 +8507,7 @@ void CDjVuView::SavePagesAsDjVu(const set<int>& pages)
 	if (pages.empty())
 		return;
 
-	CString strRange = FormatRange(pages);
-	if (strRange.GetLength() > 40)
-		strRange = FormatString(_T("%d-%d"), *pages.begin() + 1, *pages.rbegin() + 1);
-	CString strFileName = GetDocument()->GetTitle() + _T("_") + strRange;
+	CString strFileName = GetDocument()->GetTitle() + _T("_") + GetRangeName(pages);
 
 	CMyFileDialog dlg(false, _T("djvu"), strFileName, OFN_OVERWRITEPROMPT |
 		OFN_HIDEREADONLY | OFN_NOREADONLYRETURN | OFN_PATHMUSTEXIST,
@@ -8498,8 +8521,20 @@ void CDjVuView::SavePagesAsDjVu(const set<int>& pages)
 	if (nResult != IDOK)
 		return;
 
+	WritePagesAsDjVu(dlg.GetPathName(), pages);
+}
+
+CString CDjVuView::GetRangeName(const set<int>& pages)
+{
+	CString strRange = FormatRange(pages);
+	if (strRange.GetLength() > 40)
+		strRange = FormatString(_T("%d-%d"), *pages.begin() + 1, *pages.rbegin() + 1);
+	return strRange;
+}
+
+void CDjVuView::WritePagesAsDjVu(const CString& strFileName, const set<int>& pages)
+{
 	CWaitCursor wait;
-	strFileName = dlg.GetPathName();
 	if (AfxComparePath(strFileName, m_pSource->GetFileName()))
 	{
 		AfxMessageBox(IDS_CANNOT_SAVE_TO_ORIG, MB_ICONERROR | MB_OK);

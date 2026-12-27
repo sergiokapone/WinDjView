@@ -1418,7 +1418,7 @@ BEGIN
     ID_VIEW_TAB_BAR         "Show or hide the tab bar\nTab Bar"
     ID_THUMBNAILS_PRINT     "Print selected pages"
     ID_THUMBNAILS_SAVE_DJVU "Save selected pages with their text to a new DjVu document"
-    ID_THUMBNAILS_EXPORT    "Export selected pages to image files"
+    ID_THUMBNAILS_EXPORT    "Export selected pages to image files or to a DjVu document"
     ID_SELECT_ALL           "Select text in all pages\nSelect All"
 END
 
@@ -1446,7 +1446,7 @@ BEGIN
     ID_RED_LINE_CURSOR      "Red line follows the cursor\nFollow the Cursor"
     ID_RED_LINE_CLICK       "Red line is fixed on mouse click\nFix On Click"
     ID_SET_PAGES_COLOR      "Parameters of this annotation will be applied for ""Change color of the pages"" mode"
-    ID_EXPORT_ALL_PAGES     "Export all pages to image files"
+    ID_EXPORT_ALL_PAGES     "Export all pages to image files or to a DjVu document"
     ID_FILE_DELETE          "Remove the current document into recycle bin"
     ID_FILE_RELOAD          "Reload this document"
     ID_MOUSE_POS            "  %d x %d  "
@@ -1529,7 +1529,7 @@ BEGIN
     ID_PAGE_INFORMATION     "Display page information"
     ID_FILE_SETTINGS        "Change application settings\nSettings"
     ID_SAVE_PAGE_DJVU       "Save this page with its text to a new DjVu document"
-    ID_EXPORT_PAGE          "Export this page to an image file"
+    ID_EXPORT_PAGE          "Export this page to an image file or to a DjVu document"
     ID_EXPORT_SELECTION     "Export selected part of the page to an image file"
     ID_VIEW_BACK            "Go to previous view\nPrevious View"
 END
