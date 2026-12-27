@@ -19,6 +19,7 @@
 #include "stdafx.h"
 #include "WinDjView.h"
 #include "GotoPageDlg.h"
+#include "MyGdiPlus.h"
 
 #ifdef _DEBUG
 #define new DEBUG_NEW
@@ -107,13 +108,15 @@ void CGotoPageDlg::OnOK()
 IMPLEMENT_DYNAMIC(CSavePagesDlg, CMyDialog)
 
 CSavePagesDlg::CSavePagesDlg(const CString& strPages, int nPageCount, CWnd* pParent)
-	: CMyDialog(CSavePagesDlg::IDD, pParent), m_strPages(strPages), m_nPageCount(nPageCount)
+	: CMyDialog(CSavePagesDlg::IDD, pParent), m_strPages(strPages), m_nImageFormat(0),
+	  m_nPageCount(nPageCount)
 {
 }
 
 void CSavePagesDlg::DoDataExchange(CDataExchange* pDX)
 {
 	CMyDialog::DoDataExchange(pDX);
+	DDX_Control(pDX, IDC_SAVE_FORMAT, m_cboFormat);
 	DDX_Text(pDX, IDC_PAGE, m_strPages);
 
 	if (!pDX->m_bSaveAndValidate)
@@ -123,9 +126,26 @@ void CSavePagesDlg::DoDataExchange(CDataExchange* pDX)
 	}
 }
 
+BOOL CSavePagesDlg::OnInitDialog()
+{
+	CMyDialog::OnInitDialog();
+
+	// Image formats have the same order as in CDIB::ImageFormat. The last
+	// type in the DjVu filter is "All files", and it may be in the BMP one.
+	m_cboFormat.AddString(GetFilterNames(LoadString(IDS_DJVU_FILTER))[0]);
+	vector<CString> images = GetFilterNames(LoadString(Gdip::IsLoaded() ? IDS_IMAGE_FILTER : IDS_BMP_FILTER));
+	size_t nCount = (Gdip::IsLoaded() ? images.size() : 1);
+	for (size_t i = 0; i < nCount; ++i)
+		m_cboFormat.AddString(images[i]);
+	m_cboFormat.SetCurSel(m_nImageFormat);
+
+	return true;
+}
+
 void CSavePagesDlg::OnOK()
 {
 	UpdateData();
+	m_nImageFormat = max(0, m_cboFormat.GetCurSel());
 
 	if (!ParsePageNumbers(m_strPages, m_nPageCount, m_pages))
 	{

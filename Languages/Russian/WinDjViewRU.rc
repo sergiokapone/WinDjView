@@ -221,7 +221,7 @@ BEGIN
         MENUITEM "Со&хранить сеанс...",         ID_FILE_SAVE_SESSION
         MENUITEM "Откр&ыть последние документы", ID_FILE_OPEN_LAST_SESSION
         MENUITEM "&Сохранить копию как...\tCtrl+S", ID_FILE_SAVE_COPY_AS
-        MENUITEM "Сохранить стра&ницы в DjVu...", ID_FILE_SAVE_PAGES
+        MENUITEM "Сохранить стра&ницы...",      ID_FILE_SAVE_PAGES
         MENUITEM "Редактировать документ...",   ID_FILE_EDIT_DOC
         MENUITEM "&Закрыть\tCtrl+W",            ID_FILE_CLOSE
         MENUITEM SEPARATOR
@@ -674,16 +674,18 @@ BEGIN
     ICON            IDR_MAINFRAME,IDC_STATIC,7,7,21,20
 END
 
-IDD_SAVE_PAGES DIALOGEX 0, 0, 190, 62
+IDD_SAVE_PAGES DIALOGEX 0, 0, 190, 82
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "Сохранить страницы в DjVu"
+CAPTION "Сохранить страницы"
 FONT 8, "MS Shell Dlg", 0, 0, 0xCC
 BEGIN
     LTEXT           "&Страницы:",IDC_STATIC,7,7,40,12,SS_CENTERIMAGE
     EDITTEXT        IDC_PAGE,49,7,134,12,ES_AUTOHSCROLL
     LTEXT           "",IDC_PAGE_COUNT,49,23,134,10
-    DEFPUSHBUTTON   "OK",IDOK,79,41,50,14
-    PUSHBUTTON      "Отмена",IDCANCEL,133,41,50,14
+    LTEXT           "&Формат:",IDC_STATIC,7,39,40,12,SS_CENTERIMAGE
+    COMBOBOX        IDC_SAVE_FORMAT,49,39,134,100,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "OK",IDOK,79,61,50,14
+    PUSHBUTTON      "Отмена",IDCANCEL,133,61,50,14
 END
 
 IDD_GOTO_PAGE DIALOGEX 0, 0, 127, 48
@@ -1277,7 +1279,7 @@ BEGIN
     ID_FILE_PRINT_SETUP     "Change the printer and printing options\nPrint Setup"
     ID_FILE_PRINT           "Печать текущего документа\nПечать"
     ID_FILE_PRINT_PREVIEW   "Display full pages\nPrint Preview"
-    ID_FILE_SAVE_PAGES      "Сохранить страницы с указанными номерами вместе с текстом в новый документ DjVu"
+    ID_FILE_SAVE_PAGES      "Сохранить страницы с указанными номерами в новый документ DjVu или в графические файлы"
     ID_FILE_SAVE_COPY_AS    "Сохранить копию файла"
 END
 

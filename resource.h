@@ -365,6 +365,7 @@
 #define IDC_CUSTOM_ZOOM_LEVELS          1152
 #define IDC_FIND_CONTENT_TITLE          1153
 #define IDC_STATIC_PATH                 1154
+#define IDC_SAVE_FORMAT                 1155
 #define ID_VIEW_NEXTPAGE                32771
 #define ID_VIEW_PREVIOUSPAGE            32772
 #define ID_VIEW_NEXTPAGE_SHORTCUT       32773
@@ -512,7 +513,7 @@
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        351
 #define _APS_NEXT_COMMAND_VALUE         33167
-#define _APS_NEXT_CONTROL_VALUE         1152
+#define _APS_NEXT_CONTROL_VALUE         1156
 #define _APS_NEXT_SYMED_VALUE           117
 #endif
 #endif

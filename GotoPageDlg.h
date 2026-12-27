@@ -66,13 +66,16 @@ public:
 	enum { IDD = IDD_SAVE_PAGES };
 	CString m_strPages;
 	set<int> m_pages;
+	int m_nImageFormat;  // CDIB::ImageFormat or 0 to save as DjVu
 
 // Overrides
 protected:
 	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
+	virtual BOOL OnInitDialog();
 	virtual void OnOK();
 
 // Implementation
 protected:
 	int m_nPageCount;
+	CComboBox m_cboFormat;
 };

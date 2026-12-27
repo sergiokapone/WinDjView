@@ -87,6 +87,9 @@ GUTF8String MakeUTF8String(const CString& strText);
 // Reads page numbers like "5, 12-20, 30-" (starting from 1, "30-" means up to
 // the last page) and returns zero-based pages. False if anything is wrong.
 bool ParsePageNumbers(const CString& strText, int nPageCount, set<int>& pages);
+
+// Names of the file types from a file dialog filter "Name|*.ext|Name|*.ext||"
+vector<CString> GetFilterNames(const CString& strFilter);
 GUTF8String MakeUTF8String(const wstring& strText);
 
 bool MoveToTrash(LPCTSTR lpszFileName);

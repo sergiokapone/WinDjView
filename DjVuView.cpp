@@ -5121,10 +5121,9 @@ unsigned int __stdcall CDjVuView::ExportThreadProc(void* pvData)
 		if (pBitmap != NULL && pBitmap->m_hObject != NULL)
 		{
 			CDIB* pNewBitmap = pBitmap->ReduceColors();
-			if (pNewBitmap != NULL && pNewBitmap->m_hObject != NULL)
-				bSuccess = pNewBitmap->Save(strPathName, data.nFormat);
-			else
-				bSuccess = pBitmap->Save(strPathName, data.nFormat);
+			CDIB* pSaved = (pNewBitmap != NULL && pNewBitmap->m_hObject != NULL ? pNewBitmap : pBitmap);
+			if (!pSaved->Save(strPathName, data.nFormat))
+				bSuccess = false;
 			delete pNewBitmap;
 		}
 		else
@@ -8374,8 +8373,18 @@ void CDjVuView::OnFileSavePages()
 		pages.insert(GetCurrentFacingPage());
 
 	CSavePagesDlg dlg(FormatRange(pages), m_nPageCount);
-	if (dlg.DoModal() == IDOK)
+	if (dlg.DoModal() != IDOK)
+		return;
+
+	if (dlg.m_nImageFormat == 0)
+	{
 		SavePagesAsDjVu(dlg.m_pages);
+	}
+	else
+	{
+		theApp.GetAppSettings()->nImageFormat = dlg.m_nImageFormat;
+		ExportPages(dlg.m_pages);
+	}
 }
 
 void CDjVuView::SavePagesAsDjVu(const set<int>& pages)

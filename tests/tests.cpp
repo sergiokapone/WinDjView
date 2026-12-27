@@ -541,6 +541,51 @@ static void TestPageNumbers()
 		CHECK(PageNumbers(wrong[i]) == "error");
 }
 
+static string FilterNames(const CString& strFilter)
+{
+	vector<CString> names = GetFilterNames(strFilter);
+	string result;
+	for (size_t i = 0; i < names.size(); ++i)
+		result += A(names[i]) + ";";
+	return result;
+}
+
+static void TestFilterNames()
+{
+	CHECK(FilterNames(_T("A (*.a)|*.a|B|*.b;*.c||")) == "A (*.a);B;");
+	CHECK(FilterNames(_T("A|*.a")) == "A;");
+	CHECK(FilterNames(_T("A")) == "");
+	CHECK(FilterNames(_T("||")) == "");
+	CHECK(FilterNames(_T("")) == "");
+
+	// The list of formats in the "Save Pages" dialog relies on the order of
+	// file types in the resources: DjVu first, images as in CDIB::ImageFormat
+	static const char* files[] = { "..\\WinDjView.rc", "..\\Languages\\Russian\\WinDjViewRU.rc" };
+	static const TCHAR* masks[] = { _T("(*.bmp)"), _T("(*.png)"), _T("(*.gif)"), _T("(*.tif;"), _T("(*.jpg;") };
+	for (int i = 0; i < 2; ++i)
+	{
+		ifstream in(files[i], ios::binary);
+		string line, image, djvu;
+		while (getline(in, line))
+		{
+			size_t nStart = line.find('"'), nEnd = line.rfind('"');
+			if (nStart == string::npos || nEnd <= nStart)
+				continue;
+			string value = line.substr(nStart + 1, nEnd - nStart - 1);
+			if (line.find("    IDS_IMAGE_FILTER ") == 0)
+				image = value;
+			else if (line.find("    IDS_DJVU_FILTER ") == 0)
+				djvu = value;
+		}
+		vector<CString> names = GetFilterNames(CString(image.c_str()));
+		CHECK(names.size() == 5);
+		for (size_t j = 0; j < names.size() && j < 5; ++j)
+			CHECK(names[j].Find(masks[j]) != -1);
+		names = GetFilterNames(CString(djvu.c_str()));
+		CHECK(!names.empty() && names[0].Find(_T("(*.djvu)")) != -1);
+	}
+}
+
 // Lines of the dump which describe one page, without its number and title
 static string PageDump(const string& dump, int nPage)
 {
@@ -705,6 +750,7 @@ int wmain(int argc, wchar_t** argv)
 		{ "MMR overflow (CVE-2025-53367)", TestMMROverflow },
 		{ "Documents", TestDocuments },
 		{ "Page numbers", TestPageNumbers },
+		{ "Filter names", TestFilterNames },
 		{ "Save pages", TestSavePages },
 		{ "Damaged documents", TestDamagedDocuments },
 		{ "Truncated documents", TestTruncatedDocuments },

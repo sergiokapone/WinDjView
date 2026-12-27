@@ -214,6 +214,26 @@ static void SkipSpaces(const CString& strText, int& i)
 		++i;
 }
 
+vector<CString> GetFilterNames(const CString& strFilter)
+{
+	vector<CString> names;
+	int nStart = 0;
+	while (nStart < strFilter.GetLength() && strFilter[nStart] != '|')
+	{
+		int nEnd = strFilter.Find('|', nStart);
+		if (nEnd == -1)
+			break;
+		names.push_back(strFilter.Mid(nStart, nEnd - nStart));
+
+		// Skip the mask
+		nStart = strFilter.Find('|', nEnd + 1);
+		if (nStart == -1)
+			break;
+		++nStart;
+	}
+	return names;
+}
+
 bool ParsePageNumbers(const CString& strText, int nPageCount, set<int>& pages)
 {
 	pages.clear();
