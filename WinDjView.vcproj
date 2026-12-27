@@ -435,6 +435,10 @@
 				>
 			</File>
 			<File
+				RelativePath=".\Session.cpp"
+				>
+			</File>
+			<File
 				RelativePath="DjVuDoc.cpp"
 				>
 			</File>
@@ -687,6 +691,10 @@
 			</File>
 			<File
 				RelativePath=".\DarkMode.h"
+				>
+			</File>
+			<File
+				RelativePath=".\Session.h"
 				>
 			</File>
 			<File

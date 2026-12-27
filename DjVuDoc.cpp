@@ -27,6 +27,7 @@
 #include "InstallDicDlg.h"
 #include "DocPropertiesDlg.h"
 #include "XMLParser.h"
+#include "Session.h"
 #include "TabbedMDIWnd.h"
 
 #ifdef _DEBUG
@@ -459,15 +460,8 @@ void CDjVuDoc::OnFileOpenSession()
 		AfxMessageBox(IDS_CANNOT_OPEN_SESSION, MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
-	int nLength = static_cast<int>(file.GetLength());
-	vector<char> data(nLength);
-	file.Read(&data[0], nLength);
-	file.Close();
-
-	string str(data.begin(), data.end());
-	stringstream in(str);
 	XMLParser parser;
-	if (!parser.Parse(in))
+	if (!parser.Parse(file))
 	{
 		AfxMessageBox(IDS_CANNOT_READ_SESSION, MB_OK | MB_ICONEXCLAMATION);
 		return;
@@ -475,21 +469,10 @@ void CDjVuDoc::OnFileOpenSession()
 	if (!bShiftPressed)
 		GetDjVuView()->GetMainFrame()->CloseAllMDIChilds();
 
-	XMLNode* node = parser.GetRoot();
-	list<XMLNode>::const_iterator it;
-	for (it = node->childElements.begin(); it != node->childElements.end(); ++it)
-	{
-		const XMLNode& child = *it;
-		if (child.tagName == _T("file"))
-		{
-			map<wstring, wstring>::const_iterator it2 = child.attributes.begin();
-			if (it2->first == _T("path"))
-			{
-				CString path = MakeCString(it2->second);
-				theApp.OpenDocumentFile(path);
-			}
-		}
-	}
+	vector<CString> files;
+	ReadSessionFiles(*parser.GetRoot(), files);
+	for (size_t i = 0; i < files.size(); ++i)
+		theApp.OpenDocumentFile(files[i]);
 }
 
 void CDjVuDoc::OnFileOpenLastSession()
@@ -519,15 +502,14 @@ void CDjVuDoc::OnFileSaveSession()
 	CWaitCursor wait;
 
 	strPathName = dlg.GetPathName();
-	GUTF8String strXML = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<session>\n";
-
+	vector<CString> files;
 	for (CDjViewApp::DocIterator it; it; ++it)
 	{
 		CDocument *pDoc = *it;
-		GUTF8String str = MakeUTF8String(pDoc->GetPathName());
-		strXML += "<file path=\"" + str + "\" />\n";
+		files.push_back(pDoc->GetPathName());
 	}
-		strXML += "</session>";
+	GUTF8String strXML = MakeSessionXML(files);
+
 	// Convert line endings.
 	stringstream out;
 	out << (const char*)strXML;
@@ -582,15 +564,8 @@ void CDjVuDoc::OnFileImportBookmarks()
 		AfxMessageBox(IDS_CANNOT_OPEN_BOOKMARKS, MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
-	int nLength = static_cast<int>(file.GetLength());
-	vector<char> data(nLength);
-	file.Read(&data[0], nLength);
-	file.Close();
-
-	string str(data.begin(), data.end());
-	stringstream in(str);
 	XMLParser parser;
-	if (!parser.Parse(in))
+	if (!parser.Parse(file))
 	{
 		AfxMessageBox(IDS_CANNOT_READ_BOOKMARKS, MB_OK | MB_ICONEXCLAMATION);
 		return;

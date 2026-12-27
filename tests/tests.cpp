@@ -1,0 +1,576 @@
+//	WinDjView core tests: everything here runs without the GUI.
+//
+//	tests.exe                       run all tests (from the tests folder)
+//	tests.exe --dump a.djvu ...     print what is decoded from the files
+//	tests.exe --fuzz a.djvu from to decode copies damaged with these seeds
+
+#include "stdafx.h"
+#include "DjVuSource.h"
+#include "XMLParser.h"
+#include "Session.h"
+#include "libdjvu/MMRDecoder.h"
+#include "libdjvu/JB2Image.h"
+#include <cstdio>
+#include <fstream>
+
+static int g_nChecks = 0, g_nFailed = 0;
+
+#define CHECK(cond) do { ++g_nChecks; if (!(cond)) { ++g_nFailed; \
+	printf("  FAILED %s:%d: %s\n", __FILE__, __LINE__, #cond); } } while (0)
+
+struct TestApp : public IApplication
+{
+	TestApp() : bCrop(false) {}
+	virtual bool LoadDocSettings(const CString&, DocSettings*) { return false; }
+	virtual bool GetCropPages() { return bCrop; }
+	virtual DictionaryInfo* GetDictionaryInfo(const CString&, bool) { return NULL; }
+	virtual void ReportFatalError() { printf("  FATAL ERROR reported\n"); ++g_nFailed; }
+	bool bCrop;
+};
+static TestApp g_app;
+
+static bool Parse(XMLParser& parser, const char* text)
+{
+	stringstream in(text);
+	return parser.Parse(in);
+}
+
+static wstring Attr(const char* text)
+{
+	XMLParser parser;
+	wstring value;
+	if (!Parse(parser, text) || !parser.GetRoot()->GetAttribute(_T("a"), value))
+		return L"<error>";
+	return value;
+}
+
+static CString Md5(const void* data, size_t len) { return MD5(data, len).ToString(); }
+
+static CString TempFile(const char* contents, size_t len)
+{
+	TCHAR dir[MAX_PATH], name[MAX_PATH];
+	GetTempPath(MAX_PATH, dir);
+	GetTempFileName(dir, _T("wdv"), 0, name);
+	FILE* f = _tfopen(name, _T("wb"));
+	fwrite(contents, 1, len, f);
+	fclose(f);
+	return name;
+}
+
+// ---------------------------------------------------------------- XML
+
+static void TestXMLReferences()
+{
+	CHECK(Attr("<t a=\"&#xA0;&#xff;&#x1F;\"/>") == L"<error>");	// 0x1F is not allowed
+	CHECK(Attr("<t a=\"&#xA0;&#xff;&#x41;\"/>") == L"\xA0\xFF" L"A");
+	CHECK(Attr("<t a=\"&#1078;\"/>") == L"\x436");
+	CHECK(Attr("<t a=\"&#x1F600;\"/>") == L"\xD83D\xDE00");
+	CHECK(Attr("<t a=\"&lt;&gt;&amp;&quot;&apos;\"/>") == L"<>&\"'");
+	CHECK(Attr("<t a=\"&#zz;\"/>") == L"<error>");
+}
+
+static void TestXMLUnescapedAmpersand()
+{
+	// Written by the versions which did not escape paths
+	CHECK(Attr("<t a=\"D:\\R&D\\a.djvu\"/>") == L"D:\\R&D\\a.djvu");
+	CHECK(Attr("<t a=\"a & b\"/>") == L"a & b");
+	CHECK(Attr("<t a=\"&\"/>") == L"&");
+	CHECK(Attr("<t a=\"&am\"/>") == L"&am");
+	CHECK(Attr("<t a=\"&l;\"/>") == L"&l;");
+	CHECK(Attr("<t a=\"&\xD0\xB6\"/>") == L"&\x436");
+}
+
+static void TestXMLStructure()
+{
+	XMLParser p;
+	CHECK(Parse(p, "<?xml version=\"1.0\"?>\r\n<!-- c --><r><x n=\"-5\"/>t&amp;<y><z/></y></r>\n<!-- e -->"));
+	CHECK(p.GetRoot() != NULL && p.GetRoot()->tagName == L"r");
+	CHECK(p.GetRoot()->childElements.size() == 3 && p.GetRoot()->text == L"t&");
+	int n = 0;
+	CHECK(p.GetRoot()->childElements.front().GetIntAttribute(_T("n"), n) && n == -5);
+
+	const char* bad[] = { "", " ", "<", "<a", "<a>", "<a></b>", "<a b=c/>", "<a b=\"1\"c=\"2\"/>",
+		"<a b=\"<\"/>", "<a/><b/>", "<a/>x", "<!-- a", "<a b=\"\xFF\"/>", "<a>&#x;</a>", "<a b=\"&", "<a b=\"x" };
+	for (size_t i = 0; i < sizeof(bad)/sizeof(bad[0]); ++i)
+	{
+		XMLParser q;
+		CHECK(!Parse(q, bad[i]));
+		CHECK(q.GetRoot() == NULL);
+	}
+}
+
+static void TestXMLFile()
+{
+	const char* xml = "<r a=\"1\"/>";
+	CString strFile = TempFile(xml, strlen(xml)), strEmpty = TempFile("", 0);
+	{
+		CFile file(strFile, CFile::modeRead), empty(strEmpty, CFile::modeRead);
+		XMLParser p, q;
+		CHECK(p.Parse(file) && p.GetRoot()->tagName == L"r");
+		CHECK(!q.Parse(empty));
+	}
+	DeleteFile(strFile);
+	DeleteFile(strEmpty);
+}
+
+// ---------------------------------------------------------------- settings
+
+static bool Reload(const DocSettings& from, DocSettings& to, bool bContentOnly = false)
+{
+	XMLParser p;
+	if (!Parse(p, (const char*) from.GetXML(bContentOnly)))
+		return false;
+	to.Load(*p.GetRoot());
+	return true;
+}
+
+static void TestSettingsPath()
+{
+	const wchar_t* paths[] = { L"D:\\R&D\\a.djvu", L"D:\\&lt;\\a.djvu", L"D:\\it's\\a.djvu",
+		L"D:\\\x41A\x43D\x438\x433\x438\\\x457.djvu", L"D:\\100%d\\a.djvu", L"" };
+	for (size_t i = 0; i < sizeof(paths)/sizeof(paths[0]); ++i)
+	{
+		DocSettings a, b;
+		a.strLastKnownLocation = paths[i];
+		a.nPage = 12;
+		a.bookmarks.push_back(Bookmark());
+		CHECK(Reload(a, b));
+		CHECK(b.strAttrLastKnownLocation == paths[i]);
+		CHECK(b.nPage == 12 && b.bookmarks.size() == 1);
+	}
+}
+
+static void TestSettingsRoundTrip()
+{
+	DocSettings a, b;
+	a.nPage = 3; a.ptOffset = CPoint(-4, 17); a.nZoomType = -1; a.fZoom = 133.25;
+	a.nLayout = 2; a.bFirstPageAlone = true; a.bRightToLeft = true;
+	a.nDisplayMode = 1; a.nRotate = 3; a.nOpenSidebarTab = 2;
+	a.cropPages.push_back(make_pair(4, CRect(1, 2, 3, 4)));
+	CHECK(Reload(a, b));
+	CHECK(b.nPage == 3 && b.ptOffset == a.ptOffset && b.nZoomType == -1 && b.fZoom == 133.25);
+	CHECK(b.nLayout == 2 && b.bFirstPageAlone && b.bRightToLeft);
+	CHECK(b.nDisplayMode == 1 && b.nRotate == 3 && b.nOpenSidebarTab == 2);
+
+	// Loading again must replace the contents, not add to them
+	CHECK(Reload(a, b));
+	CHECK(b.cropPages.size() == 1 && b.cropPages.front().first == 4
+		&& b.cropPages.front().second == CRect(1, 2, 3, 4));
+
+	DocSettings c;
+	CHECK(Reload(a, c, true));
+	CHECK(c.nPage == -1 && c.cropPages.size() == 1);	// no view settings in <content>
+}
+
+static void TestBookmarks()
+{
+	DocSettings a, b;
+	Bookmark bm;
+	bm.strTitle = "A & <B> \"q\" '\xD0\x96'";
+	bm.nLinkType = Bookmark::View; bm.nPage = 7; bm.ptOffset = CPoint(5, -6); bm.bMargin = true;
+	Bookmark child;
+	child.strTitle = "text"; child.nLinkType = Bookmark::Text; child.nPage = 1; child.textStart = 20; child.textLen = 9;
+	bm.children.push_back(child);
+	child.nLinkType = Bookmark::URL; child.strURL = "http://a/?x=1&y=<2>";
+	bm.children.push_back(child);
+	a.bookmarks.push_back(bm);
+	CHECK(Reload(a, b));
+	CHECK(b.bookmarks.size() == 1);
+	const Bookmark& r = b.bookmarks.front();
+	CHECK(r.strTitle == bm.strTitle && r.nLinkType == Bookmark::View && r.nPage == 7);
+	CHECK(r.ptOffset == bm.ptOffset && r.bMargin && r.children.size() == 2);
+	CHECK(r.children.front().textStart == 20 && r.children.front().textLen == 9);
+	CHECK(r.children.back().strURL == child.strURL);
+	CHECK(a.GetXML() == b.GetXML());
+}
+
+static void TestAnnotations()
+{
+	DocSettings a, b;
+	Annotation anno;
+	anno.rects.push_back(GRect(10, 20, 30, 40));
+	anno.rects.push_back(GRect(100, 5, 10, 10));
+	anno.UpdateBounds();
+	CHECK(anno.rectBounds.xmin == 10 && anno.rectBounds.ymin == 5
+		&& anno.rectBounds.xmax == 110 && anno.rectBounds.ymax == 60);
+	anno.strComment = "note & \"more\"";
+	anno.crFill = RGB(1, 2, 3);
+	anno.fTransparency = 0.33;
+	Annotation* pAdded = a.AddAnnotation(anno, 2);
+	CHECK(Reload(a, b));
+	CHECK(b.pageSettings.size() == 1 && b.pageSettings[2].anno.size() == 1);
+	const Annotation& r = b.pageSettings[2].anno.front();
+	CHECK(r.strComment == anno.strComment && r.crFill == anno.crFill && r.rects.size() == 2);
+	CHECK(r.rectBounds == anno.rectBounds);
+	CHECK(a.DeleteAnnotation(pAdded, 2) && a.pageSettings.empty());
+}
+
+static void TestSession()
+{
+	vector<CString> files, result;
+	files.push_back(L"D:\\R&D\\a.djvu");
+	files.push_back(L"D:\\\x41A\x43D\x438\x433\x438\\b 'x'.djvu");
+	XMLParser p, q;
+	CHECK(Parse(p, (const char*) MakeSessionXML(files)));
+	ReadSessionFiles(*p.GetRoot(), result);
+	CHECK(result == files);
+
+	result.clear();
+	CHECK(Parse(q, "<session><file/><file x=\"1\" path=\"C:\\R&D\\1.djvu\"/><other path=\"2\"/></session>"));
+	ReadSessionFiles(*q.GetRoot(), result);
+	CHECK(result.size() == 1 && result[0] == _T("C:\\R&D\\1.djvu"));
+}
+
+// ---------------------------------------------------------------- utilities
+
+static void TestGlobal()
+{
+	CHECK(Md5("", 0).CompareNoCase(_T("d41d8cd98f00b204e9800998ecf8427e")) == 0);
+	CHECK(Md5("abc", 3).CompareNoCase(_T("900150983cd24fb0d6963f7d28e17f72")) == 0);
+
+	for (int len = 0; len < 70; ++len)
+	{
+		string s, t;
+		for (int i = 0; i < len; ++i)
+			s += static_cast<char>(i*37 + len);
+		t = s;
+		CHECK(Base64Decode(Base64Encode(t)) == s);
+	}
+	string enc = "hello";
+	CHECK(Base64Encode(enc) == "aGVsbG8=");
+
+	CHECK(CompareVersions(_T("4.1"), _T("4.0.1")) > 0);
+	CHECK(CompareVersions(_T("4.1"), _T("4.1.0")) == 0);
+	CHECK(CompareVersions(_T("4.9"), _T("4.10")) < 0);
+
+	CHECK(FormatDouble(12.5) == _T("12.5"));
+	CHECK(FormatDouble(100.0) == _T("100"));
+	CHECK(FormatDouble(0.0) == _T("0"));
+
+	CString strText = L"\x41A\x438\x457\x432 \xD83D\xDE00";
+	CHECK(MakeCString(MakeUTF8String(strText)) == strText);
+}
+
+// ---------------------------------------------------------------- documents
+
+static DWORD WINAPI OpenThreadProc(void*)
+{
+	DjVuSource::FromFile(_T("no-such-file.djvu"));
+	return 0;
+}
+
+static void TestFailedOpenReleasesLock()
+{
+	CString strBad = TempFile("AT&TFORM garbage", 16);
+	CHECK(DjVuSource::FromFile(_T("no-such-file.djvu")) == NULL);
+	DjVuSource* pBad = DjVuSource::FromFile(strBad);	// may open as a document with an empty page
+	if (pBad != NULL)
+		pBad->Release();
+
+	HANDLE hThread = ::CreateThread(NULL, 0, OpenThreadProc, NULL, 0, NULL);
+	bool bFinished = (::WaitForSingleObject(hThread, 5000) == WAIT_OBJECT_0);
+	CHECK(bFinished);
+	if (!bFinished)
+	{
+		printf("  the lock is still held, cannot continue\n");
+		fflush(stdout);
+		::ExitProcess(1);
+	}
+	::CloseHandle(hThread);
+	DeleteFile(strBad);
+}
+
+static void TestSharedSource()
+{
+	DjVuSource* a = DjVuSource::FromFile(_T("data\\synthetic.djvu"));
+	DjVuSource* b = DjVuSource::FromFile(_T("data\\..\\data\\synthetic.djvu"));
+	CHECK(a != NULL && a == b);
+	if (a == NULL)
+		return;
+	b->Release();
+	CHECK(a->GetPageCount() == 4);
+	CHECK(a->GetUrlToPagenum("#2") == 1);
+	a->Release();
+}
+
+static void TestCropRotation()
+{
+	DjVuSource* p = DjVuSource::FromFile(_T("data\\synthetic.djvu"));
+	CHECK(p != NULL);
+	if (p == NULL)
+		return;
+	for (int nRotate = 0; nRotate < 4; ++nRotate)
+	{
+		CRect rect(1, 2, 3, 4);
+		p->SetCropRect(0, nRotate, rect);
+		PageInfo info = p->GetPageInfo(0);
+		CHECK(info.GetCropRect(nRotate) == CRect(1, 2, 3, 4));
+	}
+	CRect rcEmpty(0, 0, 0, 0);
+	p->SetCropRect(0, 0, rcEmpty);
+	p->Release();
+}
+
+// CVE-2025-53367: zero-length runs do not advance the position in the line,
+// but every one of them is stored
+static void TestMMROverflow()
+{
+	string bits, data("MMR\0\0\x40\0\x10", 8);
+	for (int i = 0; i < 400000; ++i)
+		bits += "001" "00110101" "0000110111";	// horizontal mode, white 0, black 0
+	for (size_t i = 0; i + 8 <= bits.length(); i += 8)
+	{
+		int c = 0;
+		for (int j = 0; j < 8; ++j)
+			c = c*2 + (bits[i + j] - '0');
+		data += static_cast<char>(c);
+	}
+
+	bool bThrown = false;
+	try
+	{
+		MMRDecoder::decode(ByteStream::create(data.data(), data.length()));
+	}
+	catch (GException&)
+	{
+		bThrown = true;
+	}
+	CHECK(bThrown);
+}
+
+// ---------------------------------------------------------------- dump
+
+static string A(const CString& str)
+{
+	GUTF8String s = MakeUTF8String(str);
+	return (const char*) s;
+}
+
+static string Hash(const GUTF8String& s)
+{
+	return s.length() == 0 ? "-" : A(Md5((const char*) s, s.length()).Left(8));
+}
+
+static string Hash(GP<GPixmap> pm)
+{
+	if (pm == NULL)
+		return "-";
+	MD5 md5;
+	int size[] = { (int) pm->columns(), (int) pm->rows() };
+	md5.Append(size, sizeof(size));
+	for (int y = 0; y < (int) pm->rows(); ++y)
+		md5.Append((*pm)[y], pm->columns()*3);
+	md5.Finish();
+	return A(md5.ToString().Left(8));
+}
+
+static string Hash(GP<GBitmap> bm)
+{
+	if (bm == NULL)
+		return "-";
+	MD5 md5;
+	int size[] = { (int) bm->columns(), (int) bm->rows(), bm->get_grays() };
+	md5.Append(size, sizeof(size));
+	for (int y = 0; y < (int) bm->rows(); ++y)
+		md5.Append((*bm)[y], bm->columns());
+	md5.Finish();
+	return A(md5.ToString().Left(8));
+}
+
+static void DumpZone(const DjVuTXT::Zone& zone, string& s)
+{
+	char buf[100];
+	sprintf(buf, "(%d %d %d %d %d %d %d", zone.ztype, zone.rect.xmin, zone.rect.ymin,
+		zone.rect.xmax, zone.rect.ymax, zone.text_start, zone.text_length);
+	s += buf;
+	for (GPosition pos = zone.children; pos; ++pos)
+		DumpZone(zone.children[pos], s);
+	s += ")";
+}
+
+static string DumpAnno(const list<Annotation>& annos)
+{
+	ostringstream out;
+	for (list<Annotation>::const_iterator it = annos.begin(); it != annos.end(); ++it)
+	{
+		const Annotation& a = *it;
+		out << "    anno line=" << a.bIsLine << " arrow=" << a.bHasArrow << " width=" << a.nLineWidth
+			<< " oval=" << a.bOvalShape << " fg=" << hex << a.crForeground << dec << " points=";
+		for (size_t i = 0; i < a.points.size(); ++i)
+			out << a.points[i].first << "," << a.points[i].second << ";";
+		string xml = (const char*) a.GetXML();
+		for (size_t i = 0; i < xml.length(); ++i)
+			if (xml[i] == '\n')
+				xml[i] = ' ';
+		out << " " << xml << "\n";
+	}
+	return out.str();
+}
+
+static string DumpFile(const CString& strFile, int nMaxPages = 100000)
+{
+	ostringstream out;
+	int nSlash = strFile.ReverseFind('\\');
+	out << "file " << A(strFile.Mid(nSlash + 1)) << "\n";
+	DjVuSource* p = DjVuSource::FromFile(strFile);
+	if (p == NULL)
+	{
+		out << "  cannot open\n";
+		return out.str();
+	}
+
+	string meta = (const char*) p->GetDocMetaData();
+	out << "  pages " << p->GetPageCount() << " metadata " << Hash(GUTF8String(meta.c_str())) << "\n";
+	GP<DjVmNav> nav = p->GetContents();
+	if (nav != NULL)
+	{
+		GP<DjVmNav::DjVuBookMark> bm;
+		for (int i = 0; i < nav->getBookMarkCount(); ++i)
+		{
+			nav->getBookMark(bm, i);
+			out << "  outline " << bm->count << " " << (const char*) bm->displayname
+				<< " -> " << (const char*) bm->url << "\n";
+		}
+	}
+
+	for (int n = 0; n < min(p->GetPageCount(), nMaxPages); ++n)
+	{
+		PageInfo info = p->GetPageInfo(n, true, true);
+		string zones;
+		if (info.pText != NULL)
+			DumpZone(info.pText->page_zone, zones);
+		out << "  page " << n + 1 << " " << info.szPage.cx << "x" << info.szPage.cy << " dpi=" << info.nDPI
+			<< " rot=" << info.nInitialRotate << " title=" << A(info.strPageTitle)
+			<< " text=" << (info.pText != NULL ? Hash(info.pText->textUTF8) : "-")
+			<< " zones=" << Hash(GUTF8String(zones.c_str())) << " meta=" << Hash(p->GetPageMetaData(n)) << "\n";
+
+		GP<DjVuImage> image = p->GetPage(n);
+		if (image == NULL)
+		{
+			out << "    cannot decode\n";
+			continue;
+		}
+		int w = image->get_width(), h = image->get_height();
+		for (int nScale = 1; nScale <= 5; nScale += 2)
+		{
+			try
+			{
+				GRect rect(0, 0, max(w/nScale, 1), max(h/nScale, 1));
+				out << "    1/" << nScale << " color=" << Hash(image->get_pixmap(rect, rect));
+				out << " bw=" << Hash(image->get_bitmap(rect, rect, 4));
+				out << " fg=" << Hash(image->get_fg_pixmap(rect, rect));
+				out << " bg=" << Hash(image->get_bg_pixmap(rect, rect)) << "\n";
+			}
+			catch (GException& e)
+			{
+				out << " exception " << e.get_cause() << "\n";
+			}
+		}
+		out << DumpAnno(info.anno);
+	}
+	p->Release();
+	return out.str();
+}
+
+static string ReadAll(const char* name)
+{
+	ifstream in(name, ios::binary);
+	stringstream s;
+	s << in.rdbuf();
+	string text = s.str();
+	text.erase(remove(text.begin(), text.end(), '\r'), text.end());
+	return text;
+}
+
+static void TestDocuments()
+{
+	const TCHAR* files[] = { _T("synthetic"), _T("lizard2002"), _T("lizard2007"), _T("djvu2spec") };
+	string actual;
+	for (size_t i = 0; i < sizeof(files)/sizeof(files[0]); ++i)
+		actual += DumpFile(FormatString(_T("data\\%s.djvu"), files[i]), 5);
+
+	ofstream("out\\documents.actual.txt", ios::binary) << actual;
+	bool bSame = (actual == ReadAll("data\\documents.expected.txt"));
+	CHECK(bSame);
+	if (!bSame)
+		printf("  compare tests\\out\\documents.actual.txt with tests\\data\\documents.expected.txt\n");
+}
+
+// Damages some bytes of the file; decoding may fail but must not crash or hang
+static void Fuzz(const string& original, int nSeed)
+{
+	string data = original;
+	srand(nSeed);
+	int nCount = 1 + rand() % 12;
+	for (int i = 0; i < nCount; ++i)
+		data[((rand() << 15) + rand()) % data.length()] = static_cast<char>(rand());
+	if (nSeed % 5 == 0)
+		data.resize(data.length()*(rand() % 100)/100 + 1);
+
+	CString strFile = TempFile(data.data(), data.length());
+	DumpFile(strFile, 6);
+	DeleteFile(strFile);
+}
+
+static void TestDamagedDocuments()
+{
+	ifstream in("data\\synthetic.djvu", ios::binary);
+	stringstream s;
+	s << in.rdbuf();
+	for (int nSeed = 0; nSeed < 60; ++nSeed)
+		Fuzz(s.str(), nSeed);
+	CHECK(true);
+}
+
+int wmain(int argc, wchar_t** argv)
+{
+	AfxWinInit(::GetModuleHandle(NULL), NULL, ::GetCommandLine(), 0);
+	::SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+	setvbuf(stdout, NULL, _IONBF, 0);
+	DjVuSource::SetApplication(&g_app);
+
+	if (argc > 2 && wcscmp(argv[1], L"--dump") == 0)
+	{
+		for (int i = 2; i < argc; ++i)
+			printf("%s", DumpFile(argv[i]).c_str());
+		return 0;
+	}
+	if (argc > 4 && wcscmp(argv[1], L"--fuzz") == 0)
+	{
+		ifstream in(argv[2], ios::binary);
+		stringstream s;
+		s << in.rdbuf();
+		for (int nSeed = _wtoi(argv[3]); nSeed < _wtoi(argv[4]); ++nSeed)
+		{
+			printf("%d\n", nSeed);
+			Fuzz(s.str(), nSeed);
+		}
+		return 0;
+	}
+
+	static const struct { const char* name; void (*func)(); } tests[] = {
+		{ "XML references", TestXMLReferences },
+		{ "XML unescaped ampersand", TestXMLUnescapedAmpersand },
+		{ "XML structure", TestXMLStructure },
+		{ "XML from a file", TestXMLFile },
+		{ "Settings: file path", TestSettingsPath },
+		{ "Settings: round trip", TestSettingsRoundTrip },
+		{ "Settings: bookmarks", TestBookmarks },
+		{ "Settings: annotations", TestAnnotations },
+		{ "Session", TestSession },
+		{ "Utilities", TestGlobal },
+		{ "Failed open releases the lock", TestFailedOpenReleasesLock },
+		{ "Shared source", TestSharedSource },
+		{ "Crop rotation", TestCropRotation },
+		{ "MMR overflow (CVE-2025-53367)", TestMMROverflow },
+		{ "Documents", TestDocuments },
+		{ "Damaged documents", TestDamagedDocuments },
+	};
+	for (size_t i = 0; i < sizeof(tests)/sizeof(tests[0]); ++i)
+	{
+		printf("%s\n", tests[i].name);
+		tests[i].func();
+	}
+	printf("\n%d checks, %d failed\n", g_nChecks, g_nFailed);
+	return g_nFailed == 0 ? 0 : 1;
+}

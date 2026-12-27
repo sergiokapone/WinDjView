@@ -71,6 +71,7 @@ public:
 	XMLParser() : m_bValid(false), in(NULL) {}
 
 	bool Parse(istream& in_);
+	bool Parse(CFile& file);
 	XMLNode* GetRoot() { return m_bValid ? &m_root : NULL; }
 
 private:

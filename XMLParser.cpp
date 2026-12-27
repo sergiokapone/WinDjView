@@ -221,7 +221,6 @@ const int errMissingClosingTag = 7;
 const int errInvalidTrailer = 8;
 const int errInvalidReference = 9;
 const int errInvalidCharRef = 10;
-const int errInvalidEntityRef = 11;
 const int errInvalidClosingTag = 12;
 const int errInvalidComment = 13;
 const int errInvalidTag = 14;
@@ -267,6 +266,16 @@ bool XMLParser::Parse(istream& in_)
 	return m_bValid;
 }
 
+bool XMLParser::Parse(CFile& file)
+{
+	string str(static_cast<size_t>(file.GetLength()), '\0');
+	if (!str.empty())
+		str.resize(file.Read(&str[0], static_cast<UINT>(str.length())));
+
+	stringstream sin(str);
+	return Parse(sin);
+}
+
 int XMLParser::nextChar()
 {
 	if (!pushed.empty())
@@ -292,7 +301,8 @@ int XMLParser::nextChar()
 		ch = in->rdbuf()->sbumpc();
 		if (ch == 0xA)
 			ch = in->rdbuf()->sbumpc();
-		return 0xA;
+		cur = 0xA;
+		return cur;
 	}
 	
 	if (cur < 0xC2)
@@ -408,9 +418,9 @@ int XMLParser::readReference()
 				if (cur >= '0' && cur <= '9')
 					c = c*0x10 + (cur - '0');
 				else if (cur >= 'a' && cur <= 'f')
-					c = c*0x10 + (cur - 'a' + 0x10);
+					c = c*0x10 + (cur - 'a' + 10);
 				else
-					c = c*0x10 + (cur - 'A' + 0x10);
+					c = c*0x10 + (cur - 'A' + 10);
 
 				nextChar();
 			}
@@ -439,28 +449,18 @@ int XMLParser::readReference()
 	}
 	else
 	{
-		char buf[5] = { static_cast<char>(cur) };
-		int length = 1;
+		static const struct { const char* name; int ch; } entities[] =
+			{ { "lt;", '<' }, { "gt;", '>' }, { "amp;", '&' }, { "quot;", '\"' }, { "apos;", '\'' } };
 
-		while (nextChar() != ';' && length < 4)
-			buf[length++] = static_cast<char>(cur);
+		for (size_t i = 0; i < sizeof(entities)/sizeof(entities[0]); ++i)
+		{
+			if (skipString(entities[i].name))
+				return entities[i].ch;
+		}
 
-		if (cur != ';')
-			throw errInvalidEntityRef;
-		nextChar();
-
-		if (strncmp(buf, "lt", length) == 0)
-			return '<';
-		else if (strncmp(buf, "gt", length) == 0)
-			return '>';
-		else if (strncmp(buf, "amp", length) == 0)
-			return '&';
-		else if (strncmp(buf, "quot", length) == 0)
-			return '\"';
-		else if (strncmp(buf, "apos", length) == 0)
-			return '\'';
-		else
-			throw errInvalidEntityRef;
+		// Not a reference. Older versions did not escape '&' in file paths,
+		// so take it literally, otherwise bookmarks saved by them are lost.
+		return '&';
 	}
 }
 

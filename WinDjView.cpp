@@ -34,6 +34,7 @@
 #include "NavPane.h"
 #include "FullscreenWnd.h"
 #include "XMLParser.h"
+#include "Session.h"
 #include "MyDialog.h"
 #include "FindDlg.h"
 #include "MyFileDialog.h"
@@ -850,15 +851,8 @@ bool CDjViewApp::LoadDocSettingsFromFiles(const CString& strKey, DocSettings* pS
 		{
 			return false;
 		}
-		int nLength = static_cast<int>(file.GetLength());
-		vector<char> data(nLength);
-		file.Read(&data[0], nLength);
-		file.Close();
-
-		string str(data.begin(), data.end());
-		stringstream in(str);
 		XMLParser parser;
-		if (!parser.Parse(in))
+		if (!parser.Parse(file))
 		{
 			return false;
 		}
@@ -892,16 +886,11 @@ bool CDjViewApp::LoadDocSettingsFromFiles(const CString& strKey, DocSettings* pS
 			{
 				continue;
 			}
-			int nLength = static_cast<int>(file.GetLength());
-			vector<char> data(nLength);
-			file.Read(&data[0], nLength);
+			XMLParser parser;
+			bool bParsed = parser.Parse(file);
 			file.Close();
 
-			string str(data.begin(), data.end());
-			stringstream in(str);
-			XMLParser parser;
-
-			if (parser.Parse(in) && parser.GetRoot()->GetAttribute(s_pszLastKnownLocation, strLastKnownLocation))
+			if (bParsed && parser.GetRoot()->GetAttribute(s_pszLastKnownLocation, strLastKnownLocation))
 			{
 				if (strDjVuFileName == strLastKnownLocation)
 				{
@@ -1718,44 +1707,6 @@ void CDjViewApp::OnFileOpenSession()
 	//	return;
 	if (dlg.DoModal() == IDOK)
 		OpenSession(dlg.GetPathName());
-	/*CWaitCursor wait;
-
-	CFile file;
-	if (!file.Open(dlg.GetPathName(), CFile::modeRead | CFile::shareDenyWrite))
-	{
-		AfxMessageBox(IDS_CANNOT_OPEN_SESSION, MB_OK | MB_ICONEXCLAMATION);
-		return;
-	}
-	int nLength = static_cast<int>(file.GetLength());
-	vector<char> data(nLength);
-	file.Read(&data[0], nLength);
-	file.Close();
-
-	string str(data.begin(), data.end());
-	stringstream in(str);
-	XMLParser parser;
-	if (!parser.Parse(in))
-	{
-		AfxMessageBox(IDS_CANNOT_READ_SESSION, MB_OK | MB_ICONEXCLAMATION);
-		return;
-	}
-
-
-	XMLNode* node = parser.GetRoot();
-	list<XMLNode>::const_iterator it;
-	for (it = node->childElements.begin(); it != node->childElements.end(); ++it)
-	{
-		const XMLNode& child = *it;
-		if (child.tagName == _T("file"))
-		{
-			map<wstring, wstring>::const_iterator it2 = child.attributes.begin();
-			if (it2->first == _T("path"))
-			{
-				CString path = MakeCString(it2->second);
-				theApp.OpenDocumentFile(path);
-			}
-		}
-	}*/
 }
 
 void CDjViewApp::OpenSession(CString& lpszFileName)
@@ -1767,36 +1718,18 @@ void CDjViewApp::OpenSession(CString& lpszFileName)
 		AfxMessageBox(IDS_CANNOT_OPEN_SESSION, MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
-	int nLength = static_cast<int>(file.GetLength());
-	vector<char> data(nLength);
-	file.Read(&data[0], nLength);
-	file.Close();
-
-	string str(data.begin(), data.end());
-	stringstream in(str);
 	XMLParser parser;
-	if (!parser.Parse(in))
+	if (!parser.Parse(file))
 	{
 		AfxMessageBox(IDS_CANNOT_READ_SESSION, MB_OK | MB_ICONEXCLAMATION);
 		return;
 	}
 
 
-	XMLNode* node = parser.GetRoot();
-	list<XMLNode>::const_iterator it;
-	for (it = node->childElements.begin(); it != node->childElements.end(); ++it)
-	{
-		const XMLNode& child = *it;
-		if (child.tagName == _T("file"))
-		{
-			map<wstring, wstring>::const_iterator it2 = child.attributes.begin();
-			if (it2->first == _T("path"))
-			{
-				CString path = MakeCString(it2->second);
-				theApp.OpenDocumentFile(path);
-			}
-		}
-	}
+	vector<CString> files;
+	ReadSessionFiles(*parser.GetRoot(), files);
+	for (size_t i = 0; i < files.size(); ++i)
+		theApp.OpenDocumentFile(files[i]);
 }
 
 void CDjViewApp::OpenLastSession()

@@ -728,7 +728,8 @@ GUTF8String DocSettings::GetXML(bool skip_view_settings) const
 	else
 	{
 		wstring strAttrLastKnownLocation;
-		MakeWString(strLastKnownLocation, strAttrLastKnownLocation);
+		// The path may contain characters which are special in XML, such as '&'
+		MakeWString(MakeUTF8String(strLastKnownLocation).toEscaped(), strAttrLastKnownLocation);
 		strHead.Format(_T("<%s %s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%.2lf%%\"")
 				_T(" %s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%s\">\n"),
 				pszTagSettings, pszAttrStartPage, nPage, pszAttrOffsetX, ptOffset.x,
@@ -822,6 +823,7 @@ void DocSettings::Load(const XMLNode& node)
 
 	pageSettings.clear();
 	bookmarks.clear();
+	cropPages.clear();
 
 	list<XMLNode>::const_iterator it;
 	for (it = node.childElements.begin(); it != node.childElements.end(); ++it)
@@ -1141,13 +1143,13 @@ DjVuSource* DjVuSource::FromFile(const CString& strFileName)
 	LPTSTR pszFileName;
 	GetFullPathName(strFileName, MAX_PATH, pszName, &pszFileName);
 
-	openDocumentsLock.Lock();
+	// Released automatically on every return path, including failures
+	CSingleLock lock(&openDocumentsLock, true);
 	map<CString, DjVuSource*>::iterator itSource = openDocuments.find(pszName);
 	if (itSource != openDocuments.end())
 	{
 		DjVuSource* pSource = (*itSource).second;
 		pSource->AddRef();
-		openDocumentsLock.Unlock();
 		return pSource;
 	}
 
@@ -1203,7 +1205,6 @@ DjVuSource* DjVuSource::FromFile(const CString& strFileName)
 
 	DjVuSource* pSource = new DjVuSource(pszName, pDoc, pSettings);
 	openDocuments.insert(make_pair(CString(pszName), pSource));
-	openDocumentsLock.Unlock();
 
 	return pSource;
 }

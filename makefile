@@ -102,6 +102,7 @@ LINK_OBJS = \
 	"$(INTDIR)\RenderThread.obj" \
 	"$(INTDIR)\Scaling.obj" \
 	"$(INTDIR)\SearchResultsView.obj" \
+	"$(INTDIR)\Session.obj" \
 	"$(INTDIR)\SettingsAdvancedPage.obj" \
 	"$(INTDIR)\SettingsDictPage.obj" \
 	"$(INTDIR)\SettingsDisplayPage.obj" \
@@ -160,6 +161,7 @@ $(OUT) : "$(INTDIR)" $(LINK_OBJS)
 "$(INTDIR)\RenderThread.obj" : RenderThread.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\Scaling.obj" : Scaling.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\SearchResultsView.obj" : SearchResultsView.cpp "$(INTDIR)" $(PCH)
+"$(INTDIR)\Session.obj" : Session.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\SettingsAdvancedPage.obj" : SettingsAdvancedPage.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\SettingsDictPage.obj" : SettingsDictPage.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\SettingsDisplayPage.obj" : SettingsDisplayPage.cpp "$(INTDIR)" $(PCH)
