@@ -537,7 +537,7 @@ END
 // Dialog
 //
 
-IDD_ABOUTBOX DIALOGEX 0, 0, 287, 125
+IDD_ABOUTBOX DIALOGEX 0, 0, 287, 135
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "О программе WinDjView Extended"
 FONT 8, "MS Shell Dlg", 0, 0, 0xCC
@@ -547,12 +547,13 @@ BEGIN
     LTEXT           "Copyright (C) 2004-2012 Андрей Жежерун",IDC_STATIC,40,17,171,8
     LTEXT           "Copyright (C) 2012 Леонид Жежерун",IDC_STATIC,40,27,171,8
     LTEXT           "Copyright (C) 2014-2025 N.M.E.",IDC_STATIC,40,37,171,8
+    LTEXT           "Copyright (C) 2026 sergiokapone",IDC_STATIC,40,47,171,8
     DEFPUSHBUTTON   "Закрыть",IDOK,230,7,50,14,WS_GROUP
-    LTEXT           "Страница проекта:",IDC_STATIC,40,50,69,8
-    LTEXT           "Страница DjVuLibre:",IDC_STATIC,40,60,72,8
-    LTEXT           "http://sourceforge.net/../windjviewextended/",IDC_STATIC_LINK,110,50,169,8
-    LTEXT           "http://djvu.sourceforge.net",IDC_STATIC_LIB_LINK,112,60,131,8
-    LTEXT           "Лицензия",IDC_STATIC_LICENSE,40,74,240,42
+    LTEXT           "Страница проекта:",IDC_STATIC,40,60,69,8
+    LTEXT           "Страница DjVuLibre:",IDC_STATIC,40,70,72,8
+    LTEXT           "http://sourceforge.net/../windjviewextended/",IDC_STATIC_LINK,110,60,169,8
+    LTEXT           "http://djvu.sourceforge.net",IDC_STATIC_LIB_LINK,112,70,131,8
+    LTEXT           "Лицензия",IDC_STATIC_LICENSE,40,84,240,42
 END
 
 IDD_PRINT DIALOGEX 0, 0, 456, 316
@@ -1017,7 +1018,7 @@ BEGIN
             VALUE "FileDescription", "WinDjView Extended Localized Resources"
             VALUE "FileVersion", "4.1"
             VALUE "InternalName", "WinDjViewRU.dll"
-            VALUE "LegalCopyright", "Copyright (C) 2014-2025 N.M.E., 2004-2012 Andrew Zhezherun. All rights reserved."
+            VALUE "LegalCopyright", "Copyright (C) 2026 sergiokapone, 2014-2025 N.M.E., 2004-2012 Andrew Zhezherun. All rights reserved."
             VALUE "OriginalFilename", "WinDjViewRU.dll"
             VALUE "ProductName", "WinDjView Extended"
             VALUE "ProductVersion", "4.1"
