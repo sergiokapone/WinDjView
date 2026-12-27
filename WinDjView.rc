@@ -368,6 +368,7 @@ BEGIN
         MENUITEM "Hi&ghlight Selection...",     ID_HIGHLIGHT_SELECTION
         MENUITEM "Export &Selection...",        ID_EXPORT_SELECTION
         MENUITEM "&Zoom To Selection",          ID_ZOOM_TO_SELECTION
+        MENUITEM "Add A&nnotation...",          ID_ANNOTATION_ADD
         MENUITEM "E&dit Annotation...",         ID_ANNOTATION_EDIT
         MENUITEM "Delete &Annotation",          ID_ANNOTATION_DELETE
         MENUITEM "Delete Annotations In &Page", ID_ANNOTATION_DELETE_PAGE
@@ -1400,6 +1401,7 @@ BEGIN
                             "Display first page alone when showing facing pages"
     ID_HIGHLIGHT_SELECTION  "Highlight current selection"
     ID_HIGHLIGHT_TEXT       "Highlight currently selected text"
+    ID_ANNOTATION_ADD       "Add an annotation at this place of the page"
     ID_ANNOTATION_EDIT      "Edit properties of this annotation"
     ID_ANNOTATION_DELETE    "Remove this annotation"
     ID_INDICATOR_PAGE       "  Page %d of %d  "

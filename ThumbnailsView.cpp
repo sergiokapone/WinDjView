@@ -69,7 +69,7 @@ END_MESSAGE_MAP()
 CThumbnailsView::CThumbnailsView(DjVuSource* pSource)
 	: m_bInsideUpdateLayout(false), m_nPageCount(0), m_bVisible(false),
 	  m_pThread(NULL), m_pIdleThread(NULL), m_nActivePage(-1), m_pSource(pSource),
-	  m_nCurrentPage(-1), m_nRotate(0), m_nPagesInRow(1), m_bInitialized(false)
+	  m_nCurrentPage(-1), m_nFacingPage(-1), m_nRotate(0), m_nPagesInRow(1), m_bInitialized(false)
 {
 	m_pSource->AddRef();
 
@@ -239,13 +239,14 @@ void CThumbnailsView::DrawPage(CDC* pDC, int nPage)
 
 	CRect rcNumber(rcNumberFrame);
 	rcNumber.DeflateRect(1, 1);
-	COLORREF color = (nPage == m_nCurrentPage ? /*clrBtnface*/0xFFFF : clrWindow);
+	bool bCurrent = (nPage == m_nCurrentPage || nPage == m_nFacingPage);
+	COLORREF color = (bCurrent ? /*clrBtnface*/0xFFFF : clrWindow);
 	pDC->FillSolidRect(rcNumber - ptScroll, color);
 
 	CFont* pOldFont = pDC->SelectObject(&m_font);
 	pDC->SetBkMode(TRANSPARENT);
-	// The current page is marked with yellow in both color modes
-	pDC->SetTextColor(nPage == m_nCurrentPage ? RGB(0, 0, 0) : clrWindowText);
+	// The current page (or both pages of the spread) is marked with yellow in both color modes
+	pDC->SetTextColor(bCurrent ? RGB(0, 0, 0) : clrWindowText);
 	pDC->DrawText(FormatString(_T("%d"), nPage + 1), rcNumber - ptScroll,
 		DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 	pDC->SelectObject(pOldFont);
@@ -462,15 +463,21 @@ void CThumbnailsView::SetActivePage(int nPage, bool bSetSelection)
 	UpdateWindow();
 }
 
-void CThumbnailsView::SetCurrentPage(int nPage)
+void CThumbnailsView::SetCurrentPage(int nPage, int nFacingPage)
 {
-	if (nPage == m_nCurrentPage)
+	if (nPage == m_nCurrentPage && nFacingPage == m_nFacingPage)
 		return;
 
 	if (m_nCurrentPage != -1)
 		InvalidatePage(m_nCurrentPage);
+	if (m_nFacingPage != -1)
+		InvalidatePage(m_nFacingPage);
 
 	m_nCurrentPage = nPage;
+	m_nFacingPage = nFacingPage;
+
+	if (m_nFacingPage != -1)
+		InvalidatePage(m_nFacingPage);
 
 	if (m_nCurrentPage != -1)
 	{
@@ -912,7 +919,7 @@ void CThumbnailsView::OnUpdate(const Observable* source, const Message* message)
 	else if (message->code == CURRENT_PAGE_CHANGED)
 	{
 		const PageMsg* msg = static_cast<const PageMsg*>(message);
-		SetCurrentPage(msg->nPage);
+		SetCurrentPage(msg->nPage, static_cast<const CDjVuView*>(source)->GetCurrentFacingPage());
 	}
 	else if (message->code == ROTATE_CHANGED)
 	{
@@ -937,7 +944,7 @@ void CThumbnailsView::OnUpdate(const Observable* source, const Message* message)
 		const CDjVuView* pView = static_cast<const CDjVuView*>(source);
 		m_nRotate = pView->GetRotate();
 
-		SetCurrentPage(pView->GetCurrentPage());
+		SetCurrentPage(pView->GetCurrentPage(), pView->GetCurrentFacingPage());
 
 		m_bInitialized = true;
 		UpdateLayout(RECALC);

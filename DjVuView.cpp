@@ -250,6 +250,7 @@ BEGIN_MESSAGE_MAP(CDjVuView, CMyScrollView)
 	ON_MESSAGE_VOID(WM_MOUSELEAVE, OnMouseLeave)
 	ON_COMMAND_RANGE(ID_HIGHLIGHT_SELECTION, ID_HIGHLIGHT_TEXT, OnHighlight)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_HIGHLIGHT_SELECTION, ID_HIGHLIGHT_TEXT, OnUpdateHighlight)
+	ON_COMMAND(ID_ANNOTATION_ADD, OnAddAnnotation)
 	ON_COMMAND(ID_ANNOTATION_DELETE, OnDeleteAnnotation)
 	ON_COMMAND(ID_ANNOTATION_DELETE_PAGE, OnDeleteAnnotationPage)
 	ON_COMMAND(ID_ANNOTATION_DELETE_ALL, OnDeleteAnnotationAll)
@@ -3967,6 +3968,7 @@ void CDjVuView::OnContextMenu()
 	GetCursorPos(&point);
 	ScreenToClient(&point);
 	m_nClickedPage = GetPageFromPoint(point);
+	m_ptClicked = point;
 
 	CRect rcViewport(CPoint(0, 0), GetViewportSize());
 	if (!rcViewport.PtInRect(point) || m_nClickedPage == -1)
@@ -3995,6 +3997,7 @@ void CDjVuView::OnContextMenu()
 
 	if (m_bHasSelection || m_nSelectionPage != -1)
 	{
+		pPopup->DeleteMenu(ID_ANNOTATION_ADD, MF_BYCOMMAND);
 		pPopup->DeleteMenu(ID_ANNOTATION_DELETE, MF_BYCOMMAND);
 		pPopup->DeleteMenu(ID_ANNOTATION_DELETE_PAGE, MF_BYCOMMAND);
 		pPopup->DeleteMenu(ID_ANNOTATION_DELETE_ALL, MF_BYCOMMAND);
@@ -4030,8 +4033,6 @@ void CDjVuView::OnContextMenu()
 			pPopup->DeleteMenu(ID_ANNOTATION_DELETE, MF_BYCOMMAND);
 			pPopup->DeleteMenu(ID_ANNOTATION_EDIT, MF_BYCOMMAND);
 			pPopup->DeleteMenu(ID_SET_PAGES_COLOR, MF_BYCOMMAND);
-			if (!m_bHasCustomAnnoInDoc && !m_bHasCustomAnnoInPage) 
-				pPopup->DeleteMenu(0, MF_BYPOSITION);
 		}
 	}
 
@@ -8129,6 +8130,17 @@ int CDjVuView::FixPageNumber(int nPage) const
 		return (nPage - nPage % 2);
 }
 
+int CDjVuView::GetCurrentFacingPage() const
+{
+	if (m_nPage < 0 || m_nLayout != Facing && m_nLayout != ContinuousFacing)
+		return -1;
+
+	int nPage = FixPageNumber(m_nPage);
+	if (!HasFacingPage(nPage))
+		return -1;
+	return (nPage == m_nPage ? nPage + 1 : nPage);
+}
+
 int CDjVuView::GetNextPage(int nPage) const
 {
 	if (m_nLayout == SinglePage || m_nLayout == Continuous)
@@ -8158,6 +8170,9 @@ void CDjVuView::SetLayout(int nLayout, int nPage, const CPoint& ptOffset)
 	CPoint ptTop = m_pages[nPage].ptOffset + ptOffset;
 	ScrollToPosition(ptTop, false);
 	UpdateWindow();
+
+	// The page may be the same, but not the other page of the spread
+	UpdateObservers(PageMsg(CURRENT_PAGE_CHANGED, m_nPage));
 }
 
 void CDjVuView::UpdateDragAction()
@@ -8542,6 +8557,34 @@ void CDjVuView::OnHighlight(UINT nID)
 		pBookmarks->AddObserver(this);
 		pBookmarks->AddBookmark(bmNew);
 	}
+}
+
+void CDjVuView::OnAddAnnotation()
+{
+	if (m_nClickedPage == -1 || m_bHasSelection || m_nSelectionPage != -1)
+		return;
+
+	// Without a selection start with a small area whose top left corner is
+	// at the clicked point; its size can be changed in the dialog
+	const Page& page = m_pages[m_nClickedPage];
+	CSize szArea(page.szBitmap.cx/3, page.szBitmap.cy/12);
+	CPoint pt = m_ptClicked + GetScrollPosition() - page.ptOffset;
+	pt.x = max(0, min(pt.x, page.szBitmap.cx - szArea.cx));
+	pt.y = max(0, min(pt.y, page.szBitmap.cy - szArea.cy));
+
+	CPoint pt1 = ScreenToDjVu(m_nClickedPage, pt, true);
+	CPoint pt2 = ScreenToDjVu(m_nClickedPage, pt + szArea, true);
+	m_rcSelection.xmin = min(pt1.x, pt2.x);
+	m_rcSelection.xmax = max(pt1.x, pt2.x) + 1;
+	m_rcSelection.ymin = min(pt1.y, pt2.y);
+	m_rcSelection.ymax = max(pt1.y, pt2.y) + 1;
+
+	// Show the area while the dialog is open
+	m_nSelectionPage = m_nClickedPage;
+	InvalidatePage(m_nSelectionPage);
+
+	OnHighlight(ID_HIGHLIGHT_SELECTION);
+	ClearSelection();
 }
 
 void CDjVuView::OnUpdateHighlight(CCmdUI* pCmdUI)

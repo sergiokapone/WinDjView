@@ -63,6 +63,7 @@ public:
 
 	int GetPageCount() const { return m_nPageCount; }
 	int GetCurrentPage() const { return m_nPage; }
+	int GetCurrentFacingPage() const;  // The other page of the spread or -1
 	int GetZoomType() const { return m_nZoomType; }
 	double GetZoom() const;
 	void ZoomTo(int nZoomType, double fZoom = 100.0, bool bRedraw = true);
@@ -437,6 +438,7 @@ protected:
 	CFont m_sampleFont;
 	map<int, HFONT> m_fonts;
 
+	CPoint m_ptClicked;
 	int m_nClickedPage;
 	bool m_bDragging, m_bDraggingRight;
 	bool m_bMouseNavigation;
@@ -534,6 +536,7 @@ protected:
 	afx_msg void OnUpdateRightToLeftOrder(CCmdUI* pCmdUI);
 	afx_msg void OnMouseLeave();
 	afx_msg void OnHighlight(UINT nID);
+	afx_msg void OnAddAnnotation();
 	afx_msg void OnUpdateHighlight(CCmdUI* pCmdUI);
 	afx_msg void OnEditAnnotation();
 	afx_msg void OnDeleteAnnotation();

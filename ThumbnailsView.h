@@ -41,7 +41,7 @@ public:
 	DjVuSource* GetSource() const { return m_pSource; }
 	int GetCurrentPage() const { return m_nCurrentPage; }
 
-	void SetCurrentPage(int nPage);
+	void SetCurrentPage(int nPage, int nFacingPage = -1);
 	void SetActivePage(int nPage, bool bSetSelection = true);
 	void EnsureVisible(int nPage);
 	void SelectPage(int nPage, bool bSelect = true);
@@ -73,6 +73,7 @@ protected:
 	bool m_bInsideUpdateLayout;
 	CFont m_font;
 	int m_nActivePage, m_nCurrentPage;
+	int m_nFacingPage;  // The other visible page of the spread or -1
 	bool m_bVisible, m_bInitialized;
 	int m_nRotate;
 	int m_nPagesInRow;

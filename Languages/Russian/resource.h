@@ -497,13 +497,14 @@
 #define ID_SELECTION_RECT_SIZE          33157
 #define ID_FILE_OPEN_LAST_SESSION       33158
 #define ID_FILE_EDIT_DOC                33159
+#define ID_ANNOTATION_ADD               33163
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        351
-#define _APS_NEXT_COMMAND_VALUE         33163
+#define _APS_NEXT_COMMAND_VALUE         33164
 #define _APS_NEXT_CONTROL_VALUE         1152
 #define _APS_NEXT_SYMED_VALUE           117
 #endif

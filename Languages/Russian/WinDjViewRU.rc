@@ -368,6 +368,7 @@ BEGIN
         MENUITEM "О&тметить выделение...",      ID_HIGHLIGHT_SELECTION
         MENUITEM "Экспорт &выделения...",       ID_EXPORT_SELECTION
         MENUITEM "&Масштаб по выделению",       ID_ZOOM_TO_SELECTION
+        MENUITEM "Добавить &аннотацию...",      ID_ANNOTATION_ADD
         MENUITEM "&Параметры аннотации...",     ID_ANNOTATION_EDIT
         MENUITEM "&Удалить аннотацию",          ID_ANNOTATION_DELETE
         MENUITEM "У&далить аннотации на странице", ID_ANNOTATION_DELETE_PAGE
@@ -1403,6 +1404,7 @@ BEGIN
     ID_LAYOUT_FIRSTPAGE_ALONE 
                             "Показывать первую страницу отдельно в режиме разворота"
     ID_HIGHLIGHT_SELECTION  "Отметить текущее выделение"
+    ID_ANNOTATION_ADD       "Добавить аннотацию в этом месте страницы"
     ID_ANNOTATION_EDIT      "Редактировать данную аннотацию"
     ID_ANNOTATION_DELETE    "Удалить данную аннотацию"
     ID_INDICATOR_PAGE       "  Стр. %d из %d  "
