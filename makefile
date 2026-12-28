@@ -66,6 +66,8 @@ LINK_OBJS = \
 	"$(INTDIR)\AppSettings.obj" \
 	"$(INTDIR)\BookmarkDlg.obj" \
 	"$(INTDIR)\BookmarksView.obj" \
+	"$(INTDIR)\CommandList.obj" \
+	"$(INTDIR)\CommandsDlg.obj" \
 	"$(INTDIR)\CropPagesDlg.obj" \
 	"$(INTDIR)\DarkDialogs.obj" \
 	"$(INTDIR)\DarkMode.obj" \
@@ -129,6 +131,8 @@ $(OUT) : "$(INTDIR)" $(LINK_OBJS)
 "$(INTDIR)\AppSettings.obj" : AppSettings.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\BookmarkDlg.obj" : BookmarkDlg.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\BookmarksView.obj" : BookmarksView.cpp "$(INTDIR)" $(PCH)
+"$(INTDIR)\CommandList.obj" : CommandList.cpp "$(INTDIR)" $(PCH)
+"$(INTDIR)\CommandsDlg.obj" : CommandsDlg.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\CropPagesDlg.obj" : CropPagesDlg.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\DarkDialogs.obj" : DarkDialogs.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\DarkMode.obj" : DarkMode.cpp "$(INTDIR)" $(PCH)
@@ -183,8 +187,10 @@ $(OUT) : "$(INTDIR)" $(LINK_OBJS)
 "$(INTDIR)\XMLParser.obj" : XMLParser.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\ZoomDlg.obj" : ZoomDlg.cpp "$(INTDIR)" $(PCH)
 
-"$(INTDIR)\stdafx.obj" $(PCH) : stdafx.cpp "$(INTDIR)"
+# Every file depends on $(PCH), so a change of any header compiles them all again.
+# Otherwise files with the old layout of classes were linked, and the program crashed.
+"$(INTDIR)\stdafx.obj" $(PCH) : stdafx.cpp *.h libdjvu\*.h "$(INTDIR)"
 	@$(CPP) $(CPP_FLAGS) $(CPP_PCH_CREATE) stdafx.cpp
 
-"$(INTDIR)\WinDjView.res" : WinDjView.rc "$(INTDIR)"
+"$(INTDIR)\WinDjView.res" : WinDjView.rc resource.h "$(INTDIR)"
 	@$(RSC) $(RSC_FLAGS) WinDjView.rc

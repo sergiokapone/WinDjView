@@ -28,14 +28,45 @@
 #define new DEBUG_NEW
 #endif
 
-bool DjVuSource::CheckMatchTitle(CString strNewTitle, int& nPage, int nLastPage)
+void DjVuSource::LoadPageTitles()
 {
-	for (; nPage <= nLastPage; ++nPage)
+	// Titles are in the directory of the document, so pages are not decoded
+	if (!m_pageTitles.empty())
+		return;
+
+	m_pageTitles.resize(m_nPageCount);
+	for (int nPage = 0; nPage < m_nPageCount; ++nPage)
 	{
-		if (strNewTitle == m_pages[nPage].info.strPageTitle)
-			return true;
+		PageInfo info;
+		UpdatePageTitle(info, nPage);
+		m_pageTitles[nPage] = info.strPageTitle;
+		if (!info.strPageTitle.IsEmpty())
+			m_titleToPage.insert(make_pair(info.strPageTitle, nPage));
 	}
-	return false;
+}
+
+const CString& DjVuSource::GetPageTitle(int nPage)
+{
+	LoadPageTitles();
+	return m_pageTitles[nPage];
+}
+
+GUTF8String DjVuSource::GetPageURL(int nPage)
+{
+	GUTF8String strURL = GUTF8String("#") + GUTF8String(nPage + 1);
+	if (GetUrlToPagenum(strURL) == nPage)
+		return strURL;
+
+	// Another page has this number as its title
+	GP<DjVmDir> pDir = m_pDjVuDoc->get_djvm_dir();
+	GP<DjVmDir::File> pFile = (pDir != NULL ? pDir->page_to_file(nPage) : GP<DjVmDir::File>());
+	if (pFile != NULL)
+	{
+		GUTF8String strIdURL = GUTF8String("#") + pFile->get_load_name();
+		if (GetUrlToPagenum(strIdURL) == nPage)
+			return strIdURL;
+	}
+	return strURL;
 }
 
 void DjVuSource::UpdatePageTitle(PageInfo& pageInfo, int nPage)
@@ -71,9 +102,11 @@ int DjVuSource::GetUrlToPagenum(GUTF8String url)
 	if (strTitle.IsEmpty())
 		return -1;
 	int nPage = 0;
-	if (CheckMatchTitle(strTitle, nPage, m_nPageCount - 1))
+	LoadPageTitles();
+	map<CString, int>::const_iterator it = m_titleToPage.find(strTitle);
+	if (it != m_titleToPage.end())
 	{
-		return nPage;
+		return it->second;
 	}
 	else if (strTitle[0] == '+' || strTitle[0] == '-')
 	{
@@ -581,6 +614,18 @@ void Bookmark::swap(Bookmark& bm)
 		std::swap(nPrevZoomType, bm.nPrevZoomType);
 		std::swap(fPrevZoom, bm.fPrevZoom);
 	}
+}
+
+void Bookmark::SetPage(int nNewPage)
+{
+	nLinkType = Page;
+	nPage = nNewPage;
+	strURL = GUTF8String();
+	ptOffset = CPoint(0, 0);
+	bMargin = false;
+	bZoom = false;
+	textStart = -1;
+	textLen = 1;
 }
 
 static void AppendBookmarkXML(const Bookmark& bm, string& out)

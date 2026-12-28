@@ -10,12 +10,15 @@
 #include "DocEdit.h"
 #include "XMLParser.h"
 #include "Session.h"
+#include "CommandList.h"
+#include "resource.h"
 #include "Scaling.h"
 #include "MyGdiPlus.h"
 #include "AppSettings.h"
 #include "libdjvu/MMRDecoder.h"
 #include "libdjvu/JB2Image.h"
 #include "libdjvu/DjVuAnno.h"
+#include "libdjvu/DjVmDoc.h"
 #include <cstdio>
 #include <fstream>
 
@@ -546,6 +549,21 @@ static void TestPageNumbers()
 		CHECK(PageNumbers(wrong[i]) == "error");
 }
 
+static void TestPageNumber()
+{
+	const wchar_t* wrong[] = { L"", L"  ", L"0", L"41", L"-1", L"+1", L"5-", L"5-6", L"5 6", L"5,", L"a", L"1.5",
+			L"4294967297", L"99999999999999999999" };
+	for (size_t i = 0; i < sizeof(wrong)/sizeof(wrong[0]); ++i)
+	{
+		int nPage = 77;
+		CHECK(!ParsePageNumber(wrong[i], 40, nPage) && nPage == 77);
+	}
+	int nPage = -1;
+	CHECK(ParsePageNumber(L"1", 40, nPage) && nPage == 0);
+	CHECK(ParsePageNumber(L" 40 ", 40, nPage) && nPage == 39);
+	CHECK(ParsePageNumber(L"007", 40, nPage) && nPage == 6);
+}
+
 static string FilterNames(const CString& strFilter)
 {
 	vector<CString> names = GetFilterNames(strFilter);
@@ -1051,6 +1069,90 @@ static void TestOutlineEditing()
 	p->FindOutlinePlace(items, 0, path);
 	CHECK(path.empty());
 	p->Release();
+}
+
+// Copies of one page with the given titles
+static void WriteTitledDocument(const CString& strFile, const vector<string>& titles)
+{
+	GP<DjVmDoc> pSource = DjVmDoc::create();
+	pSource->read(GURL::Filename::UTF8(MakeUTF8String(CString(_T("data\\djvu2spec.djvu")))));
+	GP<DataPool> pData = pSource->get_data(pSource->get_djvm_dir()->page_to_file(0)->get_load_name());
+	GP<DjVmDoc> pDoc = DjVmDoc::create();
+	for (size_t i = 0; i < titles.size(); ++i)
+	{
+		GUTF8String id = GUTF8String("p") + GUTF8String(static_cast<int>(i) + 1) + ".djvu";
+		GUTF8String title = (titles[i].empty() ? id : GUTF8String(titles[i].c_str()));
+		pDoc->insert_file(DjVmDir::File::create(id, id, title, DjVmDir::File::PAGE), pData);
+	}
+	pDoc->write(ByteStream::create(GURL::Filename::UTF8(MakeUTF8String(strFile)), "wb"));
+}
+
+static void TestDestinations()
+{
+	// The number of one page is the title of another one
+	CString strFile = TempFile("", 0);
+	vector<string> titles(6);
+	titles[0] = "i"; titles[1] = "ii"; titles[2] = "1"; titles[3] = "2"; titles[4] = "2";
+	WriteTitledDocument(strFile, titles);
+	DjVuSource* p = DjVuSource::FromFile(strFile);
+	CHECK(p != NULL && p->GetPageCount() == 6);
+	CHECK(p->GetPageTitle(0) == _T("i") && p->GetPageTitle(5).IsEmpty());
+
+	// Does not depend on which pages were already decoded
+	CHECK(p->GetUrlToPagenum("#1") == 2 && p->GetUrlToPagenum("#2") == 3 && p->GetUrlToPagenum("#ii") == 1);
+	CHECK(p->GetUrlToPagenum("#3") == 2 && p->GetUrlToPagenum("#6") == 5 && p->GetUrlToPagenum("#p2.djvu") == 1);
+	CHECK(p->GetUrlToPagenum("#+1") == -1 && p->GetUrlToPagenum("http://a/") == -2);
+	for (int nPage = 0; nPage < 6; ++nPage)
+		CHECK(p->GetUrlToPagenum(p->GetPageURL(nPage)) == nPage);
+	CHECK(p->GetPageURL(0) == GUTF8String("#p1.djvu") && p->GetPageURL(5) == GUTF8String("#6"));
+	CHECK(p->GetPage(4) != NULL && p->GetUrlToPagenum("#2") == 3);
+
+	// The title and the page of an item are one change
+	vector<OutlineItem> items, loaded;
+	items.push_back(Item("a", "#3"));
+	items.back().strPosition = "10,20";
+	items.back().regions.push_back("1;2;3;4");
+	items.push_back(Item("b", "#4"));
+	items.back().strPosition = "7,8";
+	DetachPositions(items);
+	CHECK(p->SetOutline(items));
+	p->GetOutline(items);
+	CHECK(AttachPositions(items) && items.size() == 2);
+	items[0].strTitle = "new";
+	SetOutlineItemURL(items[0], p->GetPageURL(1));
+	DetachPositions(items);
+	CHECK(OutlineText(items) == "new b bookmarks_showposition(0 7,8)");
+	CHECK(p->SetOutline(items) && p->SaveAs(strFile + _T("2")));
+	p->Undo();
+	p->GetOutline(loaded);
+	CHECK(OutlineText(loaded) == "a b bookmarks_showposition(10,20 7,8 1*1;2;3;4)" && loaded[0].strURL == GUTF8String("#3"));
+	p->Release();
+	CHECK(DumpFile(strFile + _T("2")).find("new -> #p2.djvu") != string::npos);
+	DeleteFile(strFile);
+	DeleteFile(strFile + _T("2"));
+
+	// A document without titles, and with one page
+	p = DjVuSource::FromFile(_T("data\\djvu2spec.djvu"));
+	for (int nPage = 0; nPage < p->GetPageCount(); ++nPage)
+		CHECK(p->GetUrlToPagenum(p->GetPageURL(nPage)) == nPage);
+	p->Release();
+
+	// Nothing is left from the old destination of a bookmark
+	int types[] = { Bookmark::URL, Bookmark::View, Bookmark::Text };
+	for (int i = 0; i < 3; ++i)
+	{
+		DocSettings a, b;
+		a.bookmarks.push_back(Bookmark());
+		Bookmark& bm = a.bookmarks.back();
+		bm.strTitle = "x"; bm.nLinkType = types[i]; bm.strURL = "#2"; bm.nPage = 1; bm.ptOffset = CPoint(3, 4);
+		bm.bMargin = bm.bZoom = true; bm.textStart = 5; bm.textLen = 6;
+		bm.children.push_back(Bookmark());
+		bm.SetPage(8);
+		CHECK(bm.nLinkType == Bookmark::Page && bm.nPage == 8 && bm.strURL.length() == 0 && bm.HasLink());
+		CHECK(bm.ptOffset == CPoint(0, 0) && !bm.bMargin && !bm.bZoom && bm.textStart == -1 && bm.children.size() == 1);
+		CHECK(Reload(a, b) && b.bookmarks.front().nPage == 8 && b.bookmarks.front().nLinkType == Bookmark::Page);
+		CHECK(b.bookmarks.front().strTitle == GUTF8String("x"));
+	}
 }
 
 struct ChangeCounter : public Observer
@@ -1661,6 +1763,200 @@ static void TestSelectionHighlight()
 	CHECK(tabR[255] == 163 && tabG[dark.GetWarmGreen()] == 188 && tabB[dark.GetWarmBlue()] == 214);
 }
 
+// Menus and keys of the program, test.cmd builds them as separate libraries
+struct Interface
+{
+	Interface(LPCTSTR pszLibrary)
+	{
+		hInstance = ::LoadLibraryEx(pszLibrary, NULL, LOAD_LIBRARY_AS_DATAFILE);
+		hMenu = ::LoadMenu(hInstance, MAKEINTRESOURCE(IDR_DjVuTYPE));
+		hAppMenu = ::LoadMenu(hInstance, MAKEINTRESOURCE(IDR_MAINFRAME));
+		hAccel = ::LoadAccelerators(hInstance, MAKEINTRESOURCE(IDR_MAINFRAME));
+		LoadCommands(hInstance, hMenu, hAccel, items);
+	}
+	~Interface() { ::DestroyMenu(hMenu); ::DestroyMenu(hAppMenu); ::FreeLibrary(hInstance); }
+
+	const CommandItem* Find(UINT nID) const
+	{
+		for (size_t i = 0; i < items.size(); ++i)
+			if (items[i].nID == nID)
+				return &items[i];
+		return NULL;
+	}
+
+	HINSTANCE hInstance;
+	HMENU hMenu, hAppMenu;
+	HACCEL hAccel;
+	vector<CommandItem> items;
+};
+
+// Keys in the texts of the menu are the same as in the table of accelerators
+static void CheckMenuKeys(const Interface& ui, HMENU hMenu)
+{
+	static const wchar_t* names[][2] = {
+		{ L"\x0421\x0442\x0440\x0435\x043B\x043A\x0430 \x0432\x043B\x0435\x0432\x043E", L"\x2190" },
+		{ L"\x0421\x0442\x0440\x0435\x043B\x043A\x0430 \x0432\x043F\x0440\x0430\x0432\x043E", L"\x2192" },
+		{ L"\x0421\x0442\x0440\x0435\x043B\x043A\x0430 \x0432\x0432\x0435\x0440\x0445", L"\x2191" },
+		{ L"\x0421\x0442\x0440\x0435\x043B\x043A\x0430 \x0432\x043D\x0438\x0437", L"\x2193" },
+		{ L"\x041F\x043B\x044E\x0441", L"=" }, { L"\x041C\x0438\x043D\x0443\x0441", L"-" },
+		{ L"Left Arrow", L"\x2190" }, { L"Right Arrow", L"\x2192" }, { L"Up Arrow", L"\x2191" }, { L"Down Arrow", L"\x2193" },
+		{ L"Left", L"\x2190" }, { L"Right", L"\x2192" }, { L"+Up", L"+\x2191" }, { L"Down", L"\x2193" },
+		{ L"Plus", L"=" }, { L"Minus", L"-" } };
+	for (int i = 0; i < ::GetMenuItemCount(hMenu); ++i)
+	{
+		if (::GetSubMenu(hMenu, i) != NULL)
+		{
+			CheckMenuKeys(ui, ::GetSubMenu(hMenu, i));
+			continue;
+		}
+		wchar_t text[300] = { 0 };
+		::GetMenuString(hMenu, i, text, 300, MF_BYPOSITION);
+		CString strText = text;
+		int nTab = strText.Find('\t');
+		if (nTab == -1)
+			continue;
+		CString strKey = strText.Mid(nTab + 1);
+		for (size_t j = 0; j < sizeof(names)/sizeof(names[0]); ++j)
+			strKey.Replace(names[j][0], names[j][1]);
+		const CommandItem* pItem = ui.Find(::GetMenuItemID(hMenu, i));
+		bool bFound = (pItem != NULL && (_T(", ") + pItem->strKeys + _T(", ")).Find(_T(", ") + strKey + _T(", ")) != -1);
+		if (!bFound)
+			printf("  menu key: %S (%S)\n", (LPCWSTR) strKey, pItem != NULL ? (LPCWSTR) pItem->strKeys : L"no item");
+		CHECK(bFound);
+	}
+}
+
+static CString Found(const Interface& ui, const wchar_t* query, size_t nIndex = 0)
+{
+	vector<int> found;
+	FindCommands(ui.items, query, found);
+	return nIndex < found.size() ? ui.items[found[nIndex]].strName : CString();
+}
+
+static void TestCommands()
+{
+	Interface en(_T("out\\ui_en.dll")), ru(_T("out\\ui_ru.dll"));
+	const Interface* all[] = { &en, &ru };
+	for (int i = 0; i < 2; ++i)
+	{
+		const Interface& ui = *all[i];
+		CHECK(ui.hInstance != NULL && ui.hMenu != NULL && ui.hAccel != NULL && ui.items.size() > 100);
+		set<UINT> ids;
+		for (size_t j = 0; j < ui.items.size(); ++j)
+		{
+			const CommandItem& item = ui.items[j];
+			bool bGood = !item.strName.IsEmpty() && !item.strSection.IsEmpty() && item.strName.FindOneOf(_T("\t\n")) == -1
+					&& item.strHint.Find('\n') == -1 && (item.nID != 0 ? ids.insert(item.nID).second : !item.strKeys.IsEmpty());
+			if (!bGood)
+				printf("  command %u: %S\n", item.nID, (LPCWSTR) item.strName);
+			CHECK(bGood);
+		}
+		CHECK(ids.count(ID_FILE_MRU_FILE1) == 0 && ids.count(ID_LANGUAGE_FIRST) == 0 && ids.count(ID_WINDOW_ACTIVATE_FIRST) == 0);
+		CheckMenuKeys(ui, ui.hMenu);
+		CheckMenuKeys(ui, ui.hAppMenu);
+		CHECK(ui.Find(ID_SHOW_COMMANDS)->strKeys == _T("F1, Ctrl+Shift+P"));
+		CHECK(ui.Find(ID_VIEW_NEXTPAGE)->strKeys == _T("Ctrl+PgDn") && ui.Find(ID_VIEW_WARM_PAPER)->strKeys == _T("C"));
+		CHECK(ui.Find(ID_FIND_STRING)->strKeys == _T("F3") && ui.Find(ID_VIEW_BACK)->strKeys == L"Alt+\x2190");
+	}
+
+	// Both languages have the same commands and keys
+	CHECK(en.items.size() == ru.items.size());
+	for (size_t i = 0; i < min(en.items.size(), ru.items.size()); ++i)
+		CHECK(en.items[i].nID == ru.items[i].nID && (en.items[i].nID == 0 || en.items[i].strKeys == ru.items[i].strKeys));
+
+	// Search
+	vector<int> found;
+	FindCommands(en.items, _T("  "), found);
+	CHECK(found.size() == en.items.size() && found[0] == 0 && found.back() == static_cast<int>(found.size()) - 1);
+	FindCommands(en.items, _T("no such command"), found);
+	CHECK(found.empty());
+	CHECK(Found(en, L"fit WID") == en.Find(ID_ZOOM_FITWIDTH)->strName && Found(en, L"wid fit") == Found(en, L"fit wid"));
+	CHECK(Found(en, L"ctrl+shift+s") == en.Find(ID_FILE_SAVE_COPY_AS)->strName);
+	CHECK(Found(en, L"f11") == en.Find(ID_VIEW_FULLSCREEN)->strName);
+	CHECK(Found(en, L"ctrl+shift+left") == en.Find(ID_ROTATE_LEFT)->strName);
+	CHECK(Found(ru, L"alt+\x0432\x043F\x0440\x0430\x0432\x043E") == ru.Find(ID_VIEW_FORWARD)->strName);
+	// Dark mode with ye instead of yo, and a word from the hint
+	CHECK(Found(ru, L"\x0442\x0435\x043C\x043D") == ru.Find(ID_VIEW_DARK_MODE)->strName);
+	CHECK(Found(ru, L"\x043C\x0430\x0441\x0448 \x0448\x0438\x0440") == ru.Find(ID_ZOOM_FITWIDTH)->strName);
+
+	CHECK(GetKeyName(FVIRTKEY | FCONTROL | FALT, '1') == _T("Ctrl+Alt+1") && GetKeyName(FVIRTKEY | FSHIFT, VK_F3) == _T("Shift+F3"));
+}
+
+static double Seconds()
+{
+	LARGE_INTEGER time, frequency;
+	::QueryPerformanceCounter(&time);
+	::QueryPerformanceFrequency(&frequency);
+	return static_cast<double>(time.QuadPart) / frequency.QuadPart;
+}
+
+// Changes of the contents in a big document: 3000 pages with titles, 10000 items
+static void Profile(const TCHAR* pszSaveAs)
+{
+	double start = Seconds();
+	Interface ui(_T("out\\ui_ru.dll"));
+	printf("list of commands   %9.2f ms\n", 1000*(Seconds() - start));
+	start = Seconds();
+	vector<int> found;
+	for (int i = 0; i < 1000; ++i)
+		FindCommands(ui.items, _T("ctrl shift"), found);
+	printf("search in commands %9.2f ms\n", Seconds() - start);
+
+	CString strFile = TempFile("", 0);
+	vector<string> titles(3000);
+	for (size_t i = 0; i < titles.size(); ++i)
+		titles[i] = "s" + string((const char*) GUTF8String(static_cast<int>(i)));
+	WriteTitledDocument(strFile, titles);
+	double t = Seconds();
+	DjVuSource* p = DjVuSource::FromFile(strFile);
+	printf("open               %9.2f ms\n", 1000*(Seconds() - t));
+
+	vector<OutlineItem> items, copy;
+	vector<GUTF8String> urls;
+	for (int i = 0; i < 100; ++i)
+	{
+		items.push_back(Item("Chapter", "#1"));
+		for (int j = 0; j < 99; ++j)
+		{
+			urls.push_back(GUTF8String("#") + GUTF8String((i*99 + j) % 3000 + 1));
+			items.back().children.push_back(Item("Section with a title", urls.back()));
+			items.back().children.back().strPosition = "10,20";
+		}
+	}
+	t = Seconds();
+	int nSum = 0;
+	for (size_t i = 0; i < urls.size(); ++i)
+		nSum += p->GetUrlToPagenum(urls[i]);
+	printf("pages of 9900 links%9.2f ms (%d)\n", 1000*(Seconds() - t), nSum);
+
+	DetachPositions(items);
+	p->SetOutline(items);
+	double steps[5] = { 0 };
+	const int nRepeat = 20;
+	for (int i = 0; i < nRepeat; ++i)
+	{
+		double t0 = Seconds();
+		p->GetOutline(copy);
+		double t1 = Seconds();
+		AttachPositions(copy);
+		double t2 = Seconds();
+		DetachPositions(copy);
+		double t3 = Seconds();
+		p->SetOutline(copy);
+		double t4 = Seconds();
+		p->GetContents();
+		double t5 = Seconds();
+		steps[0] += t1 - t0; steps[1] += t2 - t1; steps[2] += t3 - t2; steps[3] += t4 - t3; steps[4] += t5 - t4;
+	}
+	const char* names[] = { "GetOutline", "AttachPositions", "DetachPositions", "SetOutline", "GetContents" };
+	for (int i = 0; i < 5; ++i)
+		printf("%-19s%9.2f ms\n", names[i], 1000*steps[i] / nRepeat);
+	if (pszSaveAs != NULL)
+		printf("%s\n", p->SaveAs(pszSaveAs) ? "saved" : "not saved");
+	p->Release();
+	DeleteFile(strFile);
+}
+
 static DWORD WINAPI WatchdogProc(void*)
 {
 #ifdef __SANITIZE_ADDRESS__
@@ -1700,6 +1996,12 @@ int wmain(int argc, wchar_t** argv)
 		pm->save_ppm(*ByteStream::create(GURL::Filename::UTF8(MakeUTF8String(CString(argv[4]))), "wb"));
 		return 0;
 	}
+	if (argc > 1 && wcscmp(argv[1], L"--profile") == 0)
+	{
+		// The document can be saved to try it in the program
+		Profile(argc > 2 ? argv[2] : NULL);
+		return 0;
+	}
 	if (argc > 4 && wcscmp(argv[1], L"--fuzz") == 0)
 	{
 		ifstream in(argv[2], ios::binary);
@@ -1732,6 +2034,9 @@ int wmain(int argc, wchar_t** argv)
 		{ "MMR overflow (CVE-2025-53367)", TestMMROverflow },
 		{ "Documents", TestDocuments },
 		{ "Page numbers", TestPageNumbers },
+		{ "Page number", TestPageNumber },
+		{ "Destinations", TestDestinations },
+		{ "Commands", TestCommands },
 		{ "Filter names", TestFilterNames },
 		{ "Save pages", TestSavePages },
 		{ "Text zones", TestTextZones },

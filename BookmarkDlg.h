@@ -35,10 +35,18 @@ public:
 	enum { IDD = IDD_RENAME_BOOKMARK };
 	CString m_strTitle;
 
+	// Also edits the page. nPage is zero-based, or -1 if the destination is not
+	// a page: then the field is empty and can be left empty.
+	void EnablePage(int nPage, int nPageCount);
+	int GetPage() const { return m_nPage; }
+	bool IsPageChanged() const { return m_nPage != m_nOldPage; }
+
 protected:
 	UINT m_nTitle;
+	int m_nPage, m_nOldPage, m_nPageCount;
 
 	virtual void DoDataExchange(CDataExchange* pDX);
 	virtual BOOL OnInitDialog();
+	virtual void OnOK();
 	DECLARE_MESSAGE_MAP()
 };

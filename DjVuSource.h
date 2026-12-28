@@ -121,6 +121,8 @@ public:
 
 	bool HasLink() const
 		{ return (nLinkType == URL ? strURL.length() > 0 : true); }
+	// Points to the whole page, the old destination is forgotten
+	void SetPage(int nNewPage);
 
 	int nLinkType;
 	GUTF8String strURL;
@@ -279,6 +281,11 @@ public:
 	void SetPageUndecoded(int nPage) { m_pages[nPage].info.bDecoded = false; }
 	void UpdatePageTitle(PageInfo& pageInfo, int nPage);
 	int GetUrlToPagenum(GUTF8String url);
+	// Link to the page which GetUrlToPagenum understands as this page: "#5" can
+	// also mean the page with the title "5"
+	GUTF8String GetPageURL(int nPage);
+	// Empty if the page has no title. Only for the main thread.
+	const CString& GetPageTitle(int nPage);
 	bool IsPageCached(int nPage, Observer* observer);
 	int GetPageCount() const { return m_nPageCount; }
 
@@ -373,7 +380,9 @@ protected:
 	void NotifyChanged(int nPage);
 	bool WriteCopy(const CString& strTarget);
 
-	bool CheckMatchTitle(CString strNewTitle, int& nPage, int nLastPage);
+	void LoadPageTitles();
+	vector<CString> m_pageTitles;
+	map<CString, int> m_titleToPage;  // The first page with this title
 
 	GP<DjVuDocument> m_pDjVuDoc;
 	CString m_strFileName;

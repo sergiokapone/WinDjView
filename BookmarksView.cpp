@@ -537,14 +537,14 @@ HTREEITEM CBookmarksView::AddBookmark(Bookmark& bookmark, HTREEITEM hParent)
 {
 	CString strTitle = MakeCString(bookmark.strTitle);
 	HTREEITEM hItem = InsertItem(strTitle, 0, 1, hParent);
+	TreeNode* pNode = reinterpret_cast<TreeNode*>(hItem);
 
 	m_links.push_back(BookmarkInfo());
 	BookmarkInfo& info = m_links.back();
-	info.strURL = bookmark.strURL;
 	info.pBookmark = &bookmark;
 	info.hIt = hItem;
-	CString nLink = info.strURL.length() > 0 ? MakeCString(info.strURL) :  _T("#") + MakeCString( info.pBookmark->nPage + 1);
-	SetItemData(hItem, (DWORD_PTR)&info, nLink);
+	pNode->dwUserData = (DWORD_PTR) &info;
+	UpdateBookmarkLink(pNode);
 
 	list<Bookmark>::iterator it;
 	for (it = bookmark.children.begin(); it != bookmark.children.end(); ++it)
@@ -838,8 +838,9 @@ void CBookmarksView::OnOutlineCommand(int nCommand)
 	OutlineItem* pItem = FindOutlineItem(items, path);
 
 	CDjVuView* pView = (CDjVuView*) GetTopLevelFrame()->GetActiveView();
-	GUTF8String strCurrentPage = GUTF8String("#") + GUTF8String(pView != NULL ? pView->GetCurrentPage() + 1 : 1);
+	int nCurrentPage = (pView != NULL ? pView->GetCurrentPage() : 0);
 	bool bChanged = false;
+	bool bExpanded = (m_pSelection != NULL && !m_pSelection->bCollapsed);
 
 	if (nCommand == ID_OUTLINE_ADD || nCommand == ID_BOOKMARK_RENAME)
 	{
@@ -848,7 +849,12 @@ void CBookmarksView::OnOutlineCommand(int nCommand)
 			return;
 		CBookmarkDlg dlg(bAdd ? IDS_ADD_OUTLINE_ITEM : IDS_RENAME_OUTLINE_ITEM);
 		if (!bAdd)
+		{
 			dlg.m_strTitle = MakeCString(pItem->strTitle);
+			int nPage = (pItem->strURL.length() > 0 ? m_pSource->GetUrlToPagenum(pItem->strURL) : -1);
+			dlg.EnablePage(nPage, m_pSource->GetPageCount());
+		}
+		bool bNothingToDo = true;
 		if (dlg.DoModal() == IDOK)
 		{
 			dlg.m_strTitle.Replace(_T("\r\n"), _T(" "));
@@ -858,22 +864,32 @@ void CBookmarksView::OnOutlineCommand(int nCommand)
 			{
 				OutlineItem item;
 				item.strTitle = strTitle;
-				item.strURL = strCurrentPage;
+				item.strURL = m_pSource->GetPageURL(nCurrentPage);
 				bChanged = InsertOutlineItem(items, path, item);
 			}
-			else if (!bAdd && strTitle.length() > 0 && strTitle != pItem->strTitle)
+			else if (!bAdd && strTitle.length() > 0)
 			{
-				pItem->strTitle = strTitle;
-				bChanged = true;
+				// One change, so that it can be undone at once
+				if (strTitle != pItem->strTitle)
+				{
+					pItem->strTitle = strTitle;
+					bChanged = true;
+				}
+				if (dlg.IsPageChanged())
+				{
+					SetOutlineItemURL(*pItem, m_pSource->GetPageURL(dlg.GetPage()));
+					bChanged = true;
+				}
 			}
+			bNothingToDo = (!bAdd && strTitle.length() > 0 && !bChanged);
 		}
 		SetFocus();
+		if (bNothingToDo)
+			return;
 	}
 	else if (pItem != NULL && nCommand == ID_BOOKMARK_SETDESTINATION)
 	{
-		pItem->strURL = strCurrentPage;
-		pItem->strPosition = GUTF8String();
-		pItem->regions.clear();
+		SetOutlineItemURL(*pItem, m_pSource->GetPageURL(nCurrentPage));
 		bChanged = true;
 	}
 	else if (bPositions)
@@ -891,13 +907,23 @@ void CBookmarksView::OnOutlineCommand(int nCommand)
 	}
 
 	if (bChanged)
-		ApplyOutline(items, path);
+	{
+		bool bEdited = (nCommand == ID_BOOKMARK_RENAME || nCommand == ID_BOOKMARK_SETDESTINATION);
+		if (ApplyOutline(items, path) && bEdited && bExpanded)
+		{
+			// ReloadContents could not recognize it by the title and the link
+			TreeNode* pNode = FindOutlineNode(path);
+			if (pNode != NULL && pNode->HasChildren())
+				ExpandNode(pNode);
+		}
+	}
 	else
 		::MessageBeep(MB_OK);
 }
 
 BOOL CBookmarksView::PreTranslateMessage(MSG* pMsg)
 {
+	// Keys are also listed in the window with commands, see CommandList.cpp
 	if (m_bOutline && pMsg->message == WM_KEYDOWN && pMsg->hwnd == m_hWnd)
 	{
 		int nCommand = 0;
@@ -1100,8 +1126,20 @@ void CBookmarksView::RenameBookmark(TreeNode* pNode)
 	CBookmarkDlg dlg(IDS_RENAME_BOOKMARK);
 	dlg.m_strTitle = pNode->strLabel;
 
+	Bookmark& bookmark = *pInfo->pBookmark;
+	int nPage = bookmark.nPage;
+	if (bookmark.nLinkType == Bookmark::URL)
+		nPage = (bookmark.strURL.length() > 0 ? m_pSource->GetUrlToPagenum(bookmark.strURL) : -1);
+	dlg.EnablePage(nPage, m_pSource->GetPageCount());
+
 	if (dlg.DoModal() == IDOK)
 	{
+		// The exact place is kept if the page is the same
+		if (dlg.IsPageChanged())
+		{
+			bookmark.SetPage(dlg.GetPage());
+			UpdateBookmarkLink(pNode);
+		}
 		pNode->strLabel = dlg.m_strTitle;
 		pInfo->pBookmark->strTitle = MakeUTF8String(dlg.m_strTitle);
 		RecalcLayout();
@@ -1124,9 +1162,18 @@ void CBookmarksView::SetBookmarkDestination(TreeNode* pNode)
 		CDjVuView* pView = (CDjVuView*) GetTopLevelFrame()->GetActiveView();
 		ASSERT(pView != NULL);
 		pView->CreateBookmarkFromView(*pInfo->pBookmark);
+		UpdateBookmarkLink(pNode);
 	}
 
 	SetFocus();
+}
+
+void CBookmarksView::UpdateBookmarkLink(TreeNode* pNode)
+{
+	BookmarkInfo* pInfo = (BookmarkInfo*) pNode->dwUserData;
+	pInfo->strURL = pInfo->pBookmark->strURL;
+	pNode->nLink = (pInfo->strURL.length() > 0 ? MakeCString(pInfo->strURL)
+			: FormatString(_T("#%d"), pInfo->pBookmark->nPage + 1));
 }
 
 void CBookmarksView::OnMenuSelect(UINT nItemID, UINT nFlags, HMENU hSysMenu)
@@ -1164,6 +1211,17 @@ void CBookmarksView::MoveBookmark(TreeNode* pNode, bool bUp)
 
 	pInfo->pBookmark->swap(*pSwapInfo->pBookmark);
 	swap(pNode->strLabel, pSwapNode->strLabel);
+	UpdateBookmarkLink(pNode);
+	UpdateBookmarkLink(pSwapNode);
+
+	// Children move together with their bookmarks
+	swap(pNode->pChild, pSwapNode->pChild);
+	swap(pNode->pLastChild, pSwapNode->pLastChild);
+	swap(pNode->bCollapsed, pSwapNode->bCollapsed);
+	for (TreeNode* pChild = pNode->pChild; pChild != NULL; pChild = pChild->pNext)
+		pChild->pParent = pNode;
+	for (TreeNode* pChild = pSwapNode->pChild; pChild != NULL; pChild = pChild->pNext)
+		pChild->pParent = pSwapNode;
 
 	RecalcLayout();
 	SelectNode(pSwapNode);

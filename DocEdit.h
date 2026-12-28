@@ -111,6 +111,8 @@ bool AttachPositions(vector<OutlineItem>& items);
 void DetachPositions(vector<OutlineItem>& items);
 
 // Path has indices of items, as for the text
+// The exact place belongs to the old page, so it is removed
+void SetOutlineItemURL(OutlineItem& item, const GUTF8String& strURL);
 OutlineItem* FindOutlineItem(vector<OutlineItem>& items, const TextPath& path);
 enum OutlineMove { MoveUp, MoveDown, MoveIn, MoveOut };
 // Up and down: exchange with a sibling. In: becomes the last child of the

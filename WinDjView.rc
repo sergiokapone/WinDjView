@@ -208,6 +208,8 @@ BEGIN
     END
     POPUP "&Help"
     BEGIN
+        MENUITEM "&Commands and Shortcuts...\tF1", ID_SHOW_COMMANDS
+        MENUITEM SEPARATOR
         MENUITEM "&About WinDjView Extended",   ID_APP_ABOUT
     END
 END
@@ -328,7 +330,7 @@ BEGIN
         END
         POPUP "&Display"
         BEGIN
-            MENUITEM "&Color\tCrtl+Shift+1",        ID_DISPLAY_COLOR
+            MENUITEM "&Color\tCtrl+Shift+1",        ID_DISPLAY_COLOR
             MENUITEM "Black && &White\tCtrl+Shift+2", ID_DISPLAY_BW
             MENUITEM "&Background\tCtrl+Shift+3",   ID_DISPLAY_BACKGROUND
             MENUITEM "&Foreground\tCtrl+Shift+4",   ID_DISPLAY_FOREGROUND
@@ -360,6 +362,8 @@ BEGIN
     END
     POPUP "&Help"
     BEGIN
+        MENUITEM "&Commands and Shortcuts...\tF1", ID_SHOW_COMMANDS
+        MENUITEM SEPARATOR
         MENUITEM "&About WinDjView Extended",   ID_APP_ABOUT
     END
 END
@@ -390,14 +394,14 @@ BEGIN
     END
     POPUP "Bookmark"
     BEGIN
-        MENUITEM "&Rename...",                  ID_BOOKMARK_RENAME
-        MENUITEM "&Delete",                     ID_BOOKMARK_DELETE
-        MENUITEM "Delete &All",                 ID_BOOKMARK_DELETE_ALL
+        MENUITEM "&Edit Title and Page...", ID_BOOKMARK_RENAME
+        MENUITEM "&Set to Current Position", ID_BOOKMARK_SETDESTINATION
         MENUITEM SEPARATOR
-        MENUITEM "Move &Up",                    ID_BOOKMARK_MOVEUP
-        MENUITEM "Move D&own",                  ID_BOOKMARK_MOVEDOWN
+        MENUITEM "Move &Up", ID_BOOKMARK_MOVEUP
+        MENUITEM "Move D&own", ID_BOOKMARK_MOVEDOWN
         MENUITEM SEPARATOR
-        MENUITEM "&Set Destination",            ID_BOOKMARK_SETDESTINATION
+        MENUITEM "&Delete", ID_BOOKMARK_DELETE
+        MENUITEM "Delete &All", ID_BOOKMARK_DELETE_ALL
     END
     POPUP "Thumbnails Settings"
     BEGIN
@@ -432,10 +436,11 @@ BEGIN
     END
     POPUP "Contents"
     BEGIN
-        MENUITEM "&Rename...\tF2", ID_BOOKMARK_RENAME
+        MENUITEM "&Edit Title and Page...\tF2", ID_BOOKMARK_RENAME
+        MENUITEM "&Set to Current Page", ID_BOOKMARK_SETDESTINATION
+        MENUITEM SEPARATOR
         MENUITEM "&Add Item...\tIns", ID_OUTLINE_ADD
         MENUITEM "&Delete\tDel", ID_BOOKMARK_DELETE
-        MENUITEM "&Set to Current Page", ID_BOOKMARK_SETDESTINATION
         MENUITEM SEPARATOR
         MENUITEM "Move &Up\tCtrl+Up", ID_BOOKMARK_MOVEUP
         MENUITEM "Move D&own\tCtrl+Down", ID_BOOKMARK_MOVEDOWN
@@ -454,7 +459,8 @@ END
 
 IDR_MAINFRAME ACCELERATORS 
 BEGIN
-    VK_F1,          ID_APP_ABOUT,           VIRTKEY, NOINVERT
+    VK_F1,          ID_SHOW_COMMANDS,       VIRTKEY, NOINVERT
+    "P",            ID_SHOW_COMMANDS,       VIRTKEY, SHIFT, CONTROL, NOINVERT
     "Q",            ID_APP_EXIT,            VIRTKEY, CONTROL, NOINVERT
     "B",            ID_BOOKMARK_ADD,        VIRTKEY, CONTROL, NOINVERT
     "I",            ID_DICTIONARY_INFO,     VIRTKEY, SHIFT, CONTROL, NOINVERT
@@ -845,15 +851,30 @@ BEGIN
     PUSHBUTTON      "Cancel",IDCANCEL,169,109,50,14
 END
 
-IDD_RENAME_BOOKMARK DIALOGEX 0, 0, 206, 90
+IDD_RENAME_BOOKMARK DIALOGEX 0, 0, 206, 108
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "Rename Bookmark"
+CAPTION "Edit Bookmark"
 FONT 8, "MS Shell Dlg", 0, 0, 0x0
 BEGIN
-    LTEXT           "T&itle:",IDC_STATIC,7,7,20,13,SS_CENTERIMAGE
-    EDITTEXT        IDC_BOOKMARK_TITLE,28,7,171,53,ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL
-    DEFPUSHBUTTON   "OK",IDOK,95,69,50,14
-    PUSHBUTTON      "Cancel",IDCANCEL,149,69,50,14
+    LTEXT           "&Title:",IDC_STATIC,7,7,38,13,SS_CENTERIMAGE
+    EDITTEXT        IDC_BOOKMARK_TITLE,48,7,151,53,ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL
+    LTEXT           "&Page:",IDC_PAGE_LABEL,7,67,38,13,SS_CENTERIMAGE
+    EDITTEXT        IDC_PAGE,48,67,40,13,ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "",IDC_PAGE_COUNT,93,67,106,13,SS_CENTERIMAGE
+    DEFPUSHBUTTON   "OK",IDOK,95,87,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,149,87,50,14
+END
+
+IDD_COMMANDS DIALOGEX 0, 0, 420, 280
+STYLE DS_SETFONT | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
+CAPTION "Commands and Shortcuts"
+FONT 8, "MS Shell Dlg", 0, 0, 0x0
+BEGIN
+    EDITTEXT        IDC_COMMANDS_QUERY,7,7,406,14,ES_AUTOHSCROLL
+    CONTROL         "",IDC_COMMANDS_LIST,"SysListView32",LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER | WS_BORDER | WS_TABSTOP,7,26,406,206
+    LTEXT           "",IDC_COMMANDS_HINT,7,237,406,18,SS_NOPREFIX
+    DEFPUSHBUTTON   "&Run",IDOK,309,259,50,14
+    PUSHBUTTON      "Close",IDCANCEL,363,259,50,14
 END
 
 IDD_INSTALL_DIC DIALOGEX 0, 0, 190, 138
@@ -1121,7 +1142,7 @@ BEGIN
         LEFTMARGIN, 7
         RIGHTMARGIN, 199
         TOPMARGIN, 7
-        BOTTOMMARGIN, 83
+        BOTTOMMARGIN, 101
     END
 
     IDD_INSTALL_DIC, DIALOG
@@ -1197,9 +1218,9 @@ BEGIN
     IDS_BOOKMARK_SELECTION  "Bookmark Selection"
     IDS_BOOKMARK_ANNOTATION "Bookmark Annotation"
     IDS_BOOKMARK_VIEW       "Bookmark View"
-    IDS_RENAME_BOOKMARK     "Rename Bookmark"
+    IDS_RENAME_BOOKMARK     "Edit Bookmark"
     IDS_PROMPT_BOOKMARK_DESTINATION 
-                            "The destination of the selected bookmark will be set to the current location. Are you sure you want to proceed?"
+                            "The selected bookmark will point to the current position in the document. Are you sure you want to proceed?"
     IDS_PROMPT_BOOKMARK_DELETE 
                             "The selected bookmark will be deleted. Are you sure you want to proceed?"
     IDS_PROMPT_ANNOTATION_DELETE 
@@ -1660,9 +1681,9 @@ END
 STRINGTABLE 
 BEGIN
     ID_BOOKMARK_DELETE      "Delete the selected bookmark"
-    ID_BOOKMARK_RENAME      "Rename the selected bookmark"
+    ID_BOOKMARK_RENAME      "Change the title and the page of the selected item"
     ID_BOOKMARK_SETDESTINATION 
-                            "Set the destination of the selected bookmark to current view"
+                            "Make the selected item point to the current position in the document"
     ID_BOOKMARK_ADD         "Bookmark current view, selection or annotation"
     ID_ZOOM_TO_SELECTION    "Zoom to the current selection"
     ID_VIEW_SIDEBAR         "Show or hide the sidebar\nToggle Sidebar"
@@ -1693,8 +1714,27 @@ BEGIN
     IDS_TEXT_LINE "Line %d"
     IDS_TEXT_WORD "Word %d"
     IDS_ADD_OUTLINE_ITEM "Add to Contents"
-    IDS_RENAME_OUTLINE_ITEM "Rename Item"
+    IDS_RENAME_OUTLINE_ITEM "Edit Contents Item"
     IDS_LANGUAGE_OTHER_BUILD "The language file is from another build of the program, so English is used:\n%s\n\nCopy this file from the same folder as WinDjView.exe."
+    IDS_COMMANDS_OTHER "Other"
+    IDS_COMMANDS_PANE_HINT "This key works only in its own pane or window, so it cannot be run from here."
+    IDS_COMMANDS_KEYS_DOCUMENT "Document\nScroll\tLeft, Up, Right, Down\nScroll to the edge of the page\tShift+Left, Shift+Right\nScreen forward\tPgDn, Space\nScreen back\tPgUp, Backspace\nRed line: cursor, click, off\tR\nExit fullscreen mode\tEsc"
+    IDS_COMMANDS_KEYS_CONTENTS "Contents pane\nEdit title and page\tF2\nAdd item\tIns\nDelete item\tDel\nMove up or down\tCtrl+Up, Ctrl+Down\nMove inside the previous item\tCtrl+Right\nMove one level up\tCtrl+Left"
+    IDS_COMMANDS_KEYS_TEXT "Text layer pane\nEdit text\tF2, Enter\nText and position\tCtrl+Enter\nMerge with next\tCtrl+M\nDelete\tDel"
+    IDS_COMMANDS_SEARCH "Search for a command or a key"
+    IDS_COMMANDS_NAME "Command"
+    IDS_COMMANDS_KEYS "Keys"
+    IDS_COMMANDS_SECTION "Section"
+    IDS_COMMANDS_NOT_FOUND "Nothing was found."
+    IDS_COMMANDS_DISABLED "Not available now."
+    ID_SHOW_COMMANDS "Show all commands and keys, find and run a command\nCommands and Shortcuts"
+    ID_FIND_STRING "Find the next occurrence of the text\nFind Next"
+    ID_FIND_PREV "Find the previous occurrence of the text\nFind Previous"
+    ID_TOGGLE_NAV_PANE "Collapse or expand the sidebar\nCollapse Sidebar"
+    ID_FOCUS_TO_LOOKUP "Go to the search field of dictionaries\nDictionary Search Field"
+    ID_WINDOW_NEXT "Switch to the next document\nNext Document"
+    ID_WINDOW_PREV "Switch to the previous document\nPrevious Document"
+    IDS_INVALID_PAGE_NUMBER "Enter a page number from 1 to %d."
     IDS_OUTLINE_TOO_LARGE "Could not change the contents: there are too many items (at most 255 on one level), or they have an unknown structure."
     IDS_EXPORT_BOOKMARKS    "Export Bookmarks and Annotations"
     IDS_IMPORT_BOOKMARKS    "Import Bookmarks and Annotations"

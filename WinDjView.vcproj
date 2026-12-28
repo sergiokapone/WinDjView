@@ -423,6 +423,14 @@
 				>
 			</File>
 			<File
+				RelativePath="CommandList.cpp"
+				>
+			</File>
+			<File
+				RelativePath="CommandsDlg.cpp"
+				>
+			</File>
+			<File
 				RelativePath="BookmarksView.cpp"
 				>
 			</File>
@@ -683,6 +691,14 @@
 			</File>
 			<File
 				RelativePath="BookmarkDlg.h"
+				>
+			</File>
+			<File
+				RelativePath="CommandList.h"
+				>
+			</File>
+			<File
+				RelativePath="CommandsDlg.h"
 				>
 			</File>
 			<File

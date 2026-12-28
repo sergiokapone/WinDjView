@@ -208,6 +208,8 @@ BEGIN
     END
     POPUP "По&мощь"
     BEGIN
+        MENUITEM "&Команды и горячие клавиши...\tF1", ID_SHOW_COMMANDS
+        MENUITEM SEPARATOR
         MENUITEM "&О программе WinDjView Extended", ID_APP_ABOUT
     END
 END
@@ -328,7 +330,7 @@ BEGIN
         END
         POPUP "Ре&жим"
         BEGIN
-            MENUITEM "&Цветной\tCrtl+Shift+1",      ID_DISPLAY_COLOR
+            MENUITEM "&Цветной\tCtrl+Shift+1",      ID_DISPLAY_COLOR
             MENUITEM "Чёрно-&белый\tCtrl+Shift+2",  ID_DISPLAY_BW
             MENUITEM "&Задний план\tCtrl+Shift+3",  ID_DISPLAY_BACKGROUND
             MENUITEM "&Передний план\tCtrl+Shift+4", ID_DISPLAY_FOREGROUND
@@ -360,6 +362,8 @@ BEGIN
     END
     POPUP "По&мощь"
     BEGIN
+        MENUITEM "&Команды и горячие клавиши...\tF1", ID_SHOW_COMMANDS
+        MENUITEM SEPARATOR
         MENUITEM "&О программе WinDjView Extended", ID_APP_ABOUT
     END
 END
@@ -390,14 +394,14 @@ BEGIN
     END
     POPUP "Закладка"
     BEGIN
-        MENUITEM "&Переименовать",              ID_BOOKMARK_RENAME
-        MENUITEM "&Удалить",                    ID_BOOKMARK_DELETE
-        MENUITEM "У&далить все",                ID_BOOKMARK_DELETE_ALL
+        MENUITEM "&Изменить название и страницу...", ID_BOOKMARK_RENAME
+        MENUITEM "Указать на &текущее место", ID_BOOKMARK_SETDESTINATION
         MENUITEM SEPARATOR
-        MENUITEM "Переместить &вверх",          ID_BOOKMARK_MOVEUP
-        MENUITEM "Переместить в&низ",           ID_BOOKMARK_MOVEDOWN
+        MENUITEM "Переместить &вверх", ID_BOOKMARK_MOVEUP
+        MENUITEM "Переместить в&низ", ID_BOOKMARK_MOVEDOWN
         MENUITEM SEPARATOR
-        MENUITEM "П&еренаправить",              ID_BOOKMARK_SETDESTINATION
+        MENUITEM "&Удалить", ID_BOOKMARK_DELETE
+        MENUITEM "Удалить в&се", ID_BOOKMARK_DELETE_ALL
     END
     POPUP "Настройки миниатюр"
     BEGIN
@@ -432,15 +436,16 @@ BEGIN
     END
     POPUP "Contents"
     BEGIN
-        MENUITEM "&Переименовать...\tF2", ID_BOOKMARK_RENAME
-        MENUITEM "&Добавить пункт...\tIns", ID_OUTLINE_ADD
-        MENUITEM "У&далить\tDel", ID_BOOKMARK_DELETE
+        MENUITEM "&Изменить название и страницу...\tF2", ID_BOOKMARK_RENAME
         MENUITEM "Указать на &текущую страницу", ID_BOOKMARK_SETDESTINATION
         MENUITEM SEPARATOR
-        MENUITEM "Переместить в&верх\tCtrl+Up", ID_BOOKMARK_MOVEUP
+        MENUITEM "&Добавить пункт...\tIns", ID_OUTLINE_ADD
+        MENUITEM "&Удалить\tDel", ID_BOOKMARK_DELETE
+        MENUITEM SEPARATOR
+        MENUITEM "Переместить &вверх\tCtrl+Up", ID_BOOKMARK_MOVEUP
         MENUITEM "Переместить в&низ\tCtrl+Down", ID_BOOKMARK_MOVEDOWN
         MENUITEM "Вло&жить в предыдущий\tCtrl+Right", ID_OUTLINE_IN
-        MENUITEM "Поднять на &уровень\tCtrl+Left", ID_OUTLINE_OUT
+        MENUITEM "Поднять на у&ровень\tCtrl+Left", ID_OUTLINE_OUT
         MENUITEM SEPARATOR
         MENUITEM "&Отменить правку\tCtrl+Z", ID_EDIT_UNDO
     END
@@ -454,7 +459,8 @@ END
 
 IDR_MAINFRAME ACCELERATORS 
 BEGIN
-    VK_F1,          ID_APP_ABOUT,           VIRTKEY, NOINVERT
+    VK_F1,          ID_SHOW_COMMANDS,       VIRTKEY, NOINVERT
+    "P",            ID_SHOW_COMMANDS,       VIRTKEY, SHIFT, CONTROL, NOINVERT
     "Q",            ID_APP_EXIT,            VIRTKEY, CONTROL, NOINVERT
     "B",            ID_BOOKMARK_ADD,        VIRTKEY, CONTROL, NOINVERT
     "I",            ID_DICTIONARY_INFO,     VIRTKEY, SHIFT, CONTROL, NOINVERT
@@ -848,15 +854,30 @@ BEGIN
     PUSHBUTTON      "Отмена",IDCANCEL,169,109,50,14
 END
 
-IDD_RENAME_BOOKMARK DIALOGEX 0, 0, 206, 90
+IDD_RENAME_BOOKMARK DIALOGEX 0, 0, 206, 108
 STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "Переименовать закладку"
+CAPTION "Изменить закладку"
 FONT 8, "MS Shell Dlg", 0, 0, 0xCC
 BEGIN
-    LTEXT           "&Имя:",IDC_STATIC,7,7,20,13,SS_CENTERIMAGE
-    EDITTEXT        IDC_BOOKMARK_TITLE,28,7,171,53,ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL
-    DEFPUSHBUTTON   "OK",IDOK,95,69,50,14
-    PUSHBUTTON      "Отмена",IDCANCEL,149,69,50,14
+    LTEXT           "&Название:",IDC_STATIC,7,7,38,13,SS_CENTERIMAGE
+    EDITTEXT        IDC_BOOKMARK_TITLE,48,7,151,53,ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL
+    LTEXT           "&Страница:",IDC_PAGE_LABEL,7,67,38,13,SS_CENTERIMAGE
+    EDITTEXT        IDC_PAGE,48,67,40,13,ES_AUTOHSCROLL | ES_NUMBER
+    LTEXT           "",IDC_PAGE_COUNT,93,67,106,13,SS_CENTERIMAGE
+    DEFPUSHBUTTON   "OK",IDOK,95,87,50,14
+    PUSHBUTTON      "Отмена",IDCANCEL,149,87,50,14
+END
+
+IDD_COMMANDS DIALOGEX 0, 0, 420, 280
+STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
+CAPTION "Команды и горячие клавиши"
+FONT 8, "MS Shell Dlg", 0, 0, 0xCC
+BEGIN
+    EDITTEXT        IDC_COMMANDS_QUERY,7,7,406,14,ES_AUTOHSCROLL
+    CONTROL         "",IDC_COMMANDS_LIST,"SysListView32",LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | LVS_NOSORTHEADER | WS_BORDER | WS_TABSTOP,7,26,406,206
+    LTEXT           "",IDC_COMMANDS_HINT,7,237,406,18,SS_NOPREFIX
+    DEFPUSHBUTTON   "&Выполнить",IDOK,309,259,50,14
+    PUSHBUTTON      "Закрыть",IDCANCEL,363,259,50,14
 END
 
 IDD_INSTALL_DIC DIALOGEX 0, 0, 190, 138
@@ -1125,7 +1146,7 @@ BEGIN
         LEFTMARGIN, 7
         RIGHTMARGIN, 199
         TOPMARGIN, 7
-        BOTTOMMARGIN, 83
+        BOTTOMMARGIN, 101
     END
 
     IDD_INSTALL_DIC, DIALOG
@@ -1201,9 +1222,9 @@ BEGIN
     IDS_BOOKMARK_SELECTION  "Закладка на выделение"
     IDS_BOOKMARK_ANNOTATION "Закладка на аннотацию"
     IDS_BOOKMARK_VIEW       "Закладка на вид"
-    IDS_RENAME_BOOKMARK     "Переименовать закладку"
+    IDS_RENAME_BOOKMARK     "Изменить закладку"
     IDS_PROMPT_BOOKMARK_DESTINATION 
-                            "Выделенная закладка будет перенаправлена на текущее положение в документе. Вы уверены, что хотите продолжить?"
+                            "Выделенная закладка будет указывать на текущее место в документе. Вы уверены, что хотите продолжить?"
     IDS_PROMPT_BOOKMARK_DELETE 
                             "Выделенная закладка будет удалена. Вы уверены, что хотите продолжить?"
     IDS_PROMPT_ANNOTATION_DELETE 
@@ -1404,7 +1425,7 @@ BEGIN
     ID_EDIT_REPEAT          "Repeat the last action\nRepeat"
     ID_EDIT_REPLACE         "Replace specific text with different text\nReplace"
     ID_EDIT_SELECT_ALL      "Select the entire document\nSelect All"
-    ID_EDIT_UNDO            "Undo the last action\nUndo"
+    ID_EDIT_UNDO            "Отменить последнюю правку\nОтменить"
     ID_EDIT_REDO            "Redo the previously undone action\nRedo"
 END
 
@@ -1663,9 +1684,9 @@ END
 STRINGTABLE 
 BEGIN
     ID_BOOKMARK_DELETE      "Удалить выделенную закладку"
-    ID_BOOKMARK_RENAME      "Переименовать выделенную закладку"
+    ID_BOOKMARK_RENAME      "Изменить название и страницу выделенного пункта"
     ID_BOOKMARK_SETDESTINATION 
-                            "Перенаправить выделенную закладку на текущее положение в документе"
+                            "Указать выделенным пунктом на текущее место в документе"
     ID_BOOKMARK_ADD         "Создать закладку на текущий вид, выделение или аннотацию"
     ID_ZOOM_TO_SELECTION    "Масштабировать по выделению"
     ID_VIEW_SIDEBAR         "Показать или скрыть боковую панель\nБоковая панель"
@@ -1696,8 +1717,27 @@ BEGIN
     IDS_TEXT_LINE "Строка %d"
     IDS_TEXT_WORD "Слово %d"
     IDS_ADD_OUTLINE_ITEM "Добавить в содержание"
-    IDS_RENAME_OUTLINE_ITEM "Переименовать пункт"
+    IDS_RENAME_OUTLINE_ITEM "Изменить пункт содержания"
     IDS_LANGUAGE_OTHER_BUILD "Файл языка от другой сборки программы, поэтому язык не изменён:\n%s\n\nСкопируйте этот файл из той же папки, что и WinDjView.exe."
+    IDS_COMMANDS_OTHER "Прочее"
+    IDS_COMMANDS_PANE_HINT "Эта клавиша работает только в своей панели или окне, отсюда её выполнить нельзя."
+    IDS_COMMANDS_KEYS_DOCUMENT "Документ\nПрокрутка\tLeft, Up, Right, Down\nПрокрутка к краю страницы\tShift+Left, Shift+Right\nНа экран вперёд\tPgDn, Пробел\nНа экран назад\tPgUp, Backspace\nКрасная линия: курсор, щелчок, выключить\tR\nВыйти из полноэкранного режима\tEsc"
+    IDS_COMMANDS_KEYS_CONTENTS "Панель содержания\nИзменить название и страницу\tF2\nДобавить пункт\tIns\nУдалить пункт\tDel\nПереместить вверх или вниз\tCtrl+Up, Ctrl+Down\nВложить в предыдущий пункт\tCtrl+Right\nПоднять на уровень\tCtrl+Left"
+    IDS_COMMANDS_KEYS_TEXT "Панель текстового слоя\nИзменить текст\tF2, Enter\nТекст и размеры\tCtrl+Enter\nОбъединить со следующим\tCtrl+M\nУдалить\tDel"
+    IDS_COMMANDS_SEARCH "Поиск команды или клавиши"
+    IDS_COMMANDS_NAME "Команда"
+    IDS_COMMANDS_KEYS "Клавиши"
+    IDS_COMMANDS_SECTION "Раздел"
+    IDS_COMMANDS_NOT_FOUND "Ничего не найдено."
+    IDS_COMMANDS_DISABLED "Сейчас недоступно."
+    ID_SHOW_COMMANDS "Показать все команды и клавиши, найти и выполнить команду\nКоманды и горячие клавиши"
+    ID_FIND_STRING "Найти следующее вхождение текста\nНайти далее"
+    ID_FIND_PREV "Найти предыдущее вхождение текста\nНайти ранее"
+    ID_TOGGLE_NAV_PANE "Свернуть или развернуть боковую панель\nСвернуть боковую панель"
+    ID_FOCUS_TO_LOOKUP "Перейти в поле поиска по словарям\nПоле поиска в словаре"
+    ID_WINDOW_NEXT "Перейти к следующему документу\nСледующий документ"
+    ID_WINDOW_PREV "Перейти к предыдущему документу\nПредыдущий документ"
+    IDS_INVALID_PAGE_NUMBER "Введите номер страницы от 1 до %d."
     IDS_OUTLINE_TOO_LARGE "Не удалось изменить содержание: слишком много пунктов (не больше 255 на одном уровне) или неизвестная структура."
     IDS_EXPORT_BOOKMARKS    "Экспорт закладок и аннотаций"
     IDS_IMPORT_BOOKMARKS    "Импорт закладок и аннотаций"

@@ -260,6 +260,21 @@ CString FillFileTemplate(const CString& strPathName, const CString& strText)
 	return strPath + strName;
 }
 
+bool ParsePageNumber(const CString& strText, int nPageCount, int& nPage)
+{
+	CString strNumber = strText;
+	strNumber.Trim();
+	for (int i = 0; i < strNumber.GetLength(); ++i)
+		if (strNumber[i] < '0' || strNumber[i] > '9')
+			return false;
+
+	set<int> pages;
+	if (!ParsePageNumbers(strNumber, nPageCount, pages) || pages.size() != 1)
+		return false;
+	nPage = *pages.begin();
+	return true;
+}
+
 vector<CString> GetFilterNames(const CString& strFilter)
 {
 	vector<CString> names;

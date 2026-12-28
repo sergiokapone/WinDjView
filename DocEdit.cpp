@@ -888,6 +888,13 @@ static vector<OutlineItem>* FindSiblings(vector<OutlineItem>& items, const TextP
 	return path.empty() ? NULL : pItems;
 }
 
+void SetOutlineItemURL(OutlineItem& item, const GUTF8String& strURL)
+{
+	item.strURL = strURL;
+	item.strPosition = GUTF8String();
+	item.regions.clear();
+}
+
 OutlineItem* FindOutlineItem(vector<OutlineItem>& items, const TextPath& path)
 {
 	vector<OutlineItem>* pSiblings = FindSiblings(items, path);

@@ -22,6 +22,7 @@
 #define IDD_CROP_PAGES                  117
 #define IDD_SAVE_PAGES                  118
 #define IDD_TEXT_ZONE                   119
+#define IDD_COMMANDS                    120
 #define IDR_MAINFRAME                   128
 #define IDR_DjVuTYPE                    129
 #define IDR_POPUP                       130
@@ -226,6 +227,18 @@
 #define IDS_OUTLINE_TOO_LARGE           371
 #define IDS_LANGUAGE_OTHER_BUILD        372
 #define IDS_WARM_PAPER_TEXT             373
+#define IDS_INVALID_PAGE_NUMBER         374
+#define IDS_COMMANDS_OTHER              375
+#define IDS_COMMANDS_PANE_HINT          376
+#define IDS_COMMANDS_KEYS_DOCUMENT      377
+#define IDS_COMMANDS_KEYS_CONTENTS      378
+#define IDS_COMMANDS_KEYS_TEXT          379
+#define IDS_COMMANDS_SEARCH             380
+#define IDS_COMMANDS_NAME               381
+#define IDS_COMMANDS_KEYS               382
+#define IDS_COMMANDS_SECTION            383
+#define IDS_COMMANDS_NOT_FOUND          384
+#define IDS_COMMANDS_DISABLED           385
 #define IDS_SELECT_EDITOR               354
 #define IDC_COMBO_PRINTER               1000
 #define IDC_COMBO_PAPER                 1001
@@ -544,18 +557,23 @@
 #define IDC_ZONE_KEEP_SIZE              1169
 #define IDC_WARM_PAPER_LEVEL            1170
 #define IDC_WARM_PAPER_TEXT             1171
+#define IDC_PAGE_LABEL                  1172
+#define IDC_COMMANDS_QUERY              1173
+#define IDC_COMMANDS_LIST               1174
+#define IDC_COMMANDS_HINT               1175
 #define ID_TEXT_POSITION                33172
 #define ID_OUTLINE_ADD                  33173
 #define ID_OUTLINE_IN                   33174
 #define ID_OUTLINE_OUT                  33175
+#define ID_SHOW_COMMANDS                33176
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        351
-#define _APS_NEXT_COMMAND_VALUE         33176
-#define _APS_NEXT_CONTROL_VALUE         1172
+#define _APS_NEXT_COMMAND_VALUE         33177
+#define _APS_NEXT_CONTROL_VALUE         1176
 #define _APS_NEXT_SYMED_VALUE           117
 #endif
 #endif

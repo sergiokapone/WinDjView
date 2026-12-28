@@ -570,6 +570,7 @@ void CTextLayerView::DeleteSelected()
 
 BOOL CTextLayerView::PreTranslateMessage(MSG* pMsg)
 {
+	// Keys are also listed in the window with commands, see CommandList.cpp
 	if (pMsg->message == WM_KEYDOWN && pMsg->hwnd == m_hWnd)
 	{
 		bool bControl = (::GetKeyState(VK_CONTROL) < 0);

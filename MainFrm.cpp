@@ -19,6 +19,7 @@
 #include "stdafx.h"
 #include "WinDjView.h"
 #include "MainFrm.h"
+#include "CommandsDlg.h"
 
 #include "MDIChild.h"
 #include "DjVuView.h"
@@ -57,6 +58,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_UPDATE_COMMAND_UI(ID_VIEW_DICTBAR, OnUpdateViewDictBar)
 	ON_UPDATE_COMMAND_UI(ID_VIEW_STATUS_BAR, OnUpdateViewStatusBar)
 	ON_COMMAND(ID_TOGGLE_NAV_PANE, OnToggleNavPane)
+	ON_COMMAND(ID_SHOW_COMMANDS, OnShowCommands)
 	ON_WM_WINDOWPOSCHANGED()
 	ON_CBN_SELCHANGE(IDC_PAGENUM, OnChangePage)
 	ON_CONTROL(CBN_FINISHEDIT, IDC_PAGENUM, OnChangePageEdit)
@@ -515,6 +517,49 @@ void CMainFrame::OnUpdateViewStatusBar(CCmdUI* pCmdUI)
 		pCmdUI->m_nIndexMax = pCmdUI->m_pMenu->GetMenuItemCount();
 		pCmdUI->m_bEnableChanged = true;
 	}
+}
+
+// Asks the handlers of a command about its state, without a menu or a toolbar
+struct CCommandState : public CCmdUI
+{
+	CCommandState() : bEnabled(true), bChecked(false) {}
+
+	virtual void Enable(BOOL bOn = TRUE) { bEnabled = !!bOn; m_bEnableChanged = true; }
+	virtual void SetCheck(int nCheck = 1) { bChecked = (nCheck != 0); }
+	virtual void SetRadio(BOOL bOn = TRUE) { bChecked = !!bOn; }
+	virtual void SetText(LPCTSTR) {}
+
+	bool bEnabled, bChecked;
+};
+
+void CMainFrame::OnShowCommands()
+{
+	// Always the menu of a document, so that all commands are listed
+	CMenu menu;
+	menu.LoadMenu(IDR_DjVuTYPE);
+	vector<CommandItem> items;
+	LoadCommands(AfxGetResourceHandle(), menu.m_hMenu, m_hAccelTable, items);
+
+	for (size_t i = 0; i < items.size(); ++i)
+	{
+		if (items[i].nID == 0)
+			continue;
+		CCommandState state;
+		state.m_nID = items[i].nID;
+		state.DoUpdate(this, true);
+		items[i].bEnabled = state.bEnabled;
+		items[i].bChecked = state.bChecked;
+	}
+
+	HWND hFocus = ::GetFocus();
+	CCommandsDlg dlg(items, IsFullscreenMode() ? (CWnd*) m_pFullscreenWnd : this);
+	INT_PTR nResult = dlg.DoModal();
+
+	// Commands can depend on the focus
+	if (::IsWindow(hFocus))
+		::SetFocus(hFocus);
+	if (nResult == IDOK)
+		PostMessage(WM_COMMAND, dlg.m_nCommand);
 }
 
 void CMainFrame::OnToggleNavPane()

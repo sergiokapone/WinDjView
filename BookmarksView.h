@@ -73,6 +73,7 @@ protected:
 	void DeleteBookmark(TreeNode* pNode);
 	void RenameBookmark(TreeNode* pNode);
 	void SetBookmarkDestination(TreeNode* pNode);
+	void UpdateBookmarkLink(TreeNode* pNode);
 	void MoveBookmark(TreeNode* pNode, bool bUp);
 	void AddShowpositionToContents(TreeNode* pParentNode, int nCount);
 	bool IsRectCoord(CString strString, list<GRect>& rects);

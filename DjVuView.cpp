@@ -2277,6 +2277,7 @@ void CDjVuView::UpdateView(bool bUpdateSizes, bool bUpdatePages, bool bUpdateCur
 
 void CDjVuView::OnKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags)
 {
+	// Keys are also listed in the window with commands, see CommandList.cpp
 	CSize szScroll(0, 0);
 	bool bScroll = true;
 	bool bNextPage = false, bPrevPage = false;
@@ -8003,12 +8004,8 @@ int CDjVuView::OnMouseActivate(CWnd* pDesktopWnd, UINT nHitTest, UINT message)
 
 CString CDjVuView::GetPageTitle (int nPage) const 
 { 
-	PageInfo pi = m_pages[nPage].info;
-	if (!pi.bDecoded)
-	{
-		m_pSource->UpdatePageTitle(pi, nPage);
-	}
-	return pi.strPageTitle == "" ? _T("#") + FormatString(_T("%d"), nPage + 1) : pi.strPageTitle;
+	const CString& strTitle = m_pSource->GetPageTitle(nPage);
+	return strTitle.IsEmpty() ? FormatString(_T("#%d"), nPage + 1) : strTitle;
 }
 
 CString CDjVuView::GetMousePosFromPage()
@@ -9083,7 +9080,7 @@ void CDjVuView::OnAddOutlineItem()
 
 	OutlineItem item;
 	item.strTitle = MakeUTF8String(dlg.m_strTitle);
-	item.strURL = GUTF8String("#") + GUTF8String(nPage + 1);
+	item.strURL = m_pSource->GetPageURL(nPage);
 
 	vector<OutlineItem> items;
 	m_pSource->GetOutline(items);
@@ -9226,6 +9223,7 @@ void CDjVuView::CreateBookmarkFromView(Bookmark& bookmark)
 	CPoint ptDjVuOffset = ScreenToDjVu(nPage, ptOffset);
 
 	bookmark.nLinkType = Bookmark::View;
+	bookmark.strURL = GUTF8String();
 	bookmark.nPage = nPage;
 	bookmark.ptOffset = ptDjVuOffset;
 	bookmark.bMargin = false;
