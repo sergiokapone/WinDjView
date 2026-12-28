@@ -717,7 +717,7 @@ FONT 8, "MS Shell Dlg", 0, 0, 0xCC
 BEGIN
     LTEXT           "&Страницы:",IDC_STATIC,7,7,40,12,SS_CENTERIMAGE
     EDITTEXT        IDC_PAGE,49,7,134,12,ES_AUTOHSCROLL
-    LTEXT           "",IDC_PAGE_COUNT,49,23,134,10
+    LTEXT           "",IDC_PAGE_COUNT,49,23,134,16
     LTEXT           "&Формат:",IDC_STATIC,7,39,40,12,SS_CENTERIMAGE
     COMBOBOX        IDC_SAVE_FORMAT,49,39,134,100,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     DEFPUSHBUTTON   "OK",IDOK,79,61,50,14
@@ -1703,7 +1703,7 @@ STRINGTABLE
 BEGIN
     IDS_BOOKMARKS_FILTER    "Закладки WinDjView (*.bookmarks)|*.bookmarks|Все файлы (*.*)|*.*||"
     IDS_SAVE_PAGES_DJVU     "Сохранить страницы в DjVu"
-    IDS_SAVE_PAGES_HINT     "Например: 5, 12-20 (всего страниц: %d)"
+    IDS_SAVE_PAGES_HINT     "Например: 5, 12-20 (всего: %d)"
     IDS_INVALID_PAGE_NUMBERS "Введите номера страниц от 1 до %d, например: 5, 12-20"
     IDS_TEXT_TAB "Текстовый слой"
     IDS_TEXT_PAGE "Страница %d"
