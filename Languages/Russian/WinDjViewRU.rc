@@ -73,6 +73,8 @@ END
 // Cursor
 //
 
+#ifndef EMBEDDED_RU
+
 IDC_CURSOR_DRAG         CURSOR                  "..\\..\\res\\drag.cur"
 IDC_CURSOR_LINK         CURSOR                  "..\\..\\res\\link.cur"
 IDC_CURSOR_HAND         CURSOR                  "..\\..\\res\\hand.cur"
@@ -174,6 +176,8 @@ BEGIN
     BUTTON      ID_DICTIONARY_NEXT
     BUTTON      ID_DICTIONARY_INFO
 END
+
+#endif // !EMBEDDED_RU
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -935,6 +939,8 @@ BEGIN
     CONTROL         "&Искать контент в тексте на страницах",IDC_FIND_CONTENT_TITLE,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,118,169,10
     EDITTEXT        ID_CUSTOM_ZOOM_LIST,14,148,201,12,ES_AUTOHSCROLL
+    CONTROL         "Показывать вкладку ""&Текстовый слой"" в боковой панели",IDC_SHOW_TEXT_LAYER_TAB,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,167,233,10
 END
 
 IDD_SETTINGS_DICT DIALOGEX 0, 0, 255, 171
@@ -1018,6 +1024,7 @@ END
 // Version
 //
 
+#ifndef EMBEDDED_RU
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION 4,1,0,0
  PRODUCTVERSION 4,1,0,0
@@ -1051,6 +1058,7 @@ BEGIN
         VALUE "Translation", 0x419, 0
     END
 END
+#endif // !EMBEDDED_RU
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -1774,7 +1782,7 @@ END
 #define _AFX_NO_TRACKER_RESOURCES
 #define _AFX_NO_PROPERTY_RESOURCES
 
-#if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_RUS)
+#if (!defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_RUS)) && !defined(EMBEDDED_RU)
 LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 #pragma code_page(1252)
 #include "..\..\res\WinDjView.rc2"  // non-Microsoft Visual C++ edited resources

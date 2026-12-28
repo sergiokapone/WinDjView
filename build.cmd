@@ -19,8 +19,6 @@ pushd "%~dp0"
 nmake /nologo %TARGET% %ARCH% || (popd & exit /b 1)
 popd
 
-rem Russian interface: resource-only DLL next to the exe
-pushd "%~dp0Languages\Russian"
-rc /nologo /l 0x419 /d NDEBUG /d AFX_RESOURCE_DLL /d AFX_TARG_RUS /fo"%~dp0%OUT%\WinDjViewRU.res" WinDjViewRU.rc || (popd & exit /b 1)
-link /nologo /dll /noentry /machine:%MACHINE% /out:"%~dp0%OUT%\WinDjViewRU.dll" "%~dp0%OUT%\WinDjViewRU.res" || (popd & exit /b 1)
-popd
+rem Russian resources are embedded in WinDjView.exe; remove any stale WinDjViewRU.dll
+if exist "%~dp0%OUT%\WinDjViewRU.dll" del /q /f "%~dp0%OUT%\WinDjViewRU.dll"
+if exist "%~dp0%OUT%\WinDjViewRU.res" del /q /f "%~dp0%OUT%\WinDjViewRU.res"

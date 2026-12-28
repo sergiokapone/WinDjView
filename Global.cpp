@@ -1522,3 +1522,169 @@ string& Base64Decode(string& s)
 	s.swap(x);
 	return s;
 }
+
+static bool SkipDialogSzOrOrd(const BYTE*& p, const BYTE* pEnd)
+{
+	if (p + 2 > pEnd)
+		return false;
+	WORD first = *reinterpret_cast<const WORD*>(p);
+	if (first == 0x0000)
+	{
+		p += 2;
+		return true;
+	}
+	if (first == 0xFFFF)
+	{
+		if (p + 4 > pEnd)
+			return false;
+		p += 4;
+		return true;
+	}
+	while (p + 2 <= pEnd)
+	{
+		WORD ch = *reinterpret_cast<const WORD*>(p);
+		p += 2;
+		if (ch == 0)
+			return true;
+	}
+	return false;
+}
+
+static bool SkipDialogWString(const BYTE*& p, const BYTE* pEnd)
+{
+	while (p + 2 <= pEnd)
+	{
+		WORD ch = *reinterpret_cast<const WORD*>(p);
+		p += 2;
+		if (ch == 0)
+			return true;
+	}
+	return false;
+}
+
+static bool CollectDialogControlIDs(HINSTANCE hInst, UINT nDialogID, set<UINT>& ids)
+{
+	HRSRC hRes = ::FindResource(hInst, MAKEINTRESOURCE(nDialogID), RT_DIALOG);
+	if (hRes == NULL)
+		return false;
+
+	DWORD cbSize = ::SizeofResource(hInst, hRes);
+	HGLOBAL hData = ::LoadResource(hInst, hRes);
+	if (hData == NULL || cbSize < 18)
+		return false;
+
+	const BYTE* pBase = reinterpret_cast<const BYTE*>(::LockResource(hData));
+	if (pBase == NULL)
+		return false;
+	const BYTE* pEnd = pBase + cbSize;
+	const BYTE* p = pBase;
+
+	WORD w0 = *reinterpret_cast<const WORD*>(p);
+	WORD w1 = *reinterpret_cast<const WORD*>(p + 2);
+	bool bExtended = (w0 == 1 && w1 == 0xFFFF);
+
+	DWORD style = 0;
+	WORD cItems = 0;
+	if (bExtended)
+	{
+		if (p + 26 > pEnd)
+			return false;
+		style = *reinterpret_cast<const DWORD*>(p + 12);
+		cItems = *reinterpret_cast<const WORD*>(p + 16);
+		p += 26;
+	}
+	else
+	{
+		style = *reinterpret_cast<const DWORD*>(p);
+		cItems = *reinterpret_cast<const WORD*>(p + 8);
+		p += 18;
+	}
+
+	if (!SkipDialogSzOrOrd(p, pEnd) || !SkipDialogSzOrOrd(p, pEnd) || !SkipDialogWString(p, pEnd))
+		return false;
+
+	if (bExtended)
+	{
+		if (style & (DS_SETFONT | DS_SHELLFONT))
+		{
+			if (p + 6 > pEnd)
+				return false;
+			p += 6;
+			if (!SkipDialogWString(p, pEnd))
+				return false;
+		}
+	}
+	else
+	{
+		if (style & DS_SETFONT)
+		{
+			if (p + 2 > pEnd)
+				return false;
+			p += 2;
+			if (!SkipDialogWString(p, pEnd))
+				return false;
+		}
+	}
+
+	for (WORD i = 0; i < cItems; ++i)
+	{
+		size_t off = static_cast<size_t>(p - pBase);
+		off = (off + 3) & ~size_t(3);
+		p = pBase + off;
+
+		UINT nID = 0;
+		if (bExtended)
+		{
+			if (p + 24 > pEnd)
+				return false;
+			nID = *reinterpret_cast<const DWORD*>(p + 20);
+			p += 24;
+		}
+		else
+		{
+			if (p + 18 > pEnd)
+				return false;
+			nID = *reinterpret_cast<const WORD*>(p + 16);
+			p += 18;
+		}
+
+		if (nID != 0 && nID != 0xFFFF && nID != 0xFFFFFFFF)
+			ids.insert(nID);
+
+		if (!SkipDialogSzOrOrd(p, pEnd) || !SkipDialogSzOrOrd(p, pEnd))
+			return false;
+
+		if (p + 2 > pEnd)
+			return false;
+		WORD cbExtra = *reinterpret_cast<const WORD*>(p);
+		p += 2;
+		if (p + cbExtra > pEnd)
+			return false;
+		p += cbExtra;
+	}
+
+	return true;
+}
+
+bool HasAllDialogControls(HINSTANCE hBase, HINSTANCE hLibrary)
+{
+	const UINT nMaxID = 1000;
+	for (UINT nID = 1; nID <= nMaxID; ++nID)
+	{
+		if (::FindResource(hBase, MAKEINTRESOURCE(nID), RT_DIALOG) == NULL)
+			continue;
+
+		set<UINT> baseIDs, libIDs;
+		if (!CollectDialogControlIDs(hBase, nID, baseIDs))
+			continue;
+		if (!CollectDialogControlIDs(hLibrary, nID, libIDs))
+			return false;
+
+		for (set<UINT>::const_iterator it = baseIDs.begin(); it != baseIDs.end(); ++it)
+		{
+			if (libIDs.find(*it) == libIDs.end())
+				return false;
+		}
+	}
+	return true;
+}

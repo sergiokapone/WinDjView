@@ -123,11 +123,6 @@ void CSettingsDlg::OnKickIdle()
 
 INT_PTR CSettingsDlg::DoModal()
 {
-	set<CWnd*> disabled;
-	theApp.DisableTopLevelWindows(disabled);
-
-	INT_PTR nResult = CPropertySheet::DoModal();
-
-	theApp.EnableWindows(disabled);
-	return nResult;
+	CScopedDisableTopLevelWindows disableGuard;
+	return CPropertySheet::DoModal();
 }

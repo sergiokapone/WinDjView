@@ -48,6 +48,8 @@ public:
 // Operations
 public:
 	int AddTab(const CString& strName, CWnd* pWnd);
+	void RemoveTab(CWnd* pTabContent);
+	void RemoveTab(int nTab);
 	int GetTabIndex(CWnd* pTabContent);
 	void ActivateTab(CWnd* pTabContent, bool bExpand = true);
 	void ActivateTab(int nTab, bool bExpand = true);

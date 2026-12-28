@@ -164,7 +164,8 @@ void CMDIChild::OnInitialUpdate()
 	m_pTextLayerView->Create(NULL, NULL, WS_CHILD | WS_TABSTOP | WS_CLIPCHILDREN | TVS_HASLINES
 		| TVS_LINESATROOT | TVS_HASBUTTONS | TVS_DISABLEDRAGDROP
 		| TVS_SHOWSELALWAYS | TVS_TRACKSELECT, CRect(0, 0, 0, 0), &m_navPane, 7);
-	m_navPane.AddTab(LoadString(IDS_TEXT_TAB), m_pTextLayerView);
+	if (theApp.GetAppSettings()->bShowTextLayerTab)
+		m_navPane.AddTab(LoadString(IDS_TEXT_TAB), m_pTextLayerView);
 
 	if (!pSource->GetSettings()->bookmarks.empty())
 	{
@@ -181,7 +182,7 @@ void CMDIChild::OnInitialUpdate()
 		m_navPane.ActivateTab(m_pBookmarksTree, false);
 	else if (nOpenTab == DocSettings::PageIndex && m_pPageIndexWnd != NULL)
 		m_navPane.ActivateTab(m_pPageIndexWnd, false);
-	else if (nOpenTab == DocSettings::Text)
+	else if (nOpenTab == DocSettings::Text && theApp.GetAppSettings()->bShowTextLayerTab)
 		m_navPane.ActivateTab(m_pTextLayerView, false);
 
 	m_navPane.AddObserver(this);
@@ -549,6 +550,18 @@ void CMDIChild::OnUpdate(const Observable* source, const Message* message)
 
 		if (m_pPageIndexWnd != NULL)
 			m_navPane.SetTabName(m_pPageIndexWnd, LoadString(IDS_PAGE_INDEX_TAB));
+	}
+	else if (message->code == APP_SETTINGS_CHANGED)
+	{
+		if (m_pTextLayerView != NULL)
+		{
+			bool bShow = theApp.GetAppSettings()->bShowTextLayerTab;
+			int nTab = m_navPane.GetTabIndex(m_pTextLayerView);
+			if (bShow && nTab == -1)
+				m_navPane.AddTab(LoadString(IDS_TEXT_TAB), m_pTextLayerView);
+			else if (!bShow && nTab != -1)
+				m_navPane.RemoveTab(nTab);
+		}
 	}
 	else if (message->code == OUTLINE_CHANGED)
 	{

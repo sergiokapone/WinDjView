@@ -282,3 +282,10 @@ protected:
 
 extern CDjViewApp theApp;
 extern CString CURRENT_VERSION;
+
+struct CScopedDisableTopLevelWindows
+{
+	set<CWnd*> disabled;
+	CScopedDisableTopLevelWindows() { theApp.DisableTopLevelWindows(disabled); }
+	~CScopedDisableTopLevelWindows() { theApp.EnableWindows(disabled); }
+};

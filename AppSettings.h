@@ -205,6 +205,7 @@ struct CAppSettings
 	bool bOpenLastDocuments;
 	bool bFindBookmarkTitle;
 	bool bDisablePositioning;
+	bool bShowTextLayerTab;
 	bool bCustomZoomLevels;
 	CString strCustomZoomList;
 	list<double> customZoomList;

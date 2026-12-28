@@ -55,11 +55,6 @@ END_MESSAGE_MAP()
 
 INT_PTR CMyDialog::DoModal()
 {
-	set<CWnd*> disabled;
-	theApp.DisableTopLevelWindows(disabled);
-
-	INT_PTR nResult = CDialog::DoModal();
-
-	theApp.EnableWindows(disabled);
-	return nResult;
+	CScopedDisableTopLevelWindows disableGuard;
+	return CDialog::DoModal();
 }

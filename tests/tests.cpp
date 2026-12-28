@@ -1763,6 +1763,112 @@ static void TestSelectionHighlight()
 	CHECK(tabR[255] == 163 && tabG[dark.GetWarmGreen()] == 188 && tabB[dark.GetWarmBlue()] == 214);
 }
 
+static void TestTextLayerTabSetting()
+{
+	CAppSettings app;
+	CHECK(!app.bShowTextLayerTab);
+
+	static const char* rcFiles[] = { "..\\WinDjView.rc", "..\\Languages\\Russian\\WinDjViewRU.rc" };
+	for (size_t i = 0; i < sizeof(rcFiles) / sizeof(rcFiles[0]); ++i)
+	{
+		ifstream in(rcFiles[i]);
+		string text((istreambuf_iterator<char>(in)), istreambuf_iterator<char>());
+		CHECK(text.find("IDC_SHOW_TEXT_LAYER_TAB") != string::npos);
+	}
+
+	// Verify compiled EN & RU resource DLLs have matching dialog controls
+	HMODULE hEn = ::LoadLibraryEx(_T("out\\ui_en.dll"), NULL, LOAD_LIBRARY_AS_DATAFILE);
+	HMODULE hRu = ::LoadLibraryEx(_T("out\\ui_ru.dll"), NULL, LOAD_LIBRARY_AS_DATAFILE);
+	CHECK(hEn != NULL && hRu != NULL);
+	if (hEn != NULL && hRu != NULL)
+	{
+		CHECK(HasAllDialogControls(hEn, hRu));
+		CHECK(HasAllDialogControls(hRu, hEn));
+		// Negative test: a module without WinDjView dialogs must be rejected
+		CHECK(!HasAllDialogControls(hEn, ::GetModuleHandle(NULL)));
+
+		// Instantiate all 4 Settings property pages from both EN and RU DLLs
+		// and verify every DDX control exists (prevents "Attempted an unsupported operation")
+		static const UINT kGeneralIDs[] = {
+			IDC_TOP_LEVEL_DOCUMENTS, IDC_WARN_CLOSE_MULTIPLE, IDC_HIDE_SINGLE_TAB,
+			IDC_GEN_ALL_THUMBNAILS, IDC_INVERT_WHEEL_ZOOM, IDC_CLOSE_ON_ESC,
+			IDC_WRAP_BOOKMARKS, IDC_PROGRAM_SETTINGS_INTO_REGISTRY, IDC_DOCS_SETTINGS_INTO_REGISTRY,
+			IDC_FULLSCREEN_CLICKS, IDC_FULLSCREEN_HIDESCROLL, IDC_FULLSCREEN_CONTINUOUS
+		};
+		static const UINT kDisplayIDs[] = {
+			IDC_ADJUST_DISPLAY, IDC_HQ_COLOR_SCALING, IDC_SUBPIXEL_SCALING,
+			IDC_CHANGE_PAGES_COLOR, IDC_CROP_PAGES, IDC_INVERT_COLORS,
+			IDC_ADJUST_PRINTING, IDC_BRIGHTNESS, IDC_CONTRAST, IDC_GAMMA,
+			IDC_WARM_PAPER_LEVEL, IDC_COMBO_UNITS,
+			IDC_BRIGHTNESS_TEXT, IDC_CONTRAST_TEXT, IDC_GAMMA_TEXT, IDC_WARM_PAPER_TEXT
+		};
+		static const UINT kAdvancedIDs[] = {
+			IDC_WARN_NOT_DEFAULT_VIEWER, IDC_RESTORE_VIEW, IDC_OPEN_LAST_DOCUMENTS,
+			IDC_FIND_CONTENT_TITLE, IDC_DISABLE_POSITIONING, IDC_SHOW_TEXT_LAYER_TAB,
+			IDC_CUSTOM_ZOOM_LEVELS, ID_CUSTOM_ZOOM_LIST, IDC_MAKE_DEFAULT, IDC_DEFAULT_VIEWER_STATUS
+		};
+		static const UINT kDictIDs[] = { IDC_LIST, IDC_CUSTOM_LOCATION, IDC_UNINSTALL };
+
+		struct { UINT nDlg; const UINT* pIDs; size_t nCount; } pages[] = {
+			{ IDD_SETTINGS_GENERAL, kGeneralIDs, sizeof(kGeneralIDs) / sizeof(kGeneralIDs[0]) },
+			{ IDD_SETTINGS_DISPLAY, kDisplayIDs, sizeof(kDisplayIDs) / sizeof(kDisplayIDs[0]) },
+			{ IDD_SETTINGS_ADVANCED, kAdvancedIDs, sizeof(kAdvancedIDs) / sizeof(kAdvancedIDs[0]) },
+			{ IDD_SETTINGS_DICT, kDictIDs, sizeof(kDictIDs) / sizeof(kDictIDs[0]) },
+		};
+
+		::InitCommonControls();
+		HWND hOwner = ::CreateWindow(_T("STATIC"), _T(""), WS_POPUP, 0, 0, 100, 100, NULL, NULL, ::GetModuleHandle(NULL), NULL);
+		CHECK(hOwner != NULL);
+
+		HMODULE libs[2] = { hEn, hRu };
+		for (int l = 0; l < 2 && hOwner != NULL; ++l)
+		{
+			for (size_t p = 0; p < sizeof(pages) / sizeof(pages[0]); ++p)
+			{
+				HWND hDlg = ::CreateDialog(libs[l], MAKEINTRESOURCE(pages[p].nDlg), hOwner, NULL);
+				CHECK(hDlg != NULL);
+				if (hDlg != NULL)
+				{
+					bool bAllPresent = true;
+					for (size_t c = 0; c < pages[p].nCount; ++c)
+					{
+						if (::GetDlgItem(hDlg, pages[p].pIDs[c]) == NULL)
+						{
+							bAllPresent = false;
+							break;
+						}
+					}
+					CHECK(bAllPresent);
+					::DestroyWindow(hDlg);
+				}
+			}
+		}
+		if (hOwner != NULL) ::DestroyWindow(hOwner);
+	}
+	if (hEn != NULL) ::FreeLibrary(hEn);
+	if (hRu != NULL) ::FreeLibrary(hRu);
+
+	// Verify the built WinDjView.exe embeds both EN (0409) and RU (0419) menus/dialogs/strings
+#ifdef _WIN64
+	LPCTSTR pszExe = _T("..\\Release_x64\\WinDjView.exe");
+#else
+	LPCTSTR pszExe = _T("..\\Release\\WinDjView.exe");
+#endif
+	HMODULE hExe = ::LoadLibraryEx(pszExe, NULL, LOAD_LIBRARY_AS_DATAFILE);
+	if (hExe != NULL)
+	{
+		WORD wEN = MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US);
+		WORD wRU = MAKELANGID(LANG_RUSSIAN, SUBLANG_DEFAULT);
+		CHECK(::FindResourceEx(hExe, RT_MENU, MAKEINTRESOURCE(IDR_DjVuTYPE), wEN) != NULL);
+		CHECK(::FindResourceEx(hExe, RT_MENU, MAKEINTRESOURCE(IDR_DjVuTYPE), wRU) != NULL);
+		CHECK(::FindResourceEx(hExe, RT_DIALOG, MAKEINTRESOURCE(IDD_SETTINGS_ADVANCED), wEN) != NULL);
+		CHECK(::FindResourceEx(hExe, RT_DIALOG, MAKEINTRESOURCE(IDD_SETTINGS_ADVANCED), wRU) != NULL);
+		CHECK(::FindResourceEx(hExe, RT_STRING, MAKEINTRESOURCE(IDS_TEXT_TAB / 16 + 1), wEN) != NULL);
+		CHECK(::FindResourceEx(hExe, RT_STRING, MAKEINTRESOURCE(IDS_TEXT_TAB / 16 + 1), wRU) != NULL);
+		::FreeLibrary(hExe);
+	}
+}
+
 static GP<DjVuTXT> MakeTwoLineText(const char* szLine1Word1, const char* szLine1Word2,
 	const char* szLine2Word1, const char* szLine2Word2, bool bSeparateParagraphs = false)
 {
@@ -2306,6 +2412,7 @@ int wmain(int argc, wchar_t** argv)
 		{ "Selection highlight", TestSelectionHighlight },
 		{ "Hyphenated word selection", TestHyphenSelection },
 		{ "Hyphenated word sync", TestHyphenSync },
+		{ "Text layer tab setting", TestTextLayerTabSetting },
 	};
 	// "--part 0 3", "--part 1 3" and "--part 2 3" together run everything
 	bool bPart = (argc > 3 && wcscmp(argv[1], L"--part") == 0 && _wtoi(argv[3]) > 0);

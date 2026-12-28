@@ -1105,8 +1105,11 @@ void CDjVuView::OnInitialUpdate()
 
 		GetMDIChild()->GetThumbnailsView()->AddObserver(this);
 		AddObserver(GetMDIChild()->GetThumbnailsView());
-		GetMDIChild()->GetTextLayerView()->AddObserver(this);
-		AddObserver(GetMDIChild()->GetTextLayerView());
+		if (GetMDIChild()->GetTextLayerView() != NULL)
+		{
+			GetMDIChild()->GetTextLayerView()->AddObserver(this);
+			AddObserver(GetMDIChild()->GetTextLayerView());
+		}
 		if (GetMDIChild()->GetContentsTree() != NULL)
 			GetMDIChild()->GetContentsTree()->AddObserver(this);
 		if (GetMDIChild()->GetPageIndex() != NULL)
@@ -3353,7 +3356,7 @@ void CDjVuView::SelectTextZone(int nPage, const TextPath& path, bool bGoTo)
 void CDjVuView::NotifyTextClick(CPoint point)
 {
 	// Find the word in the text layer tab
-	if (m_nType != Normal || !GetMDIChild()->GetTextLayerView()->IsWindowVisible()
+	if (m_nType != Normal || GetMDIChild()->GetTextLayerView() == NULL || !GetMDIChild()->GetTextLayerView()->IsWindowVisible()
 			|| m_pHoverAnno != NULL && m_pHoverAnno->strURL.length() != 0)
 		return;
 

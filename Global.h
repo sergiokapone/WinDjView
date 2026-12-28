@@ -118,6 +118,7 @@ void AFXAPI DDX_MyText(CDataExchange* pDX, int nIDC, double& value, double def =
 void AFXAPI DDX_MyText(CDataExchange* pDX, int nIDC, DWORD& value, DWORD def = 0, LPCTSTR pszSuffix = NULL);
 
 void SendMessageToVisibleDescendants(HWND hWnd, UINT message, WPARAM wParam = 0, LPARAM lParam = 0);
+bool HasAllDialogControls(HINSTANCE hBase, HINSTANCE hLibrary);
 
 inline CRect GetClientRect(const CWnd* pWnd)
 {

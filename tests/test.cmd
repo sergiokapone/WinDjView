@@ -20,7 +20,7 @@ link /nologo /dll /noentry /machine:x86 /out:out\ui_en.dll out\ui_en%SUF%.res ||
 rc /nologo /l 0x419 /d NDEBUG /d AFX_RESOURCE_DLL /d AFX_TARG_RUS /i ..\Languages\Russian /fo out\ui_ru%SUF%.res ..\Languages\Russian\WinDjViewRU.rc || exit /b 1
 link /nologo /dll /noentry /machine:x86 /out:out\ui_ru.dll out\ui_ru%SUF%.res || exit /b 1
 set "DEFS=/D_UNICODE /DUNICODE /DWIN32 /D_CONSOLE /D_WINDOWS"
-set "SRC=tests.cpp ..\CommandList.cpp ..\DocEdit.cpp ..\DjVuSource.cpp ..\Global.cpp ..\XMLParser.cpp ..\Session.cpp ..\Scaling.cpp ..\MyGdiPlus.cpp ..\MyTheme.cpp ..\DarkMode.cpp ..\DarkDialogs.cpp ..\stdafx.cpp"
+set "SRC=tests.cpp ..\AppSettings.cpp ..\CommandList.cpp ..\DocEdit.cpp ..\DjVuSource.cpp ..\Global.cpp ..\XMLParser.cpp ..\Session.cpp ..\Scaling.cpp ..\MyGdiPlus.cpp ..\MyTheme.cpp ..\DarkMode.cpp ..\DarkDialogs.cpp ..\stdafx.cpp"
 set "LIBS=msimg32.lib version.lib shlwapi.lib"
 set "LINKOPTS=/subsystem:console /entry:wmainCRTStartup /nodefaultlib:msvcrt.lib"
 set "EXE=out\tests%SUF%.exe"

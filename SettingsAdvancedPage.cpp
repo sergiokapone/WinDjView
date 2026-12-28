@@ -39,6 +39,7 @@ CSettingsAdvancedPage::CSettingsAdvancedPage()
 	m_bOpenLastDocuments = theApp.GetAppSettings()->bOpenLastDocuments;
 	m_bFindBookmarkTitle = theApp.GetAppSettings()->bFindBookmarkTitle;
 	m_bDisablePositioning = theApp.GetAppSettings()->bDisablePositioning;
+	m_bShowTextLayerTab = theApp.GetAppSettings()->bShowTextLayerTab;
 	m_bCustomZoomLevels = theApp.GetAppSettings()->bCustomZoomLevels;
 	m_strCustomZoomList = theApp.GetAppSettings()->strCustomZoomList;
 //	m_bCheckUpdates = theApp.GetAppSettings()->bCheckUpdates;
@@ -56,6 +57,7 @@ void CSettingsAdvancedPage::DoDataExchange(CDataExchange* pDX)
 	DDX_Check(pDX, IDC_OPEN_LAST_DOCUMENTS, m_bOpenLastDocuments);
 	DDX_Check(pDX, IDC_FIND_CONTENT_TITLE, m_bFindBookmarkTitle);
 	DDX_Check(pDX, IDC_DISABLE_POSITIONING, m_bDisablePositioning);
+	DDX_Check(pDX, IDC_SHOW_TEXT_LAYER_TAB, m_bShowTextLayerTab);
 	DDX_Check(pDX, IDC_CUSTOM_ZOOM_LEVELS, m_bCustomZoomLevels);
 	DDX_Text(pDX, ID_CUSTOM_ZOOM_LIST, m_strCustomZoomList);
 	//DDX_Check(pDX, IDC_CHECK_UPDATES, m_bCheckUpdates);

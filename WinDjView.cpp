@@ -104,6 +104,7 @@ const TCHAR* s_pszFindBookmarkTitle = _T("find-bookmark-title");
 const TCHAR* s_pszDisablePositioning = _T("disable-positioning");
 const TCHAR* s_pszCustomZoomLevels = _T("custom-zoom-levels");
 const TCHAR* s_pszCustomZoomList = _T("custom-zoom-list");
+const TCHAR* s_pszShowTextLayerTab = _T("show-text-layer-tab");
 const TCHAR* s_pszDjVuEditor = _T("djvu-editor");
 const TCHAR* s_pszVersion = _T("version");
 const TCHAR* s_pszLanguage = _T("language");
@@ -185,7 +186,7 @@ END_MESSAGE_MAP()
 CDjViewApp::CDjViewApp()
 	: m_bInitialized(false), m_bTopLevelDocs(false), m_pDjVuTemplate(NULL), m_pFindDlg(NULL),
 	  m_nThreadCount(0), m_hHook(NULL), m_pPendingSource(NULL), m_bShiftPressed(false),
-	  m_bControlPressed(false), m_nLangIndex(0), m_nTimerID(0),
+	  m_bControlPressed(false), m_nLangIndex(-1), m_nTimerID(0),
 	  m_bOnlyRegisterTypes(false), m_nExitCode(0), m_hUpdateThread(NULL)
 {
 	DjVuSource::SetApplication(this);
@@ -720,6 +721,7 @@ void CDjViewApp::LoadSettings()
 	m_appSettings.bOpenLastDocuments = !!GetProfileInt(s_pszGlobalSection, s_pszOpenLastDocuments, m_appSettings.bOpenLastDocuments);
 	m_appSettings.bFindBookmarkTitle = !!GetProfileInt(s_pszGlobalSection, s_pszFindBookmarkTitle, m_appSettings.bFindBookmarkTitle);
 	m_appSettings.bDisablePositioning = !!GetProfileInt(s_pszGlobalSection, s_pszDisablePositioning, m_appSettings.bDisablePositioning);
+	m_appSettings.bShowTextLayerTab = !!GetProfileInt(s_pszGlobalSection, s_pszShowTextLayerTab, m_appSettings.bShowTextLayerTab);
 	m_appSettings.bCustomZoomLevels = !!GetProfileInt(s_pszGlobalSection, s_pszCustomZoomLevels, m_appSettings.bCustomZoomLevels);
 	m_appSettings.strCustomZoomList = GetProfileString(s_pszGlobalSection, s_pszCustomZoomList,  m_appSettings.strCustomZoomList);
 	m_appSettings.strCustomZoomList = GetProfileString(s_pszGlobalSection, s_pszCustomZoomList,  m_appSettings.strCustomZoomList);
@@ -994,6 +996,7 @@ void CDjViewApp::SaveSettings()
 	WriteProfileInt(s_pszGlobalSection, s_pszOpenLastDocuments, m_appSettings.bOpenLastDocuments);
 	WriteProfileInt(s_pszGlobalSection, s_pszFindBookmarkTitle, m_appSettings.bFindBookmarkTitle);
 	WriteProfileInt(s_pszGlobalSection, s_pszDisablePositioning, m_appSettings.bDisablePositioning);
+	WriteProfileInt(s_pszGlobalSection, s_pszShowTextLayerTab, m_appSettings.bShowTextLayerTab);
 	WriteProfileInt(s_pszGlobalSection, s_pszCustomZoomLevels, m_appSettings.bCustomZoomLevels);
 	WriteProfileString(s_pszGlobalSection, s_pszCustomZoomList, m_appSettings.strCustomZoomList);
 	WriteProfileString(s_pszGlobalSection, s_pszDjVuEditor, m_appSettings.strDjVuEditor);
@@ -1814,6 +1817,7 @@ void CDjViewApp::OnFileSettings()
 		m_appSettings.bOpenLastDocuments = !!dlg.m_pageAdvanced.m_bOpenLastDocuments;
 		m_appSettings.bFindBookmarkTitle = !!dlg.m_pageAdvanced.m_bFindBookmarkTitle;
 		m_appSettings.bDisablePositioning = !!dlg.m_pageAdvanced.m_bDisablePositioning;
+		m_appSettings.bShowTextLayerTab = !!dlg.m_pageAdvanced.m_bShowTextLayerTab;
 		m_appSettings.bCustomZoomLevels = !!dlg.m_pageAdvanced.m_bCustomZoomLevels;
 		m_appSettings.strCustomZoomList = GetCustomZoomListString(dlg.m_pageAdvanced.m_strCustomZoomList);
 //		m_appSettings.bCheckUpdates = !!dlg.m_pageAdvanced.m_bCheckUpdates;
@@ -1966,6 +1970,12 @@ void CDjViewApp::LoadLanguages()
 	english.hInstance = AfxGetInstanceHandle();
 	m_languages.push_back(english);
 
+	LanguageInfo russian;
+	russian.nLanguage = 0x419;
+	russian.strLanguage = _T("\x0420\x0443\x0441\x0441\x043A\x0438\x0439");
+	russian.hInstance = AfxGetInstanceHandle();
+	m_languages.push_back(russian);
+
 	CString strPath;
 	GetModuleFileName(m_hInstance, strPath.GetBuffer(MAX_PATH), MAX_PATH);
 	PathRemoveFileSpec(strPath.GetBuffer(MAX_PATH));
@@ -2004,6 +2014,18 @@ void CDjViewApp::LoadLanguages()
 			continue;
 
 		DWORD nLanguage = LOWORD(*pTranslations);
+		bool bAlreadyLoaded = false;
+		for (size_t i = 0; i < m_languages.size(); ++i)
+		{
+			if (m_languages[i].nLanguage == nLanguage)
+			{
+				bAlreadyLoaded = true;
+				break;
+			}
+		}
+		if (bAlreadyLoaded)
+			continue;
+
 		CString strTranslation = FormatString(_T("%04x%04x"), nLanguage, HIWORD(*pTranslations));
 
 		LPCTSTR pszBuffer;
@@ -2039,7 +2061,7 @@ void CDjViewApp::OnSetLanguage(UINT nID)
 	SetLanguage(nLangIndex);
 }
 
-// A library from another build has the same version, but not all strings
+// A library from another build has the same version, but may lack new strings or dialog controls
 static bool HasAllStrings(HINSTANCE hLibrary)
 {
 	const UINT nMaxID = 1000;
@@ -2049,7 +2071,48 @@ static bool HasAllStrings(HINSTANCE hLibrary)
 		if (::LoadString(AfxGetInstanceHandle(), nID, szText, 4) > 0 && ::LoadString(hLibrary, nID, szText, 4) == 0)
 			return false;
 	}
-	return true;
+	return HasAllDialogControls(AfxGetInstanceHandle(), hLibrary);
+}
+
+#ifndef MUI_LANGUAGE_ID
+#define MUI_LANGUAGE_ID 0x0004
+#endif
+
+static void ApplyPreferredUILanguage(DWORD nLanguage)
+{
+	// Configure preferred UI languages for the process and current thread (Vista+)
+	// so embedded multi-language resources resolve to the chosen language regardless
+	// of installed Windows display languages, falling back to English (0409) for
+	// shared icons, bitmaps, and cursors.
+	WCHAR szLangs[16] = { 0 };
+	int nPos = wsprintfW(szLangs, L"%04X", static_cast<unsigned>(nLanguage & 0xFFFF));
+	if ((nLanguage & 0xFFFF) != 0x0409)
+	{
+		++nPos;
+		wsprintfW(szLangs + nPos, L"0409");
+	}
+
+	HMODULE hKernel32 = ::GetModuleHandle(_T("kernel32.dll"));
+	if (hKernel32 != NULL)
+	{
+		typedef BOOL (WINAPI* PfnSetPref)(DWORD, PCZZWSTR, PULONG);
+		ULONG nNumLangs = 0;
+		PfnSetPref pSetProcess = reinterpret_cast<PfnSetPref>(
+			::GetProcAddress(hKernel32, "SetProcessPreferredUILanguages"));
+		if (pSetProcess != NULL)
+			pSetProcess(MUI_LANGUAGE_ID, szLangs, &nNumLangs);
+
+		PfnSetPref pSetThread = reinterpret_cast<PfnSetPref>(
+			::GetProcAddress(hKernel32, "SetThreadPreferredUILanguages"));
+		if (pSetThread != NULL)
+			pSetThread(MUI_LANGUAGE_ID, szLangs, &nNumLangs);
+
+		typedef LANGID (WINAPI* PfnSetThreadUILang)(LANGID);
+		PfnSetThreadUILang pSetThreadUILang = reinterpret_cast<PfnSetThreadUILang>(
+			::GetProcAddress(hKernel32, "SetThreadUILanguage"));
+		if (pSetThreadUILang != NULL)
+			pSetThreadUILang(static_cast<LANGID>(nLanguage & 0xFFFF));
+	}
 }
 
 void CDjViewApp::SetLanguage(UINT nLangIndex)
@@ -2075,10 +2138,12 @@ void CDjViewApp::SetLanguage(UINT nLangIndex)
 		}
 	}
 
-	if (nLangIndex == m_nLangIndex)
+	if (static_cast<int>(nLangIndex) == m_nLangIndex)
 		return;
 
-	m_nLangIndex = nLangIndex;
+	bool bInitial = (m_nLangIndex == -1);
+	m_nLangIndex = static_cast<int>(nLangIndex);
+	ApplyPreferredUILanguage(info.nLanguage);
 	AfxSetResourceHandle(info.hInstance);
 	m_appSettings.nLanguage = info.nLanguage;
 
@@ -2086,7 +2151,8 @@ void CDjViewApp::SetLanguage(UINT nLangIndex)
 	UpdateDictProperties();
 	UpdateFindDlg();
 
-	UpdateObservers(APP_LANGUAGE_CHANGED);
+	if (!bInitial)
+		UpdateObservers(APP_LANGUAGE_CHANGED);
 }
 
 void CDjViewApp::OnUpdateLanguageList(CCmdUI* pCmdUI)
@@ -2971,7 +3037,8 @@ void CDjViewApp::EnableWindows(set<CWnd*>& disabled)
 	for (set<CWnd*>::iterator it = disabled.begin(); it != disabled.end(); ++it)
 	{
 		CWnd* pWnd = *it;
-		pWnd->EnableWindow();
+		if (pWnd != NULL && ::IsWindow(pWnd->GetSafeHwnd()))
+			pWnd->EnableWindow();
 	}
 }
 
@@ -2982,8 +3049,7 @@ int CDjViewApp::DoMessageBox(LPCTSTR lpszPrompt, UINT nType, UINT nIDHelp)
 
 int CDjViewApp::DoMessageBox(LPCTSTR lpszPrompt, UINT nType, UINT nIDHelp, const MessageBoxOptions& mbo)
 {
-	set<CWnd*> disabled;
-	DisableTopLevelWindows(disabled);
+	CScopedDisableTopLevelWindows disableGuard;
 
 	ASSERT(m_pMBWnd == NULL);
 	m_pMBWnd = new CMyMessageBox();
@@ -3026,7 +3092,6 @@ int CDjViewApp::DoMessageBox(LPCTSTR lpszPrompt, UINT nType, UINT nIDHelp, const
 
 	m_mbo.pCheckValue = NULL;
 
-	EnableWindows(disabled);
 	return nResult;
 }
 

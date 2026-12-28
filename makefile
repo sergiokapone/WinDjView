@@ -40,7 +40,7 @@ LINK_FLAGS = $(LINK_FLAGS) "libdjvu\$(LIBDJVU)" msimg32.lib version.lib shlwapi.
              /nologo /subsystem:windows /incremental:no /machine:$(MACHINE) \
              /nodefaultlib:"msvcrt.lib" /ltcg /out:$(OUT)
 
-RSC_FLAGS = /l 0x409 /fo"$(INTDIR)\WinDjView.res" $(RSC_FLAGS) /d "NDEBUG" /d "WIN32" $(RSC_WIN64)
+RSC_FLAGS = /l 0x409 /fo"$(INTDIR)\WinDjView.res" $(RSC_FLAGS) /d "NDEBUG" /d "WIN32" /d "EMBEDDED_RU" $(RSC_WIN64)
 
 all: $(OUT)
 
@@ -192,5 +192,5 @@ $(OUT) : "$(INTDIR)" $(LINK_OBJS)
 "$(INTDIR)\stdafx.obj" $(PCH) : stdafx.cpp *.h libdjvu\*.h "$(INTDIR)"
 	@$(CPP) $(CPP_FLAGS) $(CPP_PCH_CREATE) stdafx.cpp
 
-"$(INTDIR)\WinDjView.res" : WinDjView.rc resource.h "$(INTDIR)"
+"$(INTDIR)\WinDjView.res" : WinDjView.rc Languages\Russian\WinDjViewRU.rc resource.h "$(INTDIR)"
 	@$(RSC) $(RSC_FLAGS) WinDjView.rc

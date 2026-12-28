@@ -36,6 +36,7 @@ public:
 	BOOL m_bOpenLastDocuments;
 	BOOL m_bFindBookmarkTitle;
 	BOOL m_bDisablePositioning;
+	BOOL m_bShowTextLayerTab;
 	BOOL m_bCustomZoomLevels;
 	CString m_strCustomZoomList;
 	//BOOL m_bCheckUpdates;

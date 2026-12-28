@@ -932,6 +932,8 @@ BEGIN
     CONTROL         "&Search for content in the text on the pages",IDC_FIND_CONTENT_TITLE,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,118,194,10
     EDITTEXT        ID_CUSTOM_ZOOM_LIST,14,148,201,12,ES_AUTOHSCROLL
+    CONTROL         "Show Text &Layer tab in sidebar",IDC_SHOW_TEXT_LAYER_TAB,
+                    "Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,167,194,10
 END
 
 IDD_SETTINGS_DICT DIALOGEX 0, 0, 222, 171
@@ -1776,6 +1778,10 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 #include "res\WinDjView.rc2"  // non-Microsoft Visual C++ edited resources
 #include "afxres.rc"         // Standard components
 #include "afxprint.rc"       // printing/print preview resources
+#endif
+
+#ifdef EMBEDDED_RU
+#include "Languages\\Russian\\WinDjViewRU.rc"
 #endif
 
 /////////////////////////////////////////////////////////////////////////////

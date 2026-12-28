@@ -354,6 +354,56 @@ int CNavPaneWnd::AddTab(const CString& strName, CWnd* pWnd)
 	return (int)m_tabs.size() - 1;
 }
 
+void CNavPaneWnd::RemoveTab(CWnd* pTabContent)
+{
+	int nTab = GetTabIndex(pTabContent);
+	if (nTab != -1)
+		RemoveTab(nTab);
+}
+
+void CNavPaneWnd::RemoveTab(int nTab)
+{
+	if (nTab < 0 || nTab >= static_cast<int>(m_tabs.size()))
+		return;
+
+	bool bWasActive = (m_nActiveTab == nTab);
+	m_tabs[nTab].pWnd->ShowWindow(SW_HIDE);
+	m_tabs.erase(m_tabs.begin() + nTab);
+
+	// Recalculate tab header positions
+	int nTop = s_nTabSize + 5;
+	for (size_t i = 0; i < m_tabs.size(); ++i)
+	{
+		int nHeight = m_tabs[i].rcTab.Height();
+		m_tabs[i].rcTab.top = nTop;
+		m_tabs[i].rcTab.bottom = nTop + nHeight;
+		nTop = m_tabs[i].rcTab.bottom + s_nTabSize;
+	}
+
+	if (m_tabs.empty())
+		m_nActiveTab = -1;
+	else if (bWasActive)
+		m_nActiveTab = max(0, min(nTab - 1, static_cast<int>(m_tabs.size()) - 1));
+	else if (m_nActiveTab > nTab)
+		--m_nActiveTab;
+
+	if (bWasActive)
+	{
+		m_bSettingsActive = false;
+		m_bSettingsPressed = false;
+	}
+
+	if (::IsWindow(m_hWnd))
+	{
+		UpdateTabContents();
+		UpdateButtons();
+		Invalidate();
+	}
+
+	if (bWasActive)
+		UpdateObservers(SIDEBAR_TAB_CHANGED);
+}
+
 BOOL CNavPaneWnd::OnEraseBkgnd(CDC* pDC)
 {
 	return true;

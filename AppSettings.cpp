@@ -74,6 +74,7 @@ CAppSettings::CAppSettings()
 	bOpenLastDocuments = false;
 	bFindBookmarkTitle = true;
 	bDisablePositioning = false;
+	bShowTextLayerTab = false;
 	bCustomZoomLevels = false;
 	strCustomZoomList = _T("10, 12.5, 25, 33.33, 50, 66.66, 75, 100, 125, 150, 200, 300, 400, 600, 800");
 	//bCheckUpdates = false;

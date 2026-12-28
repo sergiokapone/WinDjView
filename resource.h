@@ -561,6 +561,7 @@
 #define IDC_COMMANDS_QUERY              1173
 #define IDC_COMMANDS_LIST               1174
 #define IDC_COMMANDS_HINT               1175
+#define IDC_SHOW_TEXT_LAYER_TAB         1176
 #define ID_TEXT_POSITION                33172
 #define ID_OUTLINE_ADD                  33173
 #define ID_OUTLINE_IN                   33174
@@ -573,7 +574,7 @@
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        351
 #define _APS_NEXT_COMMAND_VALUE         33177
-#define _APS_NEXT_CONTROL_VALUE         1176
+#define _APS_NEXT_CONTROL_VALUE         1177
 #define _APS_NEXT_SYMED_VALUE           117
 #endif
 #endif

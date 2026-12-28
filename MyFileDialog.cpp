@@ -99,8 +99,7 @@ INT_PTR CMyFileDialog::DoModal()
 	// From MFC:  CFileDialog::DoModal
 	// Uses the OpenFileNameEx structure on Win2k+
 
-	set<CWnd*> disabled;
-	theApp.DisableTopLevelWindows(disabled);
+	CScopedDisableTopLevelWindows disableGuard;
 
 	ASSERT_VALID(this);
 	ASSERT((m_ofn.Flags & OFN_EXPLORER) != 0);
@@ -158,7 +157,6 @@ INT_PTR CMyFileDialog::DoModal()
 
 	PostModal();
 
-	theApp.EnableWindows(disabled);
 	return nResult ? nResult : IDCANCEL;
 }
 
