@@ -556,7 +556,7 @@ BEGIN
     DEFPUSHBUTTON   "Close",IDOK,194,7,50,14,WS_GROUP
     LTEXT           "Project homepage:",IDC_STATIC,40,60,64,8
     LTEXT           "DjVuLibre homepage:",IDC_STATIC,40,70,72,8
-    LTEXT           "sourceforge.net/../windjviewextended",IDC_STATIC_LINK,106,60,138,8
+    LTEXT           "github.com/sergiokapone/WinDjView",IDC_STATIC_LINK,106,60,138,8
     LTEXT           "djvu.sourceforge.net",IDC_STATIC_LIB_LINK,114,70,131,8
     LTEXT           "License",IDC_STATIC_LICENSE,40,84,204,34
 END
@@ -1333,7 +1333,7 @@ BEGIN
     IDS_NEW_VERSION_AVAILABLE 
                             "A new version %s is available. Do you want to open the downloads page?"
     IDS_VERSION_URL         "http://windjview.sourceforge.net/version.txt"
-    IDS_WEBSITE_URL         "https://sourceforge.net/projects/windjviewextended/"
+    IDS_WEBSITE_URL         "https://github.com/sergiokapone/WinDjView"
     IDS_DJVULIBRE_URL       "http://djvu.sourceforge.net"
     IDS_DONATE_URL          "https://sourceforge.net/donate/index.php?group_id=114927"
     IDS_STRING_NOT_FOUND    "Search string not found"

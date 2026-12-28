@@ -560,7 +560,7 @@ BEGIN
     DEFPUSHBUTTON   "Закрыть",IDOK,230,7,50,14,WS_GROUP
     LTEXT           "Страница проекта:",IDC_STATIC,40,60,69,8
     LTEXT           "Страница DjVuLibre:",IDC_STATIC,40,70,72,8
-    LTEXT           "http://sourceforge.net/../windjviewextended/",IDC_STATIC_LINK,110,60,169,8
+    LTEXT           "https://github.com/sergiokapone/WinDjView",IDC_STATIC_LINK,110,60,169,8
     LTEXT           "http://djvu.sourceforge.net",IDC_STATIC_LIB_LINK,112,70,131,8
     LTEXT           "Лицензия",IDC_STATIC_LICENSE,40,84,240,42
 END
@@ -1343,7 +1343,7 @@ BEGIN
     IDS_NEW_VERSION_AVAILABLE 
                             "Вышла новая версия: %s. Открыть веб-страницу с обновлениями?"
     IDS_VERSION_URL         "https://windjview.sourceforge.net/version.txt"
-    IDS_WEBSITE_URL         "https://sourceforge.net/projects/windjviewextended/"
+    IDS_WEBSITE_URL         "https://github.com/sergiokapone/WinDjView"
     IDS_DJVULIBRE_URL       "http://djvu.sourceforge.net"
     IDS_DONATE_URL          "https://sourceforge.net/donate/index.php?group_id=114927"
     IDS_STRING_NOT_FOUND    "Текст не найден"
