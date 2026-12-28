@@ -411,7 +411,7 @@ protected:
 			int nStart, int nEnd) const;
 	void SelectTextRange(int nPage, int nStart, int nEnd,
 			bool& bInfoLoaded, CWaitCursor*& pWaitCursor, bool bIsFindResult = false);
-	void AddPrevEmptyWord(DjVuSelection& sel, DjVuTXT* pText) const;
+	void AddPrevEmptyWord(DjVuSelection& sel, DjVuTXT* pText, int nStart = -1) const;
 	bool m_bHasSelection;
 	int m_nSelectionPage;
 	GRect m_rcSelection;

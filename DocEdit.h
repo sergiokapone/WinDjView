@@ -52,6 +52,11 @@ const DjVuTXT::Zone* FindTextZone(const DjVuTXT::Zone& root, const TextPath& pat
 bool FindTextPath(const DjVuTXT::Zone& root, int x, int y, TextPath& path);
 // The deepest zone with the given position in the text
 bool FindTextPath(const DjVuTXT::Zone& root, int nPos, TextPath& path);
+// Returns the last word of the previous line when pZone is the first word of a
+// line and the previous line ends with an empty placeholder word or with the
+// hyphenated prefix of pZone (e.g. "lin-" followed by "linear"), provided
+// nStart falls inside that prefix (or nStart < 0 to skip the range check).
+const DjVuTXT::Zone* FindPrevHyphenWord(const DjVuTXT& text, const DjVuTXT::Zone* pZone, int nStart = -1);
 
 // Lines, words and characters, and also bigger zones without children.
 // The text of a line can have a different number of words, the words which

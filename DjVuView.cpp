@@ -470,59 +470,40 @@ void CDjVuView::OnDraw(CDC* pDC)
 				}
 			}
 
-			// Draw selection
+			// Draw selection (including find results)
 			if (!page.selection.isempty())
 			{
-				if (!page.bIsFindResult)
+				vector<CRect> selRects;
+				CRect rcPrev;
+				bool bHasPrev = false;
+				for (GPosition pos = page.selection; pos; ++pos)
 				{
-					vector<CRect> selRects;
-					CRect rcPrev;
-					bool bHasPrev = false;
-					for (GPosition pos = page.selection; pos; ++pos)
-					{
-						GRect rect = page.selection[pos]->rect;
-						CRect rcText = TranslatePageRect(nPage, rect) - ptScroll;
-						if (rcText.IsRectEmpty())
-							continue;
+					GRect rect = page.selection[pos]->rect;
+					CRect rcText = TranslatePageRect(nPage, rect) - ptScroll;
+					if (rcText.IsRectEmpty())
+						continue;
 
-						if (bHasPrev)
+					if (bHasPrev)
+					{
+						int nOverlapTop = max(rcPrev.top, rcText.top);
+						int nOverlapBottom = min(rcPrev.bottom, rcText.bottom);
+						int nMinHeight = min(rcPrev.Height(), rcText.Height());
+						int nMaxHeight = max(rcPrev.Height(), rcText.Height());
+						if (nOverlapBottom - nOverlapTop >= (nMinHeight + 1) / 2 &&
+							rcText.left > rcPrev.right &&
+							rcText.left - rcPrev.right <= nMaxHeight * 6 / 5)
 						{
-							int nOverlapTop = max(rcPrev.top, rcText.top);
-							int nOverlapBottom = min(rcPrev.bottom, rcText.bottom);
-							int nMinHeight = min(rcPrev.Height(), rcText.Height());
-							int nMaxHeight = max(rcPrev.Height(), rcText.Height());
-							if (nOverlapBottom - nOverlapTop >= (nMinHeight + 1) / 2 &&
-								rcText.left > rcPrev.right &&
-								rcText.left - rcPrev.right <= nMaxHeight * 6 / 5)
-							{
-								selRects.push_back(CRect(rcPrev.right, nOverlapTop, rcText.left, nOverlapBottom));
-							}
+							selRects.push_back(CRect(rcPrev.right, nOverlapTop, rcText.left, nOverlapBottom));
 						}
-
-						selRects.push_back(rcText);
-						rcPrev = rcText;
-						bHasPrev = true;
 					}
 
-					if (!selRects.empty())
-						HighlightSelection(&m_offscreenDC, &selRects[0], selRects.size(), m_displaySettings);
+					selRects.push_back(rcText);
+					rcPrev = rcText;
+					bHasPrev = true;
 				}
-				else
-				{
-					for (GPosition pos = page.selection; pos; ++pos)
-					{
-						GRect rect = page.selection[pos]->rect;
-						rect.inflate(5,5);
-						Annotation pageAnno = Annotation();
-						pageAnno.crFill = 65535;
-						pageAnno.fTransparency = 0.5;
-						pageAnno.nBorderType = 1;
-						pageAnno.crBorder = 255;//(RGB(255, 0, 0))
-						pageAnno.rects.push_back(rect);
-						pageAnno.rectBounds = rect;
-						DrawAnnotation(&m_offscreenDC, pageAnno, nPage, false);
-					}
-				}
+
+				if (!selRects.empty())
+					HighlightSelection(&m_offscreenDC, &selRects[0], selRects.size(), m_displaySettings);
 			}
 
 			// Draw transparent text on top of the image to assist dictionaries and
@@ -6286,64 +6267,17 @@ void CDjVuView::FindSelectionZones(DjVuSelection& sel, DjVuTXT* pText, int nStar
 		}
 	}
 	if (!sel.isempty())
-		AddPrevEmptyWord(sel, pText);
+		AddPrevEmptyWord(sel, pText, nStart);
 }
 
-void CDjVuView::AddPrevEmptyWord(DjVuSelection& sel, DjVuTXT* pText) const
+void CDjVuView::AddPrevEmptyWord(DjVuSelection& sel, DjVuTXT* pText, int nStart) const
 {
-	DjVuTXT::Zone* zone = sel[sel];
-	if (zone->ztype == DjVuTXT::CHARACTER)
+	if (pText == NULL || sel.isempty())
 		return;
 
-	if (zone->ztype < DjVuTXT::WORD)
-	{
-		while (zone->ztype < DjVuTXT::WORD && zone->children.size() > 0)
-		{
-			zone = &zone->children[zone->children];
-			if (!zone)
-				return;
-			}
-	}
-
-	const DjVuTXT::Zone* zone_parent = zone->get_parent();
-	if (!zone_parent || zone_parent->ztype != DjVuTXT::LINE || zone_parent->children.isempty())
-		return;
-	const DjVuTXT::Zone* zone_parent_child = &(zone_parent->children[zone_parent->children]);
-	if (zone_parent_child != zone)
-		return;
-	
-	const DjVuTXT::Zone* zone_parent_parent = zone_parent->get_parent();
-	if (!zone_parent_parent)
-		return;
-
-	for (GPosition pos = zone_parent_parent->children; pos; ++pos)
-	{
-		if (&(zone_parent_parent->children[pos]) == zone_parent)
-		{
-			if (!(--pos))
-				return;
-			const DjVuTXT::Zone* prev_parent_zone = &zone_parent_parent->children[pos];
-			GPosition p = prev_parent_zone->children;
-			for (; p;)
-			{
-				GPosition p_old = p;
-				if (!(++p))
-				{
-					p = p_old;
-					break;
-				}
-			}
-			if (!p)
-				return;
-			const DjVuTXT::Zone* prev_zone = &(prev_parent_zone->children[p]);
-			GUTF8String prev_text = pText->textUTF8.substr(prev_zone->text_start, prev_zone->text_length);
-			if (prev_text == "" || MakeCString(prev_text).Trim() == "")
-			{
-				sel.prepend(const_cast<DjVuTXT::Zone *>(prev_zone));
-			}
-			return;
-		}
-	}
+	const DjVuTXT::Zone* pPrev = FindPrevHyphenWord(*pText, sel[sel], nStart);
+	if (pPrev != NULL)
+		sel.prepend(const_cast<DjVuTXT::Zone*>(pPrev));
 }
 
 CRect CDjVuView::GetSelectionRect(int nPage, const DjVuSelection& selection)

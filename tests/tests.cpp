@@ -1763,6 +1763,255 @@ static void TestSelectionHighlight()
 	CHECK(tabR[255] == 163 && tabG[dark.GetWarmGreen()] == 188 && tabB[dark.GetWarmBlue()] == 214);
 }
 
+static GP<DjVuTXT> MakeTwoLineText(const char* szLine1Word1, const char* szLine1Word2,
+	const char* szLine2Word1, const char* szLine2Word2, bool bSeparateParagraphs = false)
+{
+	TextZone page = Zone(DjVuTXT::PAGE, 0, 0, 1000, 1000);
+	TextZone l1 = Zone(DjVuTXT::LINE, 50, 200, 950, 240, "", "\n");
+	l1.children.push_back(Zone(DjVuTXT::WORD, 50, 200, 400, 240, szLine1Word1, " "));
+	l1.children.push_back(Zone(DjVuTXT::WORD, 800, 200, 950, 240, szLine1Word2, ""));
+
+	TextZone l2 = Zone(DjVuTXT::LINE, 50, 140, 950, 180, "", "\n");
+	l2.children.push_back(Zone(DjVuTXT::WORD, 50, 140, 250, 180, szLine2Word1, " "));
+	l2.children.push_back(Zone(DjVuTXT::WORD, 270, 140, 700, 180, szLine2Word2, ""));
+
+	if (bSeparateParagraphs)
+	{
+		TextZone p1 = Zone(DjVuTXT::PARAGRAPH, 50, 200, 950, 240, "", "\037");
+		p1.children.push_back(l1);
+		TextZone p2 = Zone(DjVuTXT::PARAGRAPH, 50, 140, 950, 180, "", "\037");
+		p2.children.push_back(l2);
+		page.children.push_back(p1);
+		page.children.push_back(p2);
+	}
+	else
+	{
+		page.children.push_back(l1);
+		page.children.push_back(l2);
+	}
+	return BuildText(page);
+}
+
+static void TestHyphenSelection()
+{
+	// 1. Cyrillic duplicated-prefix OCR: "два ли-" / "линейно независимых"
+	const char* szDva = "\xD0\xB4\xD0\xB2\xD0\xB0";
+	const char* szLiHyphen = "\xD0\xBB\xD0\xB8-";
+	const char* szLiUpperHyphen = "\xD0\x9B\xD0\xB8-";
+	const char* szLineino = "\xD0\xBB\xD0\xB8\xD0\xBD\xD0\xB5\xD0\xB9\xD0\xBD\xD0\xBE";
+	const char* szNezav = "\xD0\xBD\xD0\xB5\xD0\xB7\xD0\xB0\xD0\xB2\xD0\xB8\xD1\x81\xD0\xB8\xD0\xBC\xD1\x8B\xD1\x85";
+
+	GP<DjVuTXT> pTxt = MakeTwoLineText(szDva, szLiHyphen, szLineino, szNezav);
+	const DjVuTXT::Zone* pPrevWord = FindTextZone(pTxt->page_zone, Path(0, 1));
+	const DjVuTXT::Zone* pWord = FindTextZone(pTxt->page_zone, Path(1, 0));
+	const DjVuTXT::Zone* pWord2 = FindTextZone(pTxt->page_zone, Path(1, 1));
+	const DjVuTXT::Zone* pLine2 = FindTextZone(pTxt->page_zone, Path(1));
+	CHECK(pPrevWord != NULL && pWord != NULL && pWord2 != NULL && pLine2 != NULL);
+
+	// Searching "линейно" (starts at 'л', offset 0) includes "ли-"
+	CHECK(FindPrevHyphenWord(*pTxt, pWord, pWord->text_start) == pPrevWord);
+	// Searching "инейно" (starts at 'и', offset +2 inside 4-byte "ли") includes "ли-"
+	CHECK(FindPrevHyphenWord(*pTxt, pWord, pWord->text_start + 2) == pPrevWord);
+	// Searching "нейно" (starts at 'н', offset +4 after "ли") does NOT include "ли-"
+	CHECK(FindPrevHyphenWord(*pTxt, pWord, pWord->text_start + 4) == NULL);
+	// Passing the whole LINE zone descends to its first word
+	CHECK(FindPrevHyphenWord(*pTxt, pLine2, pWord->text_start) == pPrevWord);
+	// Second word on line 2 never prepends line 1's last word
+	CHECK(FindPrevHyphenWord(*pTxt, pWord2, pWord2->text_start) == NULL);
+	// First word on line 1 has no previous line
+	CHECK(FindPrevHyphenWord(*pTxt, FindTextZone(pTxt->page_zone, Path(0, 0)), 0) == NULL);
+
+	// 2. Case-insensitive Cyrillic match ("Ли-" / "линейно")
+	GP<DjVuTXT> pCase = MakeTwoLineText(szDva, szLiUpperHyphen, szLineino, szNezav);
+	CHECK(FindPrevHyphenWord(*pCase, FindTextZone(pCase->page_zone, Path(1, 0)),
+		FindTextZone(pCase->page_zone, Path(1, 0))->text_start) == FindTextZone(pCase->page_zone, Path(0, 1)));
+
+	// 3. Alternative hyphens (U+00AC NOT SIGN, U+00AD SOFT HYPHEN, U+2010 HYPHEN) and opening punct
+	const char* prefixes[] = {
+		"\xD0\xBB\xD0\xB8\xC2\xAC",
+		"\xD0\xBB\xD0\xB8\xC2\xAD",
+		"\xD0\xBB\xD0\xB8\xE2\x80\x90",
+		"(\xD0\xBB\xD0\xB8-"
+	};
+	for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); ++i)
+	{
+		GP<DjVuTXT> pAlt = MakeTwoLineText(szDva, prefixes[i], szLineino, szNezav);
+		const DjVuTXT::Zone* pW = FindTextZone(pAlt->page_zone, Path(1, 0));
+		CHECK(FindPrevHyphenWord(*pAlt, pW, pW->text_start) == FindTextZone(pAlt->page_zone, Path(0, 1)));
+	}
+
+	// 4. Cross-paragraph break still finds the previous line's last word
+	GP<DjVuTXT> pPara = MakeTwoLineText(szDva, szLiHyphen, szLineino, szNezav, true);
+	const DjVuTXT::Zone* pParaWord = FindTextZone(pPara->page_zone, Path(1, 0, 0));
+	const DjVuTXT::Zone* pParaPrev = FindTextZone(pPara->page_zone, Path(0, 0, 1));
+	CHECK(FindPrevHyphenWord(*pPara, pParaWord, pParaWord->text_start) == pParaPrev);
+
+	// 5. Empty placeholder word at end of previous line (legacy FineReader format)
+	GP<DjVuTXT> pEmpty = MakeTwoLineText("two", "", "linear", "waves");
+	const DjVuTXT::Zone* pEmptyWord = FindTextZone(pEmpty->page_zone, Path(1, 0));
+	CHECK(FindPrevHyphenWord(*pEmpty, pEmptyWord, pEmptyWord->text_start) == FindTextZone(pEmpty->page_zone, Path(0, 1)));
+
+	// 6. Negative cases: non-matching compound, standalone dash, no hyphen, equal length / punctuation only
+	const char* negPrev[] = { "north-", "-", "two", "lin-", "lin-" };
+	const char* negNext[] = { "eastern", "word", "twofold", "lin", "lin," };
+	for (size_t i = 0; i < sizeof(negPrev) / sizeof(negPrev[0]); ++i)
+	{
+		GP<DjVuTXT> pNeg = MakeTwoLineText("a", negPrev[i], negNext[i], "b");
+		const DjVuTXT::Zone* pW = FindTextZone(pNeg->page_zone, Path(1, 0));
+		CHECK(FindPrevHyphenWord(*pNeg, pW, pW->text_start) == NULL);
+	}
+}
+
+static TextZone MakeTwoLineZone(const char* szL1W1, const char* szL1W2,
+	const char* szL2W1, const char* szL2W2, bool bSeparateParagraphs = false)
+{
+	TextZone page = Zone(DjVuTXT::PAGE, 0, 0, 1000, 1000);
+	TextZone l1 = Zone(DjVuTXT::LINE, 50, 200, 950, 240, "", "\n");
+	l1.children.push_back(Zone(DjVuTXT::WORD, 50, 200, 400, 240, szL1W1, " "));
+	l1.children.push_back(Zone(DjVuTXT::WORD, 800, 200, 950, 240, szL1W2, ""));
+
+	TextZone l2 = Zone(DjVuTXT::LINE, 50, 140, 950, 180, "", "\n");
+	l2.children.push_back(Zone(DjVuTXT::WORD, 50, 140, 250, 180, szL2W1, " "));
+	l2.children.push_back(Zone(DjVuTXT::WORD, 270, 140, 700, 180, szL2W2, ""));
+
+	if (bSeparateParagraphs)
+	{
+		TextZone p1 = Zone(DjVuTXT::PARAGRAPH, 50, 200, 950, 240, "", "\037");
+		p1.children.push_back(l1);
+		TextZone p2 = Zone(DjVuTXT::PARAGRAPH, 50, 140, 950, 180, "", "\037");
+		p2.children.push_back(l2);
+		page.children.push_back(p1);
+		page.children.push_back(p2);
+	}
+	else
+	{
+		page.children.push_back(l1);
+		page.children.push_back(l2);
+	}
+	return page;
+}
+
+static void TestHyphenSync()
+{
+	const char* szS = "\xD1\x81";                                                        // "с"
+	const char* szEaH = "\xD1\x8D\xD0\xB0-";                                             // "эа-"
+	const char* szZaH = "\xD0\xB7\xD0\xB0-";                                             // "за-"
+	const char* szZa = "\xD0\xB7\xD0\xB0";                                               // "за"
+	const char* szRzH = "\xD1\x80\xD0\xB7-";                                             // "рз-"
+	const char* szRazH = "\xD1\x80\xD0\xB0\xD0\xB7-";                                    // "раз-"
+	const char* szEaDannymi = "\xD1\x8D\xD0\xB0\xD0\xB4\xD0\xB0\xD0\xBD\xD0\xBD\xD1\x8B\xD0\xBC\xD0\xB8";     // "эаданными"
+	const char* szEaDainymi = "\xD1\x8D\xD0\xB0\xD0\xB4\xD0\xB0\xD0\xB8\xD0\xBD\xD1\x8B\xD0\xBC\xD0\xB8";     // "эадаиными"
+	const char* szZaDannymi = "\xD0\xB7\xD0\xB0\xD0\xB4\xD0\xB0\xD0\xBD\xD0\xBD\xD1\x8B\xD0\xBC\xD0\xB8";     // "заданными"
+	const char* szZaDannogo = "\xD0\xB7\xD0\xB0\xD0\xB4\xD0\xB0\xD0\xBD\xD0\xBD\xD0\xBE\xD0\xB3\xD0\xBE";     // "заданного"
+	const char* szDannymi = "\xD0\xB4\xD0\xB0\xD0\xBD\xD0\xBD\xD1\x8B\xD0\xBC\xD0\xB8";                       // "данными"
+	const char* szRzDannymi = "\xD1\x80\xD0\xB7\xD0\xB4\xD0\xB0\xD0\xBD\xD0\xBD\xD1\x8B\xD0\xBC\xD0\xB8";     // "рзданными"
+	const char* szRazDannymi = "\xD1\x80\xD0\xB0\xD0\xB7\xD0\xB4\xD0\xB0\xD0\xBD\xD0\xBD\xD1\x8B\xD0\xBC\xD0\xB8"; // "разданными"
+	const char* szSvoistv = "\xD1\x81\xD0\xB2\xD0\xBE\xD0\xB9\xD1\x81\xD1\x82\xD0\xB2\xD0\xB0\xD0\xBC\xD0\xB8"; // "свойствами"
+	const char* szVolnami = "\xD0\xB2\xD0\xBE\xD0\xBB\xD0\xBD\xD0\xB0\xD0\xBC\xD0\xB8";                       // "волнами"
+
+	// 1. Editing prev word ("эа-" -> "за-") syncs next word ("эаданными" -> "заданными") & keeps rect
+	{
+		TextZone root = MakeTwoLineZone(szS, szEaH, szEaDannymi, szSvoistv);
+		GRect rcNext = FindTextZone(root, Path(1, 0))->rect;
+		CHECK(SetTextZone(root, Path(0, 1), GUTF8String(szZaH)));
+		CHECK(FindTextZone(root, Path(0, 1))->GetText() == GUTF8String(szZaH));
+		CHECK(FindTextZone(root, Path(1, 0))->GetText() == GUTF8String(szZaDannymi));
+		CHECK(FindTextZone(root, Path(1, 0))->rect == rcNext);
+	}
+
+	// 2. Editing prev word with length change ("рз-" -> "раз-") syncs next word ("рзданными" -> "разданными")
+	{
+		TextZone root = MakeTwoLineZone(szS, szRzH, szRzDannymi, szSvoistv);
+		CHECK(SetTextZone(root, Path(0, 1), GUTF8String(szRazH)));
+		CHECK(FindTextZone(root, Path(1, 0))->GetText() == GUTF8String(szRazDannymi));
+	}
+
+	// 3. Editing whole line 1 ("с эа-" -> "с за-") syncs line 2's first word
+	{
+		TextZone root = MakeTwoLineZone(szS, szEaH, szEaDannymi, szSvoistv);
+		CHECK(SetTextZone(root, Path(0), GUTF8String((string(szS) + " " + szZaH).c_str())));
+		CHECK(FindTextZone(root, Path(1, 0))->GetText() == GUTF8String(szZaDannymi));
+	}
+
+	// 4. Removing hyphen from prev word ("за-" -> "за") leaves next word untouched
+	{
+		TextZone root = MakeTwoLineZone(szS, szZaH, szZaDannymi, szSvoistv);
+		CHECK(SetTextZone(root, Path(0, 1), GUTF8String(szZa)));
+		CHECK(FindTextZone(root, Path(1, 0))->GetText() == GUTF8String(szZaDannymi));
+	}
+
+	// 5. Editing next word prefix ("эаданными" -> "заданными") syncs prev word ("эа-" -> "за-") & keeps rect
+	{
+		TextZone root = MakeTwoLineZone(szS, szEaH, szEaDannymi, szSvoistv);
+		GRect rcPrev = FindTextZone(root, Path(0, 1))->rect;
+		CHECK(SetTextZone(root, Path(1, 0), GUTF8String(szZaDannymi)));
+		CHECK(FindTextZone(root, Path(0, 1))->GetText() == GUTF8String(szZaH));
+		CHECK(FindTextZone(root, Path(0, 1))->rect == rcPrev);
+	}
+
+	// 6. Editing next word with prefix length change ("рзданными" -> "разданными") syncs prev word ("рз-" -> "раз-")
+	{
+		TextZone root = MakeTwoLineZone(szS, szRzH, szRzDannymi, szSvoistv);
+		CHECK(SetTextZone(root, Path(1, 0), GUTF8String(szRazDannymi)));
+		CHECK(FindTextZone(root, Path(0, 1))->GetText() == GUTF8String(szRazH));
+	}
+
+	// 7. Editing next word fixing both prefix and suffix typo ("эадаиными" -> "заданными") syncs prev word ("эа-" -> "за-")
+	{
+		TextZone root = MakeTwoLineZone(szS, szEaH, szEaDainymi, szSvoistv);
+		CHECK(SetTextZone(root, Path(1, 0), GUTF8String(szZaDannymi)));
+		CHECK(FindTextZone(root, Path(0, 1))->GetText() == GUTF8String(szZaH));
+	}
+
+	// 8. Editing whole line 2 ("эаданными свойствами" -> "заданными свойствами") syncs line 1's last word
+	{
+		TextZone root = MakeTwoLineZone(szS, szEaH, szEaDannymi, szSvoistv);
+		CHECK(SetTextZone(root, Path(1), GUTF8String((string(szZaDannymi) + " " + szSvoistv).c_str())));
+		CHECK(FindTextZone(root, Path(0, 1))->GetText() == GUTF8String(szZaH));
+	}
+
+	// 9. Editing only suffix ("заданными" -> "заданного") leaves prev word ("за-") unchanged
+	{
+		TextZone root = MakeTwoLineZone(szS, szZaH, szZaDannymi, szSvoistv);
+		CHECK(SetTextZone(root, Path(1, 0), GUTF8String(szZaDannogo)));
+		CHECK(FindTextZone(root, Path(0, 1))->GetText() == GUTF8String(szZaH));
+	}
+
+	// 10. Explicitly removing duplicate prefix ("заданными" -> "данными") leaves prev word ("за-") intact
+	{
+		TextZone root = MakeTwoLineZone(szS, szZaH, szZaDannymi, szSvoistv);
+		CHECK(SetTextZone(root, Path(1, 0), GUTF8String(szDannymi)));
+		CHECK(FindTextZone(root, Path(0, 1))->GetText() == GUTF8String(szZaH));
+	}
+
+	// 11. Replacing next word with an unrelated word ("заданными" -> "волнами") leaves prev word ("за-") intact
+	{
+		TextZone root = MakeTwoLineZone(szS, szZaH, szZaDannymi, szSvoistv);
+		CHECK(SetTextZone(root, Path(1, 0), GUTF8String(szVolnami)));
+		CHECK(FindTextZone(root, Path(0, 1))->GetText() == GUTF8String(szZaH));
+	}
+
+	// 12. Opening punctuation preserved on prev word: "(эа-" + "эаданными"
+	{
+		TextZone root = MakeTwoLineZone(szS, (string("(") + szEaH).c_str(), szEaDannymi, szSvoistv);
+		CHECK(SetTextZone(root, Path(1, 0), GUTF8String(szZaDannymi)));
+		CHECK(FindTextZone(root, Path(0, 1))->GetText() == GUTF8String((string("(") + szZaH).c_str()));
+
+		CHECK(SetTextZone(root, Path(0, 1), GUTF8String((string("(") + szRazH).c_str())));
+		CHECK(FindTextZone(root, Path(1, 0))->GetText() == GUTF8String(szRazDannymi));
+	}
+
+	// 13. Cross-paragraph sync works in both directions
+	{
+		TextZone root = MakeTwoLineZone(szS, szEaH, szEaDannymi, szSvoistv, true);
+		CHECK(SetTextZone(root, Path(1, 0, 0), GUTF8String(szZaDannymi)));
+		CHECK(FindTextZone(root, Path(0, 0, 1))->GetText() == GUTF8String(szZaH));
+
+		CHECK(SetTextZone(root, Path(0, 0, 1), GUTF8String(szRazH)));
+		CHECK(FindTextZone(root, Path(1, 0, 0))->GetText() == GUTF8String(szRazDannymi));
+	}
+}
+
 // Menus and keys of the program, test.cmd builds them as separate libraries
 struct Interface
 {
@@ -2055,6 +2304,8 @@ int wmain(int argc, wchar_t** argv)
 		{ "libdjvu fixes", TestLibDjVuFixes },
 		{ "Warm paper settings", TestWarmPaperSettings },
 		{ "Selection highlight", TestSelectionHighlight },
+		{ "Hyphenated word selection", TestHyphenSelection },
+		{ "Hyphenated word sync", TestHyphenSync },
 	};
 	// "--part 0 3", "--part 1 3" and "--part 2 3" together run everything
 	bool bPart = (argc > 3 && wcscmp(argv[1], L"--part") == 0 && _wtoi(argv[3]) > 0);

@@ -243,6 +243,161 @@ bool FindTextPath(const DjVuTXT::Zone& root, int nPos, TextPath& path)
 	return !path.empty();
 }
 
+static bool IsTrailingHyphen(wchar_t c)
+{
+	return c == L'-' || c == L'\x00AC' || c == L'\x00AD' || c == L'\x2010' || c == L'\x2011';
+}
+
+static bool IsOpeningPunct(wchar_t c)
+{
+	return c == L'(' || c == L'[' || c == L'{' || c == L'"' || c == L'\''
+			|| c == L'\x00AB' || c == L'\x201E' || c == L'\x201C' || c == L'\x2018';
+}
+
+static bool HasWordChar(const wstring& str, size_t nFrom)
+{
+	if (nFrom >= str.length())
+		return false;
+	vector<WORD> types(str.length() - nFrom);
+	if (!::GetStringTypeW(CT_CTYPE1, str.c_str() + nFrom, static_cast<int>(types.size()), &types[0]))
+		return true;
+	for (size_t i = 0; i < types.size(); ++i)
+		if ((types[i] & (C1_ALPHA | C1_DIGIT)) != 0)
+			return true;
+	return false;
+}
+
+static bool StartsWithIgnoreCase(const wstring& strText, const wstring& strPrefix)
+{
+	if (strPrefix.empty() || strText.length() <= strPrefix.length())
+		return false;
+	return ::CompareStringW(LOCALE_INVARIANT, NORM_IGNORECASE,
+			strText.c_str(), static_cast<int>(strPrefix.length()),
+			strPrefix.c_str(), static_cast<int>(strPrefix.length())) == CSTR_EQUAL;
+}
+
+static const DjVuTXT::Zone* FindPrevLine(const DjVuTXT::Zone* pLine)
+{
+	const DjVuTXT::Zone* pCur = pLine;
+	while (pCur != NULL)
+	{
+		const DjVuTXT::Zone* pParent = pCur->get_parent();
+		if (pParent == NULL)
+			return NULL;
+
+		GPosition pos = pParent->children;
+		for (; pos; ++pos)
+		{
+			if (&pParent->children[pos] == pCur)
+				break;
+		}
+		if (pos)
+		{
+			while (--pos)
+			{
+				const DjVuTXT::Zone* pNode = &pParent->children[pos];
+				while (pNode != NULL && pNode->ztype < DjVuTXT::LINE && !pNode->children.isempty())
+					pNode = &pNode->children[pNode->children.lastpos()];
+				if (pNode != NULL && pNode->ztype == DjVuTXT::LINE)
+					return pNode;
+			}
+		}
+		pCur = pParent;
+	}
+	return NULL;
+}
+
+const DjVuTXT::Zone* FindPrevHyphenWord(const DjVuTXT& text, const DjVuTXT::Zone* pZone, int nStart)
+{
+	if (pZone == NULL || pZone->ztype == DjVuTXT::CHARACTER)
+		return NULL;
+
+	while (pZone->ztype < DjVuTXT::WORD && !pZone->children.isempty())
+		pZone = &pZone->children[pZone->children];
+
+	const DjVuTXT::Zone* pLine = pZone->get_parent();
+	if (pLine == NULL || pLine->ztype != DjVuTXT::LINE || pLine->children.isempty())
+		return NULL;
+	if (&pLine->children[pLine->children] != pZone)
+		return NULL;
+
+	const DjVuTXT::Zone* pPrevLine = FindPrevLine(pLine);
+	if (pPrevLine == NULL || pPrevLine->children.isempty())
+		return NULL;
+
+	const DjVuTXT::Zone* pPrevWord = &pPrevLine->children[pPrevLine->children.lastpos()];
+	if (pPrevWord->ztype != DjVuTXT::WORD)
+		return NULL;
+
+	const int nTotal = static_cast<int>(text.textUTF8.length());
+	int nPrevStart = max(0, min(pPrevWord->text_start, nTotal));
+	int nPrevEnd = max(nPrevStart, min(nTotal, nPrevStart + max(0, pPrevWord->text_length)));
+	wstring wPrev;
+	MakeWString(text.textUTF8.substr(nPrevStart, nPrevEnd - nPrevStart), wPrev);
+
+	size_t nPrevFirst = 0;
+	while (nPrevFirst < wPrev.length() && wPrev[nPrevFirst] <= 0x20)
+		++nPrevFirst;
+	size_t nPrevLast = wPrev.length();
+	while (nPrevLast > nPrevFirst && wPrev[nPrevLast - 1] <= 0x20)
+		--nPrevLast;
+
+	// Empty placeholder word at the end of the previous line
+	if (nPrevFirst == nPrevLast)
+		return pPrevWord;
+
+	wPrev = wPrev.substr(nPrevFirst, nPrevLast - nPrevFirst);
+	if (!IsTrailingHyphen(wPrev[wPrev.length() - 1]))
+		return NULL;
+
+	wstring wPrefix = wPrev.substr(0, wPrev.length() - 1);
+	if (!HasWordChar(wPrefix, 0))
+		return NULL;
+
+	int nZoneStart = max(0, min(pZone->text_start, nTotal));
+	int nZoneEnd = max(nZoneStart, min(nTotal, nZoneStart + max(0, pZone->text_length)));
+	int nZoneTextStart = nZoneStart;
+	while (nZoneTextStart < nZoneEnd && static_cast<unsigned char>(text.textUTF8[nZoneTextStart]) <= 0x20)
+		++nZoneTextStart;
+
+	wstring wZone;
+	MakeWString(text.textUTF8.substr(nZoneTextStart, nZoneEnd - nZoneTextStart), wZone);
+	size_t nZoneLast = wZone.length();
+	while (nZoneLast > 0 && wZone[nZoneLast - 1] <= 0x20)
+		--nZoneLast;
+	wZone.resize(nZoneLast);
+
+	size_t nMatchedPrefixLen = 0;
+	if (StartsWithIgnoreCase(wZone, wPrefix))
+	{
+		nMatchedPrefixLen = wPrefix.length();
+	}
+	else
+	{
+		size_t nTrim = 0;
+		while (nTrim < wPrefix.length() && IsOpeningPunct(wPrefix[nTrim]))
+			++nTrim;
+		if (nTrim > 0)
+		{
+			wstring wCore = wPrefix.substr(nTrim);
+			if (HasWordChar(wCore, 0) && StartsWithIgnoreCase(wZone, wCore))
+				nMatchedPrefixLen = wCore.length();
+		}
+	}
+
+	if (nMatchedPrefixLen == 0 || !HasWordChar(wZone, nMatchedPrefixLen))
+		return NULL;
+
+	if (nStart >= 0)
+	{
+		int nPrefixBytes = static_cast<int>(MakeUTF8String(wZone.substr(0, nMatchedPrefixLen)).length());
+		if (nStart >= nZoneTextStart + nPrefixBytes)
+			return NULL;
+	}
+
+	return pPrevWord;
+}
+
 static bool HasChildText(const TextZone& zone)
 {
 	if (zone.HasOwnText())
@@ -399,6 +554,100 @@ static void SetLineText(TextZone& line, const vector<string>& words)
 	old.insert(old.begin() + nStart, added.begin(), added.end());
 }
 
+struct HyphenPair
+{
+	wstring wLead;
+	wstring wPrefix;
+	wchar_t cHyphen;
+	wstring wNextPrefix;
+	wstring wSuffix;
+};
+
+static bool EndsWithIgnoreCase(const wstring& strText, const wstring& strSuffix)
+{
+	if (strSuffix.empty() || strText.length() <= strSuffix.length())
+		return false;
+	return ::CompareStringW(LOCALE_INVARIANT, NORM_IGNORECASE,
+			strText.c_str() + (strText.length() - strSuffix.length()), static_cast<int>(strSuffix.length()),
+			strSuffix.c_str(), static_cast<int>(strSuffix.length())) == CSTR_EQUAL;
+}
+
+static bool EqualCharIgnoreCase(wchar_t a, wchar_t b)
+{
+	return ::CompareStringW(LOCALE_INVARIANT, NORM_IGNORECASE, &a, 1, &b, 1) == CSTR_EQUAL;
+}
+
+static string MakeStdUTF8(const wstring& wtext)
+{
+	GUTF8String utf8 = MakeUTF8String(wtext);
+	return string((const char*) utf8, utf8.length());
+}
+
+static bool ParseHyphenPair(const string& strPrevUtf8, const string& strNextUtf8, HyphenPair& pair)
+{
+	wstring wPrev, wNext;
+	MakeWString(MakeText(strPrevUtf8), wPrev);
+	MakeWString(MakeText(strNextUtf8), wNext);
+
+	if (wPrev.empty() || !IsTrailingHyphen(wPrev[wPrev.length() - 1]))
+		return false;
+
+	pair.cHyphen = wPrev[wPrev.length() - 1];
+	wstring wFullPrefix = wPrev.substr(0, wPrev.length() - 1);
+	if (!HasWordChar(wFullPrefix, 0))
+		return false;
+
+	if (StartsWithIgnoreCase(wNext, wFullPrefix) && HasWordChar(wNext, wFullPrefix.length()))
+	{
+		pair.wLead.clear();
+		pair.wPrefix = wFullPrefix;
+		pair.wNextPrefix = wNext.substr(0, wFullPrefix.length());
+		pair.wSuffix = wNext.substr(wFullPrefix.length());
+		return true;
+	}
+
+	size_t nTrim = 0;
+	while (nTrim < wFullPrefix.length() && IsOpeningPunct(wFullPrefix[nTrim]))
+		++nTrim;
+	if (nTrim > 0)
+	{
+		wstring wCore = wFullPrefix.substr(nTrim);
+		if (HasWordChar(wCore, 0) && StartsWithIgnoreCase(wNext, wCore) && HasWordChar(wNext, wCore.length()))
+		{
+			pair.wLead = wFullPrefix.substr(0, nTrim);
+			pair.wPrefix = wCore;
+			pair.wNextPrefix = wNext.substr(0, wCore.length());
+			pair.wSuffix = wNext.substr(wCore.length());
+			return true;
+		}
+	}
+
+	return false;
+}
+
+static TextZone* FindAdjacentLine(TextZone& root, const TextPath& linePath, int nDir)
+{
+	TextPath cur = linePath;
+	while (!cur.empty())
+	{
+		int nIdx = cur.back();
+		cur.pop_back();
+		TextZone* pParent = FindTextZone(root, cur);
+		if (pParent == NULL)
+			return NULL;
+
+		for (nIdx += nDir; nIdx >= 0 && nIdx < static_cast<int>(pParent->children.size()); nIdx += nDir)
+		{
+			TextZone* pNode = &pParent->children[nIdx];
+			while (pNode != NULL && pNode->nType < DjVuTXT::LINE && !pNode->children.empty())
+				pNode = (nDir < 0 ? &pNode->children.back() : &pNode->children.front());
+			if (pNode != NULL && pNode->nType == DjVuTXT::LINE)
+				return pNode;
+		}
+	}
+	return NULL;
+}
+
 bool SetTextZone(TextZone& root, const TextPath& path, const GUTF8String& strText)
 {
 	if (!CanEditTextZone(root, path))
@@ -419,6 +668,66 @@ bool SetTextZone(TextZone& root, const TextPath& path, const GUTF8String& strTex
 	parent.pop_back();
 	TextZone* pParent = FindTextZone(root, parent);
 
+	// Capture hyphenated word pairs across adjacent lines before modifying the tree
+	TextPath linePath;
+	bool bTouchFirst = false, bTouchLast = false;
+	if (pZone->nType == DjVuTXT::LINE)
+	{
+		linePath = path;
+		bTouchFirst = bTouchLast = true;
+	}
+	else if (pZone->nType == DjVuTXT::WORD && pParent != NULL && pParent->nType == DjVuTXT::LINE)
+	{
+		linePath = parent;
+		bTouchFirst = (path.back() == 0);
+		bTouchLast = (path.back() == static_cast<int>(pParent->children.size()) - 1);
+	}
+	else if (pZone->nType == DjVuTXT::CHARACTER && pParent != NULL && pParent->nType == DjVuTXT::WORD
+			&& parent.size() >= 2)
+	{
+		TextPath grandParent = parent;
+		grandParent.pop_back();
+		TextZone* pLine = FindTextZone(root, grandParent);
+		if (pLine != NULL && pLine->nType == DjVuTXT::LINE)
+		{
+			linePath = grandParent;
+			bTouchFirst = (parent.back() == 0);
+			bTouchLast = (parent.back() == static_cast<int>(pLine->children.size()) - 1);
+		}
+	}
+
+	bool bHadPrevPair = false, bHadNextPair = false;
+	HyphenPair prevPair, nextPair;
+	if (!linePath.empty())
+	{
+		TextZone* pLine = FindTextZone(root, linePath);
+		if (pLine != NULL && !pLine->children.empty())
+		{
+			if (bTouchFirst && pLine->children.front().nType == DjVuTXT::WORD)
+			{
+				TextZone* pPrevLine = FindAdjacentLine(root, linePath, -1);
+				if (pPrevLine != NULL && !pPrevLine->children.empty()
+						&& pPrevLine->children.back().nType == DjVuTXT::WORD)
+				{
+					bHadPrevPair = ParseHyphenPair(
+							ZoneText(pPrevLine->children.back()),
+							ZoneText(pLine->children.front()), prevPair);
+				}
+			}
+			if (bTouchLast && pLine->children.back().nType == DjVuTXT::WORD)
+			{
+				TextZone* pNextLine = FindAdjacentLine(root, linePath, +1);
+				if (pNextLine != NULL && !pNextLine->children.empty()
+						&& pNextLine->children.front().nType == DjVuTXT::WORD)
+				{
+					bHadNextPair = ParseHyphenPair(
+							ZoneText(pLine->children.back()),
+							ZoneText(pNextLine->children.front()), nextPair);
+				}
+			}
+		}
+	}
+
 	if (bWords)
 	{
 		SetLineText(*pZone, words);
@@ -436,6 +745,84 @@ bool SetTextZone(TextZone& root, const TextPath& path, const GUTF8String& strTex
 	{
 		SetPlainText(*pZone, text);
 	}
+
+	// Synchronize the paired half of a hyphenated word across the line break
+	if (bHadPrevPair)
+	{
+		TextZone* pLine = FindTextZone(root, linePath);
+		TextZone* pPrevLine = FindAdjacentLine(root, linePath, -1);
+		if (pLine != NULL && !pLine->children.empty()
+				&& pPrevLine != NULL && !pPrevLine->children.empty())
+		{
+			wstring wNewNext;
+			MakeWString(MakeText(ZoneText(pLine->children.front())), wNewNext);
+			bool bSamePrefix = (wNewNext.length() > prevPair.wPrefix.length()
+					&& wNewNext.substr(0, prevPair.wPrefix.length()) == prevPair.wNextPrefix);
+			if (!bSamePrefix)
+			{
+				wstring wNewPrefix;
+				if (EndsWithIgnoreCase(wNewNext, prevPair.wSuffix))
+				{
+					wNewPrefix = wNewNext.substr(0, wNewNext.length() - prevPair.wSuffix.length());
+				}
+				else if (StartsWithIgnoreCase(wNewNext, prevPair.wPrefix))
+				{
+					wNewPrefix = wNewNext.substr(0, prevPair.wPrefix.length());
+				}
+				else if (wNewNext.length() == prevPair.wPrefix.length() + prevPair.wSuffix.length()
+						&& prevPair.wSuffix.length() >= 2)
+				{
+					size_t nMatches = 0;
+					for (size_t i = 0; i < prevPair.wSuffix.length(); ++i)
+					{
+						if (EqualCharIgnoreCase(prevPair.wSuffix[i], wNewNext[prevPair.wPrefix.length() + i]))
+							++nMatches;
+					}
+					if (nMatches * 2 > prevPair.wSuffix.length())
+						wNewPrefix = wNewNext.substr(0, prevPair.wPrefix.length());
+				}
+
+				if (HasWordChar(wNewPrefix, 0))
+					SetPlainText(pPrevLine->children.back(),
+							MakeStdUTF8(prevPair.wLead + wNewPrefix + prevPair.cHyphen));
+			}
+		}
+	}
+
+	if (bHadNextPair)
+	{
+		TextZone* pLine = FindTextZone(root, linePath);
+		TextZone* pNextLine = FindAdjacentLine(root, linePath, +1);
+		if (pLine != NULL && !pLine->children.empty()
+				&& pNextLine != NULL && !pNextLine->children.empty())
+		{
+			wstring wNewPrev;
+			MakeWString(MakeText(ZoneText(pLine->children.back())), wNewPrev);
+			if (!wNewPrev.empty() && IsTrailingHyphen(wNewPrev[wNewPrev.length() - 1]))
+			{
+				wstring wNewPrefix = wNewPrev.substr(0, wNewPrev.length() - 1);
+				if (!nextPair.wLead.empty())
+				{
+					if (wNewPrefix.length() > nextPair.wLead.length()
+							&& wNewPrefix.substr(0, nextPair.wLead.length()) == nextPair.wLead)
+					{
+						wNewPrefix = wNewPrefix.substr(nextPair.wLead.length());
+					}
+					else
+					{
+						size_t nTrim = 0;
+						while (nTrim < wNewPrefix.length() && IsOpeningPunct(wNewPrefix[nTrim]))
+							++nTrim;
+						if (nTrim > 0)
+							wNewPrefix = wNewPrefix.substr(nTrim);
+					}
+				}
+				if (HasWordChar(wNewPrefix, 0) && wNewPrefix != nextPair.wPrefix)
+					SetPlainText(pNextLine->children.front(), MakeStdUTF8(wNewPrefix + nextPair.wSuffix));
+			}
+		}
+	}
+
 	return true;
 }
 
