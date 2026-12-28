@@ -2,7 +2,7 @@
 
 Fast, lightweight, single-executable native Windows (Win32/MFC) viewer and editor for DjVu documents (`x86` and `x64`), built on DjVuLibre (`libdjvu`).
 
-This repository is an actively maintained fork of **WinDjView Extended 4.1** focused on reading comfort, x64 reliability, document editing, performance, and single-file portability.
+This repository is an actively maintained fork of **WinDjView Extended 4.2** focused on reading comfort, x64 reliability, document editing, performance, and single-file portability.
 
 ## Key Features
 
