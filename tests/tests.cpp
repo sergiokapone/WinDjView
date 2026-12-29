@@ -1869,6 +1869,71 @@ static void TestTextLayerTabSetting()
 	}
 }
 
+static void TestToolbarIconSizes()
+{
+	CAppSettings settings;
+	CHECK(settings.nToolbarIconSize == 16);
+
+	struct StripSpec { UINT nID; int nWidth; int nHeight; };
+	static const StripSpec specs[] = {
+		{ IDR_MAINFRAME,          28 * 16, 16 },
+		{ IDR_TOOLBAR_GRAYED,     28 * 16, 16 },
+		{ IDR_TOOLBAR_24,         28 * 24, 24 },
+		{ IDR_TOOLBAR_24_GRAYED,  28 * 24, 24 },
+		{ IDR_TOOLBAR_32,         28 * 32, 32 },
+		{ IDR_TOOLBAR_32_GRAYED,  28 * 32, 32 },
+		{ IDR_DICT_BAR,            4 * 16, 16 },
+		{ IDR_DICT_BAR_GRAYED,     4 * 16, 16 },
+		{ IDR_DICT_BAR_24,         4 * 24, 24 },
+		{ IDR_DICT_BAR_24_GRAYED,  4 * 24, 24 },
+		{ IDR_DICT_BAR_32,         4 * 32, 32 },
+		{ IDR_DICT_BAR_32_GRAYED,  4 * 32, 32 },
+	};
+
+	LPCTSTR libs[] = { _T("out\\ui_en.dll"), _T("out\\ui_ru.dll") };
+	for (size_t l = 0; l < sizeof(libs) / sizeof(libs[0]); ++l)
+	{
+		HMODULE hLib = ::LoadLibraryEx(libs[l], NULL, LOAD_LIBRARY_AS_DATAFILE);
+		CHECK(hLib != NULL);
+		if (hLib == NULL)
+			continue;
+
+		for (size_t s = 0; s < sizeof(specs) / sizeof(specs[0]); ++s)
+		{
+			HBITMAP hbm = (HBITMAP)::LoadImage(hLib, MAKEINTRESOURCE(specs[s].nID),
+				IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
+			CHECK(hbm != NULL);
+			if (hbm != NULL)
+			{
+				BITMAP bm = { 0 };
+				::GetObject(hbm, sizeof(bm), &bm);
+				CHECK(bm.bmWidth == specs[s].nWidth);
+				CHECK(abs(bm.bmHeight) == specs[s].nHeight);
+				CHECK(bm.bmBitsPixel == 32);
+				::DeleteObject(hbm);
+			}
+		}
+
+		// Both document and app menus must expose all 3 icon size commands
+		HMENU hDocMenu = ::LoadMenu(hLib, MAKEINTRESOURCE(IDR_DjVuTYPE));
+		HMENU hAppMenu = ::LoadMenu(hLib, MAKEINTRESOURCE(IDR_MAINFRAME));
+		CHECK(hDocMenu != NULL && hAppMenu != NULL);
+		if (hDocMenu != NULL && hAppMenu != NULL)
+		{
+			UINT cmds[] = { ID_TOOLBAR_SIZE_SMALL, ID_TOOLBAR_SIZE_MEDIUM, ID_TOOLBAR_SIZE_LARGE };
+			for (size_t c = 0; c < sizeof(cmds) / sizeof(cmds[0]); ++c)
+			{
+				MENUITEMINFO mii = { sizeof(mii), MIIM_ID };
+				CHECK(::GetMenuItemInfo(hDocMenu, cmds[c], FALSE, &mii) != 0);
+				CHECK(::GetMenuItemInfo(hAppMenu, cmds[c], FALSE, &mii) != 0);
+			}
+		}
+		if (hDocMenu != NULL) ::DestroyMenu(hDocMenu);
+		if (hAppMenu != NULL) ::DestroyMenu(hAppMenu);
+		::FreeLibrary(hLib);
+	}
+}
+
 static GP<DjVuTXT> MakeTwoLineText(const char* szLine1Word1, const char* szLine1Word2,
 	const char* szLine2Word1, const char* szLine2Word2, bool bSeparateParagraphs = false)
 {
@@ -2413,6 +2478,7 @@ int wmain(int argc, wchar_t** argv)
 		{ "Hyphenated word selection", TestHyphenSelection },
 		{ "Hyphenated word sync", TestHyphenSync },
 		{ "Text layer tab setting", TestTextLayerTabSetting },
+		{ "Toolbar icon sizes", TestToolbarIconSizes },
 	};
 	// "--part 0 3", "--part 1 3" and "--part 2 3" together run everything
 	bool bPart = (argc > 3 && wcscmp(argv[1], L"--part") == 0 && _wtoi(argv[3]) > 0);

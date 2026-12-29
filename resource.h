@@ -567,13 +567,24 @@
 #define ID_OUTLINE_IN                   33174
 #define ID_OUTLINE_OUT                  33175
 #define ID_SHOW_COMMANDS                33176
+#define ID_TOOLBAR_SIZE_SMALL           33177
+#define ID_TOOLBAR_SIZE_MEDIUM          33178
+#define ID_TOOLBAR_SIZE_LARGE           33179
+#define IDR_TOOLBAR_24                  351
+#define IDR_TOOLBAR_24_GRAYED           352
+#define IDR_TOOLBAR_32                  353
+#define IDR_TOOLBAR_32_GRAYED           354
+#define IDR_DICT_BAR_24                 355
+#define IDR_DICT_BAR_24_GRAYED          356
+#define IDR_DICT_BAR_32                 357
+#define IDR_DICT_BAR_32_GRAYED          358
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE        351
-#define _APS_NEXT_COMMAND_VALUE         33177
+#define _APS_NEXT_RESOURCE_VALUE        359
+#define _APS_NEXT_COMMAND_VALUE         33180
 #define _APS_NEXT_CONTROL_VALUE         1177
 #define _APS_NEXT_SYMED_VALUE           117
 #endif

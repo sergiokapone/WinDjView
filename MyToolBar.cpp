@@ -279,24 +279,8 @@ void CMyToolBar::OnUpdate(const Observable* source, const Message* message)
 
 		if (!m_labels.empty())
 		{
-			for (int nButton = 0; nButton < GetToolBarCtrl().GetButtonCount(); ++nButton)
-			{
-				TBBUTTON btn;
-				ZeroMemory(&btn, sizeof(btn));
-				GetToolBarCtrl().GetButton(nButton, &btn);
-				CWnd* pWnd = m_toolBar.GetDlgItem(btn.idCommand);
-
-				if (btn.fsStyle == TBSTYLE_BUTTON && pWnd != NULL)
-				{
-					CRect rcItem;
-					m_toolBar.GetItemRect(nButton, rcItem);
-					rcItem.DeflateRect(3, 0);
-
-					pWnd->MoveWindow(rcItem);
-				}
-			}
-
 			GetToolBarCtrl().AutoSize();
+			RepositionControls(160);
 			Invalidate(false);
 		}
 	}
@@ -358,6 +342,62 @@ void CMyToolBar::SetControl(int nPos, UINT nID, int nWidth)
 	GetToolBarCtrl().DeleteButton(nPos);
 	GetToolBarCtrl().InsertButton(nPos, &btn);
 	GetToolBarCtrl().SetButtonInfo(nID, &info);
+}
+
+void CMyToolBar::SetControlWidth(UINT nID, int nWidth)
+{
+	TBBUTTONINFO info;
+	ZeroMemory(&info, sizeof(info));
+	info.cbSize = sizeof(info);
+	info.dwMask = TBIF_SIZE;
+	info.cx = nWidth;
+
+	GetToolBarCtrl().SetButtonInfo(nID, &info);
+}
+
+void CMyToolBar::UpdateLabelsWidth()
+{
+	if (m_labels.empty())
+		return;
+
+	CScreenDC dcScreen;
+	for (size_t nLabel = 0; nLabel < m_labels.size(); ++nLabel)
+	{
+		Label& label = m_labels[nLabel];
+		CFont* pOldFont = dcScreen.SelectObject(label.pFont);
+		int nWidth = dcScreen.GetTextExtent(label.strText).cx + 3;
+		dcScreen.SelectObject(pOldFont);
+
+		SetControlWidth(label.nID, nWidth);
+	}
+}
+
+void CMyToolBar::RepositionControls(int nDropdownHeight)
+{
+	for (int nButton = 0; nButton < GetToolBarCtrl().GetButtonCount(); ++nButton)
+	{
+		TBBUTTON btn;
+		ZeroMemory(&btn, sizeof(btn));
+		GetToolBarCtrl().GetButton(nButton, &btn);
+		if (m_controls.find(btn.idCommand) == m_controls.end())
+			continue;
+
+		CWnd* pWnd = m_toolBar.GetDlgItem(btn.idCommand);
+		if (pWnd == NULL)
+			continue;
+
+		CRect rcItem;
+		m_toolBar.GetItemRect(nButton, rcItem);
+		rcItem.DeflateRect(3, 0);
+
+		CRect rcWnd;
+		pWnd->GetWindowRect(rcWnd);
+		int nCtrlHeight = rcWnd.Height();
+		int nTop = rcItem.top + max(0, (rcItem.Height() - nCtrlHeight) / 2);
+		int nMoveHeight = (nDropdownHeight > 0) ? (nCtrlHeight + nDropdownHeight) : nCtrlHeight;
+
+		pWnd->MoveWindow(rcItem.left, nTop, max(0, rcItem.Width()), nMoveHeight);
+	}
 }
 
 BOOL CMyToolBar::CAuxToolBar::OnWndMsg(UINT message, WPARAM wParam, LPARAM lParam, LRESULT* pResult)

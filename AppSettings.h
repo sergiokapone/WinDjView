@@ -178,6 +178,7 @@ struct CAppSettings
 	bool bTabBar;
 	bool bStatusBar;
 	bool bDictBar;
+	int nToolbarIconSize;
 
 	int nDefaultZoomType;
 	double fDefaultZoom;

@@ -49,6 +49,9 @@ public:
 
 	void InsertLabel(int nPos, UINT nID, CFont* pFont);
 	void SetControl(int nPos, UINT nID, int nWidth);
+	void SetControlWidth(UINT nID, int nWidth);
+	void UpdateLabelsWidth();
+	void RepositionControls(int nDropdownHeight = 200);
 
 // Implementation
 public:

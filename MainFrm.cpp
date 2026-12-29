@@ -113,6 +113,8 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_UPDATE_COMMAND_UI(ID_VIEW_WARM_PAPER, OnUpdateViewWarmPaper)
 	ON_COMMAND(ID_VIEW_DARK_MODE, OnViewDarkMode)
 	ON_UPDATE_COMMAND_UI(ID_VIEW_DARK_MODE, OnUpdateViewDarkMode)
+	ON_COMMAND_RANGE(ID_TOOLBAR_SIZE_SMALL, ID_TOOLBAR_SIZE_LARGE, OnToolbarIconSize)
+	ON_UPDATE_COMMAND_UI_RANGE(ID_TOOLBAR_SIZE_SMALL, ID_TOOLBAR_SIZE_LARGE, OnUpdateToolbarIconSize)
 	ON_COMMAND(ID_VIEW_CROPPAGES, OnViewCropPages)
 	ON_UPDATE_COMMAND_UI(ID_VIEW_CROPPAGES, OnUpdateViewCropPages)
 END_MESSAGE_MAP()
@@ -135,7 +137,8 @@ const int s_nIndicatorPage = 4;
 
 CMainFrame::CMainFrame()
 	: m_bDontActivate(false), m_pFullscreenWnd(NULL),
-	  m_pMagnifyWnd(NULL), m_nCurLang(CB_ERR), m_nCurDict(CB_ERR)
+	  m_pMagnifyWnd(NULL), m_nCurLang(CB_ERR), m_nCurDict(CB_ERR),
+	  m_bDarkIcons(false), m_nToolbarIconSize(16)
 {
 	m_appMenu.LoadMenu(IDR_MAINFRAME);
 	m_docMenu.LoadMenu(IDR_DjVuTYPE);
@@ -184,9 +187,12 @@ int CMainFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
 	lf.lfWeight = FW_BOLD;
 	m_boldFont.CreateFontIndirect(&lf);
 
+	m_nToolbarIconSize = theApp.GetAppSettings()->nToolbarIconSize;
+	m_bDarkIcons = IsDarkMode();
+
 	InitToolBar();
 	InitDictBar();
-	m_bDarkIcons = IsDarkMode();
+	ApplyToolbarSize();
 
 	if (IsDarkMode())
 	{
@@ -233,25 +239,7 @@ void CMainFrame::InitToolBar()
 	m_wndToolBar.GetToolBar().SetWindowText(LoadString(IDS_TOOLBAR_TITLE));
 	m_wndToolBar.SetWindowText(LoadString(IDS_TOOLBAR_TITLE));
 
-	if (IsWinXPOrLater())
-	{
-		HBITMAP hbm = LoadUiBitmap(IDR_MAINFRAME);
-		CBitmap bm;
-		bm.Attach(hbm);
-
-		m_imageListBar.Create(16, 16, ILC_COLOR32, 0, 1);
-		m_imageListBar.Add(&bm, RGB(192, 192, 192));
-		m_wndToolBar.GetToolBar().GetToolBarCtrl().SetImageList(&m_imageListBar);
-
-		HBITMAP hbm2 = LoadUiBitmap(IDR_TOOLBAR_GRAYED);
-		CBitmap bm2;
-		bm2.Attach(hbm2);
-
-		m_imageListGrayed.Create(16, 16, ILC_COLOR32, 0, 1);
-		m_imageListGrayed.Add(&bm2, RGB(192, 192, 192));
-		m_wndToolBar.GetToolBar().GetToolBarCtrl().SetDisabledImageList(&m_imageListGrayed);
-	}
-	else
+	if (!IsWinXPOrLater())
 	{
 		m_wndToolBar.GetToolBar().LoadBitmap(IDR_TOOLBAR_LEGACY);
 	}
@@ -291,25 +279,7 @@ void CMainFrame::InitDictBar()
 	m_wndDictBar.GetToolBar().SetWindowText(LoadString(IDS_DICTBAR_TITLE));
 	m_wndDictBar.SetWindowText(LoadString(IDS_DICTBAR_TITLE));
 
-	if (IsWinXPOrLater())
-	{
-		HBITMAP hbm = LoadUiBitmap(IDR_DICT_BAR);
-		CBitmap bm;
-		bm.Attach(hbm);
-
-		m_imageListDict.Create(16, 16, ILC_COLOR32, 0, 1);
-		m_imageListDict.Add(&bm, RGB(192, 192, 192));
-		m_wndDictBar.GetToolBar().GetToolBarCtrl().SetImageList(&m_imageListDict);
-
-		HBITMAP hbm2 = LoadUiBitmap(IDR_DICT_BAR_GRAYED);
-		CBitmap bm2;
-		bm2.Attach(hbm2);
-
-		m_imageListDictGrayed.Create(16, 16, ILC_COLOR32, 0, 1);
-		m_imageListDictGrayed.Add(&bm2, RGB(192, 192, 192));
-		m_wndDictBar.GetToolBar().GetToolBarCtrl().SetDisabledImageList(&m_imageListDictGrayed);
-	}
-	else
+	if (!IsWinXPOrLater())
 	{
 		HBITMAP hbm = (HBITMAP)::LoadImage(AfxGetInstanceHandle(), MAKEINTRESOURCE(IDR_DICT_BAR_LEGACY),
 				IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
@@ -2067,30 +2037,166 @@ void CMainFrame::OnUpdateViewCropPages(CCmdUI* pCmdUI)
 	pCmdUI->Enable(true);
 }
 
+static UINT GetMainToolbarResID(int nSize, bool bGrayed)
+{
+	if (nSize == 32)
+		return bGrayed ? IDR_TOOLBAR_32_GRAYED : IDR_TOOLBAR_32;
+	if (nSize == 24)
+		return bGrayed ? IDR_TOOLBAR_24_GRAYED : IDR_TOOLBAR_24;
+	return bGrayed ? IDR_TOOLBAR_GRAYED : IDR_MAINFRAME;
+}
+
+static UINT GetDictToolbarResID(int nSize, bool bGrayed)
+{
+	if (nSize == 32)
+		return bGrayed ? IDR_DICT_BAR_32_GRAYED : IDR_DICT_BAR_32;
+	if (nSize == 24)
+		return bGrayed ? IDR_DICT_BAR_24_GRAYED : IDR_DICT_BAR_24;
+	return bGrayed ? IDR_DICT_BAR_GRAYED : IDR_DICT_BAR;
+}
+
+static void CreateToolbarImageList(CImageList& imageList, int nSize, UINT nID)
+{
+	if (imageList.m_hImageList != NULL)
+		imageList.DeleteImageList();
+
+	HBITMAP hbm = LoadUiBitmap(nID);
+	if (hbm == NULL)
+		return;
+
+	CBitmap bitmap;
+	bitmap.Attach(hbm);
+
+	imageList.Create(nSize, nSize, ILC_COLOR32, 0, 1);
+	imageList.Add(&bitmap, RGB(192, 192, 192));
+}
+
 static void ReloadIcons(CImageList& imageList, UINT nID)
 {
 	if (imageList.m_hImageList == NULL)
 		return;
 
+	HBITMAP hbm = LoadUiBitmap(nID);
+	if (hbm == NULL)
+		return;
+
 	CBitmap bitmap;
-	bitmap.Attach(LoadUiBitmap(nID));
+	bitmap.Attach(hbm);
 	imageList.Remove(-1);
 	imageList.Add(&bitmap, RGB(192, 192, 192));
 }
 
+void CMainFrame::ApplyToolbarSize()
+{
+	if (!IsWinXPOrLater())
+		return;
+
+	int nSize = (m_nToolbarIconSize == 24 || m_nToolbarIconSize == 32) ? m_nToolbarIconSize : 16;
+	m_nToolbarIconSize = nSize;
+
+	CSize szImg(nSize, nSize);
+	CSize szBtn(nSize == 16 ? 23 : nSize + 8, nSize + 6);
+	int nBarHeight = nSize + 14;
+	int nComboEditHeight = (nSize == 32) ? 20 : (nSize == 24 ? 18 : 16);
+	int nMainComboWidth = (nSize == 32) ? 126 : (nSize == 24 ? 118 : 110);
+
+	// Main toolbar
+	m_wndToolBar.GetToolBarCtrl().SetImageList(NULL);
+	m_wndToolBar.GetToolBarCtrl().SetDisabledImageList(NULL);
+
+	CreateToolbarImageList(m_imageListBar, nSize, GetMainToolbarResID(nSize, false));
+	CreateToolbarImageList(m_imageListGrayed, nSize, GetMainToolbarResID(nSize, true));
+
+	m_wndToolBar.GetToolBarCtrl().SetImageList(&m_imageListBar);
+	m_wndToolBar.GetToolBarCtrl().SetDisabledImageList(&m_imageListGrayed);
+
+	m_wndToolBar.GetToolBar().SetSizes(szBtn, szImg);
+	m_wndToolBar.GetToolBar().SetHeight(nBarHeight);
+	m_wndToolBar.SetControlWidth(IDC_PAGENUM, nMainComboWidth);
+	m_wndToolBar.SetControlWidth(IDC_ZOOM, nMainComboWidth);
+	m_wndToolBar.GetToolBarCtrl().AutoSize();
+
+	if (m_cboPage.m_hWnd != NULL)
+		m_cboPage.SetItemHeight(-1, nComboEditHeight);
+	if (m_cboZoom.m_hWnd != NULL)
+		m_cboZoom.SetItemHeight(-1, nComboEditHeight);
+	m_wndToolBar.RepositionControls(400);
+
+	// Dictionary bar
+	m_wndDictBar.GetToolBarCtrl().SetImageList(NULL);
+	m_wndDictBar.GetToolBarCtrl().SetDisabledImageList(NULL);
+
+	CreateToolbarImageList(m_imageListDict, nSize, GetDictToolbarResID(nSize, false));
+	CreateToolbarImageList(m_imageListDictGrayed, nSize, GetDictToolbarResID(nSize, true));
+
+	m_wndDictBar.GetToolBarCtrl().SetImageList(&m_imageListDict);
+	m_wndDictBar.GetToolBarCtrl().SetDisabledImageList(&m_imageListDictGrayed);
+
+	m_wndDictBar.GetToolBar().SetSizes(szBtn, szImg);
+	m_wndDictBar.GetToolBar().SetHeight(nBarHeight);
+	m_wndDictBar.UpdateLabelsWidth();
+	m_wndDictBar.SetControlWidth(IDC_LOOKUP, 135);
+	m_wndDictBar.SetControlWidth(IDC_LANGUAGE_LIST, 250);
+	m_wndDictBar.SetControlWidth(IDC_DICTIONARY, 350);
+	m_wndDictBar.GetToolBarCtrl().AutoSize();
+
+	if (m_cboLookup.m_hWnd != NULL)
+		m_cboLookup.SetItemHeight(-1, nComboEditHeight);
+	if (m_cboLangs.m_hWnd != NULL)
+		m_cboLangs.SetItemHeight(-1, nComboEditHeight);
+	if (m_cboDict.m_hWnd != NULL)
+		m_cboDict.SetItemHeight(-1, nComboEditHeight);
+	m_wndDictBar.RepositionControls(160);
+
+	RecalcLayout();
+	m_wndToolBar.Invalidate();
+	m_wndToolBar.GetToolBar().Invalidate();
+	m_wndDictBar.Invalidate();
+	m_wndDictBar.GetToolBar().Invalidate();
+}
+
 void CMainFrame::UpdateToolbarIcons()
 {
+	int nNewSize = theApp.GetAppSettings()->nToolbarIconSize;
+	if (nNewSize != 16 && nNewSize != 24 && nNewSize != 32)
+		nNewSize = 16;
+
+	if (m_nToolbarIconSize != nNewSize)
+	{
+		m_nToolbarIconSize = nNewSize;
+		m_bDarkIcons = IsDarkMode();
+		ApplyToolbarSize();
+		return;
+	}
+
 	if (m_bDarkIcons == IsDarkMode())
 		return;
 	m_bDarkIcons = IsDarkMode();
 
-	ReloadIcons(m_imageListBar, IDR_MAINFRAME);
-	ReloadIcons(m_imageListGrayed, IDR_TOOLBAR_GRAYED);
-	ReloadIcons(m_imageListDict, IDR_DICT_BAR);
-	ReloadIcons(m_imageListDictGrayed, IDR_DICT_BAR_GRAYED);
+	ReloadIcons(m_imageListBar, GetMainToolbarResID(m_nToolbarIconSize, false));
+	ReloadIcons(m_imageListGrayed, GetMainToolbarResID(m_nToolbarIconSize, true));
+	ReloadIcons(m_imageListDict, GetDictToolbarResID(m_nToolbarIconSize, false));
+	ReloadIcons(m_imageListDictGrayed, GetDictToolbarResID(m_nToolbarIconSize, true));
 
 	m_wndToolBar.GetToolBar().Invalidate();
 	m_wndDictBar.GetToolBar().Invalidate();
+}
+
+void CMainFrame::OnToolbarIconSize(UINT nID)
+{
+	int nSize = (nID == ID_TOOLBAR_SIZE_LARGE) ? 32 : (nID == ID_TOOLBAR_SIZE_MEDIUM ? 24 : 16);
+	CAppSettings* pAppSettings = theApp.GetAppSettings();
+	if (pAppSettings->nToolbarIconSize == nSize)
+		return;
+
+	pAppSettings->nToolbarIconSize = nSize;
+	theApp.UpdateObservers(APP_SETTINGS_CHANGED);
+}
+
+void CMainFrame::OnUpdateToolbarIconSize(CCmdUI* pCmdUI)
+{
+	int nSize = (pCmdUI->m_nID == ID_TOOLBAR_SIZE_LARGE) ? 32 : (pCmdUI->m_nID == ID_TOOLBAR_SIZE_MEDIUM ? 24 : 16);
+	pCmdUI->SetRadio(theApp.GetAppSettings()->nToolbarIconSize == nSize);
 }
 
 void CMainFrame::OnViewDarkMode()

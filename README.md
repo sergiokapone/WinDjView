@@ -2,7 +2,7 @@
 
 Fast, lightweight, single-executable native Windows (Win32/MFC) viewer and editor for DjVu documents (`x86` and `x64`), built on DjVuLibre (`libdjvu`).
 
-This repository is an actively maintained fork of **WinDjView Extended 4.2** focused on reading comfort, x64 reliability, document editing, performance, and single-file portability.
+This repository is an actively maintained fork of **WinDjView Extended 4.2.1** focused on reading comfort, x64 reliability, document editing, performance, and single-file portability.
 
 ## Key Features
 
@@ -18,6 +18,7 @@ This repository is an actively maintained fork of **WinDjView Extended 4.2** foc
   - Optional **Text Layer** sidebar tab (*Settings → Advanced → Show Text Layer tab in sidebar*, hidden by default) to inspect, edit, merge, delete, and reposition OCR text zones with live preview.
   - Save selected pages or page ranges to a new DjVu file (preserving text layers, annotations, and shared dictionaries) or export pages to PNG/BMP/GIF/TIFF/JPEG.
 - **Navigation & Tools**
+  - Configurable **Toolbar Icon Size** (*View → Toolbar Icons*: Small `16×16`, crisp redrawn Medium `24×24`, and Large `32×32`) with instant live switching, Dark Mode support, and automatic alignment of embedded controls.
   - Searchable **Commands and Shortcuts** window (`F1`).
   - Tabbed MDI, single/continuous/facing/fullscreen layouts, customizable zoom levels, red reading line, page cropping, annotations, bookmarks, and dictionary lookup.
 

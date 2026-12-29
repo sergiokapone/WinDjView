@@ -44,6 +44,7 @@ CAppSettings::CAppSettings()
 	bTabBar = true;
 	bStatusBar = true;
 	bDictBar = true;
+	nToolbarIconSize = 16;
 
 	nDefaultZoomType = -3; // Fit page
 	fDefaultZoom = 100.0;

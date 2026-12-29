@@ -119,6 +119,14 @@ IDB_HOURGLASS           BITMAP                  "res\\hourglass.bmp"
 IDR_DICT_BAR            BITMAP                  "res\\dictbar.bmp"
 IDR_DICT_BAR_GRAYED     BITMAP                  "res\\dictbar_grayed.bmp"
 IDR_DICT_BAR_LEGACY     BITMAP                  "res\\dictbar_legacy.bmp"
+IDR_TOOLBAR_24          BITMAP                  "res\\Toolbar_24.bmp"
+IDR_TOOLBAR_24_GRAYED   BITMAP                  "res\\Toolbar_24_grayed.bmp"
+IDR_TOOLBAR_32          BITMAP                  "res\\Toolbar_32.bmp"
+IDR_TOOLBAR_32_GRAYED   BITMAP                  "res\\Toolbar_32_grayed.bmp"
+IDR_DICT_BAR_24         BITMAP                  "res\\dictbar_24.bmp"
+IDR_DICT_BAR_24_GRAYED  BITMAP                  "res\\dictbar_24_grayed.bmp"
+IDR_DICT_BAR_32         BITMAP                  "res\\dictbar_32.bmp"
+IDR_DICT_BAR_32_GRAYED  BITMAP                  "res\\dictbar_32_grayed.bmp"
 
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -200,6 +208,12 @@ BEGIN
         MENUITEM "&Status Bar",                 ID_VIEW_STATUS_BAR
         MENUITEM "&Dark Mode\tCtrl+I", ID_VIEW_DARK_MODE
         MENUITEM "War&m Paper\tC", ID_VIEW_WARM_PAPER
+        POPUP "Toolbar I&cons"
+        BEGIN
+            MENUITEM "&Small (16x16)",              ID_TOOLBAR_SIZE_SMALL
+            MENUITEM "&Medium (24x24)",             ID_TOOLBAR_SIZE_MEDIUM
+            MENUITEM "&Large (32x32)",              ID_TOOLBAR_SIZE_LARGE
+        END
         MENUITEM SEPARATOR
         POPUP "&Language"
         BEGIN
@@ -276,6 +290,12 @@ BEGIN
         MENUITEM "&Dark Mode\tCtrl+I", ID_VIEW_DARK_MODE
         MENUITEM "War&m Paper\tC", ID_VIEW_WARM_PAPER
         MENUITEM "S&idebar",                    ID_VIEW_SIDEBAR
+        POPUP "Toolbar I&cons"
+        BEGIN
+            MENUITEM "&Small (16x16)",              ID_TOOLBAR_SIZE_SMALL
+            MENUITEM "&Medium (24x24)",             ID_TOOLBAR_SIZE_MEDIUM
+            MENUITEM "&Large (32x32)",              ID_TOOLBAR_SIZE_LARGE
+        END
         MENUITEM SEPARATOR
         MENUITEM "&Fullscreen\tCtrl+L",         ID_VIEW_FULLSCREEN
         MENUITEM SEPARATOR
@@ -1018,8 +1038,8 @@ END
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 4,2,0,0
- PRODUCTVERSION 4,2,0,0
+ FILEVERSION 4,2,1,0
+ PRODUCTVERSION 4,2,1,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -1036,12 +1056,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "N.M.E."
             VALUE "FileDescription", "WinDjView Extended"
-            VALUE "FileVersion", "4.2"
+            VALUE "FileVersion", "4.2.1"
             VALUE "InternalName", "WinDjView.exe"
             VALUE "LegalCopyright", "Copyright (C) 2026 sergiokapone, 2014-2025 N.M.E., 2004-2012 Andrew Zhezherun. All rights reserved."
             VALUE "OriginalFilename", "WinDjView.exe"
             VALUE "ProductName", "WinDjView Extended"
-            VALUE "ProductVersion", "4.2"
+            VALUE "ProductVersion", "4.2.1"
         END
     END
     BLOCK "VarFileInfo"
@@ -1453,6 +1473,9 @@ BEGIN
     ID_VIEW_CROPPAGES       "Enable or disable the display mode of cropped page margins\nHide Cropped Margins"
     ID_VIEW_DARK_MODE       "Switch dark mode on or off\nDark Mode"
     ID_VIEW_WARM_PAPER      "Show pages on cream paper\nWarm Paper"
+    ID_TOOLBAR_SIZE_SMALL   "Use small 16x16 toolbar icons\nSmall Toolbar Icons"
+    ID_TOOLBAR_SIZE_MEDIUM  "Use medium 24x24 toolbar icons\nMedium Toolbar Icons"
+    ID_TOOLBAR_SIZE_LARGE   "Use large 32x32 toolbar icons\nLarge Toolbar Icons"
     ID_SEARCH_BOOKMARK_TITLE 
                             "Search for contents titles in the text on or off"
 END
@@ -1528,7 +1551,7 @@ BEGIN
     IDS_PAPER_SIZE          "%s x %s %s"
     IDS_VERSION_INFO        "WinDjView Extended %s\n"
     IDS_VERSION_ABOUT       "WinDjView Extended %s"
-    IDS_CURRENT_VERSION     "4.2"
+    IDS_CURRENT_VERSION     "4.2.1"
     IDS_FATAL_ERROR         "A fatal error has occurred.\n\nIt could have been caused by a malformed djvu document. The application may not perform properly after this error. You are strongly advised to reopen the application.\n\nPress OK to close the application, or press Cancel to go back to your open documents."
     IDS_WARN_CLOSE_MULTIPLE "You are about to close %d open documents. Are you sure\nyou want to proceed?"
     IDS_OPENFILE            "Open"

@@ -154,6 +154,9 @@ HBITMAP LoadUiBitmap(UINT nID)
 {
 	HBITMAP hBitmap = (HBITMAP)::LoadImage(AfxGetResourceHandle(),
 			MAKEINTRESOURCE(nID), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
+	if (hBitmap == NULL && AfxGetResourceHandle() != AfxGetInstanceHandle())
+		hBitmap = (HBITMAP)::LoadImage(AfxGetInstanceHandle(),
+				MAKEINTRESOURCE(nID), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
 	if (hBitmap == NULL || !s_bDarkMode)
 		return hBitmap;
 

@@ -58,6 +58,7 @@ const TCHAR* s_pszToolbar = _T("toobar");
 const TCHAR* s_pszTabBar = _T("tabbar");
 const TCHAR* s_pszStatusBar = _T("statusbar");
 const TCHAR* s_pszDictBar = _T("dictbar");
+const TCHAR* s_pszToolbarIconSize = _T("toolbar-icon-size");
 const TCHAR* s_pszZoom = _T("zoom");
 const TCHAR* s_pszZoomPercent = _T("%");
 const TCHAR* s_pszLayout = _T("layout");
@@ -691,6 +692,8 @@ void CDjViewApp::LoadSettings()
 	m_appSettings.bTabBar = !!GetProfileInt(s_pszDisplaySection, s_pszTabBar, m_appSettings.bTabBar);
 	m_appSettings.bStatusBar = !!GetProfileInt(s_pszDisplaySection, s_pszStatusBar, m_appSettings.bStatusBar);
 	m_appSettings.bDictBar = !!GetProfileInt(s_pszDisplaySection, s_pszDictBar, m_appSettings.bDictBar);
+	int nIconSize = GetProfileInt(s_pszDisplaySection, s_pszToolbarIconSize, m_appSettings.nToolbarIconSize);
+	m_appSettings.nToolbarIconSize = (nIconSize == 24 || nIconSize == 32) ? nIconSize : 16;
 	m_appSettings.nDefaultZoomType = GetProfileInt(s_pszDisplaySection, s_pszZoom, m_appSettings.nDefaultZoomType);
 	m_appSettings.fDefaultZoom = GetProfileDouble(s_pszDisplaySection, s_pszZoomPercent, m_appSettings.fDefaultZoom);
 	m_appSettings.nDefaultLayout = GetProfileInt(s_pszDisplaySection, s_pszLayout, m_appSettings.nDefaultLayout);
@@ -971,6 +974,7 @@ void CDjViewApp::SaveSettings()
 	WriteProfileInt(s_pszDisplaySection, s_pszTabBar, m_appSettings.bTabBar);
 	WriteProfileInt(s_pszDisplaySection, s_pszStatusBar, m_appSettings.bStatusBar);
 	WriteProfileInt(s_pszDisplaySection, s_pszDictBar, m_appSettings.bDictBar);
+	WriteProfileInt(s_pszDisplaySection, s_pszToolbarIconSize, m_appSettings.nToolbarIconSize);
 	WriteProfileInt(s_pszDisplaySection, s_pszZoom, m_appSettings.nDefaultZoomType);
 	WriteProfileDouble(s_pszDisplaySection, s_pszZoomPercent, m_appSettings.fDefaultZoom);
 	WriteProfileInt(s_pszDisplaySection, s_pszLayout, m_appSettings.nDefaultLayout);

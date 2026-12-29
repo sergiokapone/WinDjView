@@ -86,6 +86,8 @@ protected:
 	CImageList m_imageListDict;
 	CImageList m_imageListDictGrayed;
 	bool m_bDarkIcons;
+	int m_nToolbarIconSize;
+	void ApplyToolbarSize();
 	void UpdateToolbarIcons();
 
 	CTabbedMDIWnd m_tabbedMDI;
@@ -180,6 +182,8 @@ protected:
 	afx_msg void OnViewCropPages();
 	afx_msg void OnViewDarkMode();
 	afx_msg void OnViewWarmPaper();
+	afx_msg void OnToolbarIconSize(UINT nID);
+	afx_msg void OnUpdateToolbarIconSize(CCmdUI* pCmdUI);
 	afx_msg void OnUpdateViewWarmPaper(CCmdUI* pCmdUI);
 	afx_msg void OnUpdateViewDarkMode(CCmdUI* pCmdUI);
 	virtual LRESULT WindowProc(UINT message, WPARAM wParam, LPARAM lParam);
