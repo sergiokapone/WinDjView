@@ -16,9 +16,9 @@ FileExtensions:
 Installers:
 - Architecture: x64
   InstallerUrl: https://github.com/sergiokapone/WinDjView/releases/download/v4.2.2/WinDjView-Extended-4.2.2-x64.zip
-  InstallerSha256: BAD52CE9E8854C89F5EE29D47483B4B0E428DBE00DBEF00294C8E781A4FBB7A7
+  InstallerSha256: 379B079F1536EAC7AE3E3B3A027F6FCE1C1961E06D52B231E6572B8CEEC115AC
 - Architecture: x86
   InstallerUrl: https://github.com/sergiokapone/WinDjView/releases/download/v4.2.2/WinDjView-Extended-4.2.2-x86.zip
-  InstallerSha256: 9574DD2CE051C9CFFB6FC78F978D412B3D4F11A5CF59C2444FC8992B166CBE66
+  InstallerSha256: F0ADEC6FEF2BEAFF6057B4555EA9D34DFAE46C6AC68D472A6B1F569A851CDA21
 ManifestType: installer
 ManifestVersion: 1.6.0

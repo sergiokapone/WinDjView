@@ -29,7 +29,7 @@ foreach ($name in $others.Keys) {
 
 if ($Build) {
 	foreach ($arch in 'x86', 'x64') {
-		cmd /c "build.cmd $arch rebuild"
+		cmd /c ".\build.cmd $arch rebuild"
 		if ($LASTEXITCODE) { throw "build.cmd $arch has failed" }
 	}
 }

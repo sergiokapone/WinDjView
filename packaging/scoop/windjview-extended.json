@@ -6,11 +6,11 @@
     "architecture": {
         "64bit": {
             "url": "https://github.com/sergiokapone/WinDjView/releases/download/v4.2.2/WinDjView-Extended-4.2.2-x64.zip",
-            "hash": "bad52ce9e8854c89f5ee29d47483b4b0e428dbe00dbef00294c8e781a4fbb7a7"
+            "hash": "379b079f1536eac7ae3e3b3a027f6fce1c1961e06d52b231e6572b8ceec115ac"
         },
         "32bit": {
             "url": "https://github.com/sergiokapone/WinDjView/releases/download/v4.2.2/WinDjView-Extended-4.2.2-x86.zip",
-            "hash": "9574dd2ce051c9cffb6fc78f978d412b3d4f11a5cf59c2444fc8992b166cbe66"
+            "hash": "f0adec6fef2beaff6057b4555ea9d34dfae46c6ac68d472a6b1f569a851cda21"
         }
     },
     "pre_install": "if (!(Test-Path \"$persist_dir\\WinDjView.ini\")) { New-Item \"$dir\\WinDjView.ini\" -ItemType File | Out-Null }",

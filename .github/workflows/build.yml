@@ -22,7 +22,7 @@ jobs:
           - { arch: x86, folder: Release }
           - { arch: x64, folder: Release_x64 }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build
         shell: cmd
@@ -32,7 +32,7 @@ jobs:
         shell: pwsh
         run: packaging/check-program.ps1 -Program ${{ matrix.folder }}/WinDjView.exe -Document tests/data/djvu2spec.djvu
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: WinDjView-${{ matrix.arch }}
           path: ${{ matrix.folder }}/WinDjView.exe
@@ -45,7 +45,7 @@ jobs:
       matrix:
         args: ["", x64, asan]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build and run
         shell: cmd
@@ -53,7 +53,7 @@ jobs:
 
       - name: Results of rendering
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tests-${{ matrix.args || 'x86' }}
           path: tests/out/*.txt
