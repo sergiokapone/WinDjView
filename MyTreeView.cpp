@@ -27,9 +27,9 @@
 #endif
 
 
-int s_nOffsetLeft = 3;
-int s_nTextOffset = 5;
-int s_nOffsetRight = 2;
+int s_nOffsetLeft = ScalePixels(3);
+int s_nTextOffset = ScalePixels(5);
+int s_nOffsetRight = ScalePixels(2);
 
 static HCURSOR hCursorLink = NULL;
 
@@ -39,7 +39,7 @@ static HCURSOR hCursorLink = NULL;
 IMPLEMENT_DYNAMIC(CMyTreeView, CMyScrollView)
 
 CMyTreeView::CMyTreeView()
-	: m_nItemHeight(20), m_pImageList(NULL), m_bWrapLabels(true), m_hTheme(NULL),
+	: m_nItemHeight(ScalePixels(20)), m_pImageList(NULL), m_bWrapLabels(true), m_hTheme(NULL),
 	  m_pSelection(NULL), m_pHoverNode(NULL), m_szDisplay(0, 0),
 	  m_bMouseInTooltip(false), m_bRedirectWheel(true), m_bLinesAtRoot(false),
 	  m_bHasLines(false), m_bHasGlyphs(false), m_bBatchUpdate(false),
@@ -451,10 +451,12 @@ void CMyTreeView::RecalcLayout()
 	int nFontHeight = tm.tmHeight;
 	int nTextOffsetTop = max(0, (m_nItemHeight - nFontHeight) / 2);
 
-	CSize szGlyph(9, 9);
+	// The size is odd, so that the plus sign has a middle
+	int nGlyphSize = ScalePixels(9) | 1;
+	CSize szGlyph(nGlyphSize, nGlyphSize);
 	if (m_hTheme != NULL && !IsDarkMode())
 	{
-		CSize sz(9, 9);
+		CSize sz(szGlyph);
 		XPGetThemePartSize(m_hTheme, dc.m_hDC, TVP_GLYPH, GLPS_CLOSED, NULL, TS_TRUE, &sz);
 		XPGetThemePartSize(m_hTheme, dc.m_hDC, TVP_GLYPH, GLPS_OPENED, NULL, TS_TRUE, &szGlyph);
 
@@ -462,7 +464,7 @@ void CMyTreeView::RecalcLayout()
 		szGlyph.cy = max(szGlyph.cy, sz.cy);
 	}
 
-	int nChildOffset = szGlyph.cx + 10;
+	int nChildOffset = szGlyph.cx + ScalePixels(10);
 
 	CSize szViewport = ::GetClientSize(this);
 	bool bHScroll = false, bVScroll = false;
@@ -496,7 +498,7 @@ void CMyTreeView::RecalcLayout()
 				pNode->rcText.left = pNode->rcNode.left + (bHasLine ? nChildOffset : 0);
 				pNode->rcText.top = nTop + nTextOffsetTop;
 
-				pNode->rcGlyph.left = pNode->rcNode.left + 4;
+				pNode->rcGlyph.left = pNode->rcNode.left + ScalePixels(4);
 				pNode->rcGlyph.right = pNode->rcGlyph.left + szGlyph.cx;
 				pNode->rcGlyph.top = nTop + (m_nItemHeight + 1 - szGlyph.cy) / 2;
 				pNode->rcGlyph.bottom = pNode->rcGlyph.top + szGlyph.cy;
@@ -578,7 +580,7 @@ void CMyTreeView::RecalcLayout()
 	m_szDisplay.cy = max(m_szDisplay.cy, szViewport.cy);
 
 	CSize szPage(szViewport.cx*9/10, szViewport.cy*9/10);
-	CSize szLine(15, 15);
+	CSize szLine(ScalePixels(15), ScalePixels(15));
 	SetScrollSizes(m_szDisplay, szPage, szLine, false);
 
 	dc.SelectObject(pOldFont);

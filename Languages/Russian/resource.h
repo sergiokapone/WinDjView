@@ -239,6 +239,21 @@
 #define IDS_COMMANDS_SECTION            383
 #define IDS_COMMANDS_NOT_FOUND          384
 #define IDS_COMMANDS_DISABLED           385
+#define IDS_PROMPT_OPEN_LINK            386
+#define IDS_UPDATE_SEARCH               387
+#define IDS_UPDATE_DOWNLOAD             388
+#define IDS_UPDATE_MENU                 389
+#define IDS_UPDATE_BAD_FILE             390
+#define IDS_UPDATE_NO_ACCESS            391
+#define IDS_UPDATE_INSTALLED            392
+#define IDS_CREATE_LINK                 393
+#define IDS_EDIT_LINK                   394
+#define IDS_SHADOW_BORDERS              395
+#define IDS_LINK_SCOPES                 396
+#define IDS_NOTE_SCOPES                 397
+#define IDS_CANNOT_EDIT_LINK            398
+#define IDS_LINKS_SKIPPED               399
+#define IDS_ENTER_ADDRESS               400
 #define IDS_SELECT_EDITOR               354
 #define IDC_COMBO_PRINTER               1000
 #define IDC_COMBO_PAPER                 1001
@@ -562,6 +577,13 @@
 #define IDC_COMMANDS_LIST               1174
 #define IDC_COMMANDS_HINT               1175
 #define IDC_SHOW_TEXT_LAYER_TAB         1176
+#define IDC_UPDATE_TEXT                 1177
+#define IDC_LINK_NONE                   1178
+#define IDC_LINK_PAGE                   1179
+#define IDC_LINK_ADDRESS                1180
+#define IDC_LINK_URL                    1181
+#define IDC_BORDER_VISIBLE              1182
+#define IDC_LINK_SCOPE                  1183
 #define ID_TEXT_POSITION                33172
 #define ID_OUTLINE_ADD                  33173
 #define ID_OUTLINE_IN                   33174
@@ -570,6 +592,16 @@
 #define ID_TOOLBAR_SIZE_SMALL           33177
 #define ID_TOOLBAR_SIZE_MEDIUM          33178
 #define ID_TOOLBAR_SIZE_LARGE           33179
+#define ID_FILE_REOPEN_CLOSED           33180
+#define ID_VIEW_DARK_PAGES              33181
+#define ID_UPDATE_INSTALL               33182
+#define ID_UPDATE_SKIP                  33183
+#define ID_UPDATE_DAILY                 33184
+#define ID_UPDATE_AUTO                  33185
+#define ID_INDICATOR_UPDATE             33186
+#define ID_LINK_ADD                     33187
+#define ID_LINK_EDIT                    33188
+#define ID_LINK_DELETE                  33189
 #define IDR_TOOLBAR_24                  351
 #define IDR_TOOLBAR_24_GRAYED           352
 #define IDR_TOOLBAR_32                  353
@@ -578,14 +610,15 @@
 #define IDR_DICT_BAR_24_GRAYED          356
 #define IDR_DICT_BAR_32                 357
 #define IDR_DICT_BAR_32_GRAYED          358
+#define IDD_LINK                        359
 
 // Next default values for new objects
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE        359
-#define _APS_NEXT_COMMAND_VALUE         33180
-#define _APS_NEXT_CONTROL_VALUE         1177
+#define _APS_NEXT_RESOURCE_VALUE        360
+#define _APS_NEXT_COMMAND_VALUE         33190
+#define _APS_NEXT_CONTROL_VALUE         1184
 #define _APS_NEXT_SYMED_VALUE           117
 #endif
 #endif

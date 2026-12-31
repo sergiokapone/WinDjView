@@ -30,6 +30,7 @@
 #include "ProgressDlg.h"
 #include "ZoomDlg.h"
 #include "GotoPageDlg.h"
+#include "LinkDlg.h"
 #include "FindDlg.h"
 #include "BookmarksView.h"
 #include "SearchResultsView.h"
@@ -136,22 +137,22 @@ HCURSOR CDjVuView::hCursorMagnify = NULL;
 HCURSOR CDjVuView::hCursorCross = NULL;
 HCURSOR CDjVuView::hCursorZoomRect = NULL;
 
-const int c_nDefaultMargin = 4;
-const int c_nDefaultShadowMargin = 4;  // 3
-const int c_nDefaultPageGap = 4;
-const int c_nDefaultFacingGap = 4;
+const int c_nDefaultMargin = ScalePixels(4);
+const int c_nDefaultShadowMargin = ScalePixels(4);  // 3
+const int c_nDefaultPageGap = ScalePixels(4);
+const int c_nDefaultFacingGap = ScalePixels(4);
 const int c_nDefaultPageBorder = 0;  // 1
 const int c_nDefaultPageShadow = 0;  // 3
 
 const int c_nFullscreenMargin = 0;
 const int c_nFullscreenShadowMargin = 0;
-const int c_nFullscreenPageGap = 4;
-const int c_nFullscreenFacingGap = 4;
+const int c_nFullscreenPageGap = ScalePixels(4);
+const int c_nFullscreenFacingGap = ScalePixels(4);
 const int c_nFullscreenPageBorder = 0;
 const int c_nFullscreenPageShadow = 0;
 
-const int c_nHourglassWidth = 15;
-const int c_nHourglassHeight = 24;
+const int c_nHourglassWidth = ScalePixels(15);
+const int c_nHourglassHeight = ScalePixels(24);
 
 const int s_nCursorHideDelay = 3500;
 const DWORD s_nDoubleClickTime = ::GetDoubleClickTime();
@@ -261,6 +262,10 @@ BEGIN_MESSAGE_MAP(CDjVuView, CMyScrollView)
 	ON_UPDATE_COMMAND_UI(ID_ANNOTATION_DELETE_PAGE, OnUpdateDeleteAnnotationPage)
 	ON_UPDATE_COMMAND_UI(ID_ANNOTATION_DELETE_ALL, OnUpdateDeleteAnnotationAll)
 	ON_COMMAND(ID_ANNOTATION_EDIT, OnEditAnnotation)
+	ON_COMMAND(ID_LINK_ADD, OnAddLink)
+	ON_COMMAND(ID_LINK_EDIT, OnEditLink)
+	ON_COMMAND(ID_LINK_DELETE, OnDeleteLink)
+	ON_UPDATE_COMMAND_UI_RANGE(ID_LINK_ADD, ID_LINK_DELETE, OnUpdateLink)
 	ON_COMMAND(ID_BOOKMARK_ADD, OnAddBookmark)
 	ON_COMMAND(ID_OUTLINE_ADD, OnAddOutlineItem)
 	ON_COMMAND(ID_BOOKMARK_DELETE_ALL, OnDeleteAllBookmarks)
@@ -316,12 +321,10 @@ CDjVuView::CDjVuView()
 	// because the scaling factor will be non-integer. However, by
 	// explicitely setting dpi value to 100, we can cause common zoom
 	// levels to require integer subsampling, and the resulting images
-	// will look better and will be rendered faster.
-	//
-	// CScreenDC dcScreen;
-	// m_nScreenDPI = dcScreen.GetDeviceCaps(LOGPIXELSY);
+	// will look better and will be rendered faster. On scaled displays
+	// this value grows together with everything else: 150 at 150 %.
 
-	m_nScreenDPI = 100;
+	m_nScreenDPI = ScalePixels(100);
 }
 
 CDjVuView::~CDjVuView()
@@ -1005,10 +1008,7 @@ void CDjVuView::OnInitialUpdate()
 	CAppSettings* pAppSettings = theApp.GetAppSettings();
 	DocSettings* pDocSettings = m_pSource->GetSettings();
 
-	CBitmap bitmap;
-	bitmap.LoadBitmap(IDB_HOURGLASS);
-	m_hourglass.Create(c_nHourglassWidth, c_nHourglassHeight, ILC_COLOR24 | ILC_MASK, 0, 1);
-	m_hourglass.Add(&bitmap, RGB(192, 0, 32));
+	CreateIconList(m_hourglass, LoadIconBitmap(IDB_HOURGLASS), 15, 24, RGB(192, 0, 32));
 
 	m_toolTip.Create(this, TTS_ALWAYSTIP | TTS_NOPREFIX);
 	m_toolTip.SendMessage(TTM_SETMAXTIPWIDTH, 0, SHRT_MAX);
@@ -1370,7 +1370,7 @@ void CDjVuView::UpdateLayout(UpdateType updateType)
 		szViewport = UpdateLayoutContinuousFacing(szClient);
 
 	CSize szPage(szViewport.cx*9/10, szViewport.cy*9/10);
-	CSize szLine(15, 15);
+	CSize szLine(ScalePixels(15), ScalePixels(15));
 	SetScrollSizes(m_szDisplay, szPage, szLine, false);
 
 	if (nAnchorPage != -1)
@@ -2285,6 +2285,15 @@ void CDjVuView::OnKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags)
 		{
 			CDisplaySettings* pDisplaySettings = theApp.GetDisplaySettings();
 			pDisplaySettings->bWarmPaper = !pDisplaySettings->bWarmPaper;
+			theApp.UpdateObservers(APP_SETTINGS_CHANGED);
+		}
+		return;
+
+	case 'D':
+	case 'd':
+		if ((nFlags & 0x4000) == 0 && (::GetKeyState(VK_CONTROL) & 0x8000) == 0 && !bAltPressed)
+		{
+			ToggleDarkPages(*theApp.GetAppSettings(), *theApp.GetDisplaySettings());
 			theApp.UpdateObservers(APP_SETTINGS_CHANGED);
 		}
 		return;
@@ -4111,6 +4120,8 @@ void CDjVuView::OnContextMenu()
 		pPopup->DeleteMenu(ID_ANNOTATION_DELETE_ALL, MF_BYCOMMAND);
 		pPopup->DeleteMenu(ID_SET_PAGES_COLOR, MF_BYCOMMAND);
 		pPopup->DeleteMenu(ID_ANNOTATION_EDIT, MF_BYCOMMAND);
+		pPopup->DeleteMenu(ID_LINK_EDIT, MF_BYCOMMAND);
+		pPopup->DeleteMenu(ID_LINK_DELETE, MF_BYCOMMAND);
 
 		if (!m_bHasSelection)
 		{
@@ -4132,6 +4143,12 @@ void CDjVuView::OnContextMenu()
 		pPopup->DeleteMenu(ID_HIGHLIGHT_SELECTION, MF_BYCOMMAND);
 		pPopup->DeleteMenu(ID_EXPORT_SELECTION, MF_BYCOMMAND);
 		pPopup->DeleteMenu(ID_ZOOM_TO_SELECTION, MF_BYCOMMAND);
+		pPopup->DeleteMenu(ID_LINK_ADD, MF_BYCOMMAND);
+		if (m_pClickedAnno == NULL || m_bClickedCustom)
+		{
+			pPopup->DeleteMenu(ID_LINK_EDIT, MF_BYCOMMAND);
+			pPopup->DeleteMenu(ID_LINK_DELETE, MF_BYCOMMAND);
+		}
 		if (!m_bHasCustomAnnoInDoc)
 			pPopup->DeleteMenu(ID_ANNOTATION_DELETE_ALL, MF_BYCOMMAND);
 		if (!m_bHasCustomAnnoInPage)
@@ -4993,7 +5010,7 @@ void CDjVuView::OnExportPage(UINT nID)
 
 void CDjVuView::DoExportPage(int nPage, bool bCrop, GRect rect)
 {
-	CString strFileName = FormatString(GetDocument()->GetTitle()+_T("_%04d%s"), nPage + 1, bCrop ? _T("-sel") : _T(""));
+	CString strFileName = MakePageFileName(GetDocument()->GetTitle(), nPage, bCrop);
 
 	CString strFilter = LoadString(Gdip::IsLoaded() ? IDS_IMAGE_FILTER : IDS_BMP_FILTER);
 	DWORD nDjVuIndex = 0;
@@ -7034,33 +7051,13 @@ bool CDjVuView::ParseCGI(GUTF8String& cgiLink, int& Num, int& X, int& Y, bool &b
 		bIsRectCoord = true;
 		return true;
 	}
-	int delim = offset.search(',');
-	int delim2 = offset.search(';');
-	delim = max(delim,delim2);
-	GUTF8String off_X, off_Y;
-	if (delim == -1)
-	{
-		off_X = "0";
-		off_Y = offset;
-	}
-	else
-	{
-		off_X = offset.substr(0, delim);
-		off_Y = offset.substr(delim + 1, -1);
-	}
-
-	int dot = off_X.search('.');
-	if (dot != -1)
-		off_X.setat(dot, ',');
-
-	dot = off_Y.search('.');
-	if (dot != -1)
-		off_Y.setat(dot, ',');
+	double kx, ky;
+	ParsePosition(offset, kx, ky);
 
 	if (bIsText)
 	{
-		X = off_X.toInt();
-		Y = off_Y.toInt();
+		X = static_cast<int>(kx);
+		Y = static_cast<int>(ky);
 		return true;
 	}
 
@@ -7069,14 +7066,7 @@ bool CDjVuView::ParseCGI(GUTF8String& cgiLink, int& Num, int& X, int& Y, bool &b
 	CSize szPage = info.szPage;
 	int rotate = GetTotalRotate(m_pSource->GetPage(Num - 1), m_pSource->GetSettings()->nRotate);
 
-
-	double kx, ky;
-	int len;
 	int nPosX, nPosY;
-
-	kx = off_X.toDouble(0, delim);
-	len = off_Y.length();
-	ky = off_Y.toDouble(0, len);
 	if (kx >= 0.0 && kx <= 1.0 && ky >= 0.0 && ky <= 1.0)
 	{
 		nPosX = (int)(kx * szPage.cx);
@@ -7269,11 +7259,33 @@ void CDjVuView::GoToURL(const GUTF8String& url, bool bAddHistoryPoint)
 		return;
 	}
 
-	// Open a web link
-	INT_PTR nResult = reinterpret_cast<INT_PTR>(::ShellExecute(NULL, _T("open"), MakeCString(url), NULL, NULL, SW_SHOW));
+	CString strTarget = NormalizeLink(MakeCString(url));
+	if (!IsWebLink(strTarget))
+	{
+		// The link can start a program, so show what it is and ask
+		if (bFile && PathIsRelative(strPathName))
+		{
+			CString strPath = m_pSource->GetFileName();
+			PathRemoveFileSpec(strPath.GetBuffer(MAX_PATH));
+			bool bExists = PathAppend(strPath.GetBuffer(MAX_PATH), strPathName) && PathFileExists(strPath);
+			strPath.ReleaseBuffer();
+			if (bExists)
+				strTarget = strPath;
+		}
+
+		CString strShown = strTarget;
+		const int nMaxShown = 300;
+		if (strShown.GetLength() > nMaxShown)
+			strShown = strShown.Left(nMaxShown/2) + _T(" ... ") + strShown.Right(nMaxShown/2);
+		if (AfxMessageBox(FormatString(IDS_PROMPT_OPEN_LINK, (LPCTSTR) strShown),
+				MB_ICONEXCLAMATION | MB_YESNO | MB_DEFBUTTON2) != IDYES)
+			return;
+	}
+
+	INT_PTR nResult = reinterpret_cast<INT_PTR>(::ShellExecute(NULL, _T("open"), strTarget, NULL, NULL, SW_SHOW));
 	if (nResult <= 32) // Failure
 	{
-		AfxMessageBox(LoadString(IDS_FAILED_TO_OPEN) + MakeCString(url));
+		AfxMessageBox(LoadString(IDS_FAILED_TO_OPEN) + strTarget);
 	}
 }
 
@@ -8658,6 +8670,32 @@ void CDjVuView::OnUpdate(const Observable* source, const Message* message)
 		page.Init(m_pSource, nPage, true);
 		InvalidatePage(nPage);
 	}
+	else if (message->code == PAGE_ANNO_CHANGED)
+	{
+		int nPage = ((const PageMsg*) message)->nPage;
+		Page& page = m_pages[nPage];
+		// Forget pointers to the old annotations
+		if (m_pHoverAnno != NULL && !m_bHoverIsCustom && m_nHoverPage == nPage)
+		{
+			m_toolTip.Activate(false);
+			m_toolTip.DelTool(this);
+			m_pHoverAnno = NULL;
+		}
+		if (!m_bClickedCustom && m_nClickedPage == nPage)
+			m_pClickedAnno = NULL;
+
+		page.info.pAnt = NULL;
+		page.info.anno.clear();
+		page.info.bAnnoDecoded = false;
+		page.info.bAnnoCropped = false;
+		if (page.info.bDecoded)
+		{
+			page.Init(m_pSource, nPage, false, true);
+			InvalidatePage(nPage);
+		}
+		if (!m_bDragging && !m_bPanning)
+			UpdateHoverAnnotation();
+	}
 	else if (message->code == SAVE_PAGES_DJVU)
 	{
 		const PageRangeMsg* msg = (const PageRangeMsg*) message;
@@ -8974,6 +9012,172 @@ void CDjVuView::OnEditAnnotation()
 		InvalidateAnno(m_pClickedAnno, m_nClickedPage);
 	}
 }
+
+void CDjVuView::OnUpdateLink(CCmdUI* pCmdUI)
+{
+	pCmdUI->Enable(m_pSource->CanEdit());
+}
+
+void CDjVuView::OnAddLink()
+{
+	if (m_nSelectionPage == -1 && !m_bHasSelection)
+		return;
+	if (!m_pSource->CanEdit())
+	{
+		AfxMessageBox(IDS_CANNOT_EDIT_DOCUMENT, MB_ICONINFORMATION | MB_OK);
+		return;
+	}
+
+	// The look of the last created link
+	static AreaChange s_look;
+	CLinkDlg dlg(IDS_CREATE_LINK, m_pSource);
+	if (s_look.nFields != 0)
+		dlg.m_change = s_look;
+
+	// Often the address itself is selected
+	if (m_bHasSelection)
+	{
+		Bookmark bookmark;
+		CreateBookmarkFromSelection(bookmark);
+		CString strLink = NormalizeLink(MakeCString(bookmark.strTitle));
+		if (IsWebLink(strLink) && strLink.Find(' ') == -1)
+			dlg.m_change.strURL = MakeUTF8String(strLink);
+	}
+
+	if (dlg.DoModal() != IDOK)
+		return;
+
+	s_look = dlg.m_change;
+	s_look.strURL = GUTF8String();
+	s_look.strComment = GUTF8String();
+
+	// Every line of the text gets its own rectangle
+	map<int, vector<GRect> > areas;
+	if (m_nSelectionPage != -1)
+	{
+		areas[m_nSelectionPage].push_back(m_rcSelection);
+	}
+	else
+	{
+		for (int nPage = 0; nPage < m_nPageCount; ++nPage)
+		{
+			const Page& page = m_pages[nPage];
+			for (GPosition pos = page.selection; pos; ++pos)
+				areas[nPage].push_back(page.selection[pos]->rect);
+		}
+	}
+
+	bool bResult = true;
+	map<int, AnnoItems> changes;
+	for (map<int, vector<GRect> >::iterator it = areas.begin(); it != areas.end() && bResult; ++it)
+	{
+		AnnoItems items;
+		bResult = m_pSource->GetAnnoItems(it->first, items);
+		JoinLineRects(it->second);
+		for (size_t i = 0; i < it->second.size() && bResult; ++i)
+		{
+			AreaChange change = dlg.m_change;
+			change.rect = m_pSource->GetStoredRect(it->first, it->second[i]);
+			items.push_back(CreateMapArea(change));
+			bResult = !items.back().empty();
+		}
+		changes[it->first] = items;
+	}
+	if (!bResult)
+	{
+		AfxMessageBox(IDS_CANNOT_EDIT_LINK, MB_ICONEXCLAMATION | MB_OK);
+		return;
+	}
+
+	ClearSelection();
+	m_pSource->SetAnnoItems(changes);
+}
+
+bool CDjVuView::FindClickedLink(AnnoItems& items, int& nItem)
+{
+	if (m_pClickedAnno == NULL || m_bClickedCustom || m_nClickedPage == -1)
+		return false;
+	if (!m_pSource->CanEdit())
+	{
+		AfxMessageBox(IDS_CANNOT_EDIT_DOCUMENT, MB_ICONINFORMATION | MB_OK);
+		return false;
+	}
+
+	nItem = -1;
+	if (m_pSource->GetAnnoItems(m_nClickedPage, items))
+		nItem = FindMapArea(items, m_pClickedAnno->sourceArea);
+	if (nItem == -1)
+	{
+		AfxMessageBox(IDS_CANNOT_EDIT_LINK, MB_ICONINFORMATION | MB_OK);
+		return false;
+	}
+	return true;
+}
+
+void CDjVuView::OnEditLink()
+{
+	map<int, AnnoItems> changes;
+	int nPage = m_nClickedPage, nItem;
+	AnnoItems items;
+	if (!FindClickedLink(items, nItem))
+		return;
+
+	GP<GMapArea> pArea = GetMapArea(items[nItem]);
+	CLinkDlg dlg(IDS_EDIT_LINK, m_pSource);
+	dlg.SetArea(pArea);
+	if (dlg.DoModal() != IDOK)
+		return;
+
+	AreaChange change = dlg.m_change;
+	change.nFields = AreaChange::URL | AreaChange::Comment | AreaChange::Look;
+	string strOld = items[nItem];
+	if (!ChangeMapArea(items[nItem], change))
+	{
+		AfxMessageBox(IDS_CANNOT_EDIT_LINK, MB_ICONEXCLAMATION | MB_OK);
+		return;
+	}
+	if (items[nItem] != strOld)
+		changes[nPage] = items;
+
+	int nSkipped = 0;
+	if (dlg.m_nScope != CLinkDlg::ThisOnly)
+	{
+		CWaitCursor wait;
+		change.nFields = AreaChange::Look;
+		bool bAll = (dlg.m_nScope == CLinkDlg::WholeDocument);
+		for (int i = (bAll ? 0 : nPage); i < (bAll ? m_nPageCount : nPage + 1); ++i)
+		{
+			AnnoItems other;
+			if (i == nPage)
+				other = items;
+			else if (!m_pSource->GetAnnoItems(i, other))
+			{
+				++nSkipped;
+				continue;
+			}
+			if (ChangeSimilarAreas(other, pArea, change) > 0)
+				changes[i] = other;
+		}
+	}
+
+	m_pSource->SetAnnoItems(changes);
+	if (nSkipped > 0)
+		AfxMessageBox(FormatString(IDS_LINKS_SKIPPED, nSkipped), MB_ICONINFORMATION | MB_OK);
+}
+
+void CDjVuView::OnDeleteLink()
+{
+	// There is no question, because this can be undone
+	map<int, AnnoItems> changes;
+	int nItem;
+	AnnoItems items;
+	if (!FindClickedLink(items, nItem))
+		return;
+	items.erase(items.begin() + nItem);
+	changes[m_nClickedPage] = items;
+	m_pSource->SetAnnoItems(changes);
+}
+
 void CDjVuView::OnDeleteAllBookmarks()
 {
 	GetMDIChild()->GetBookmarksTree(false)->DeleteAllBookmarks();

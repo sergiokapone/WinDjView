@@ -196,6 +196,7 @@ BEGIN
         MENUITEM "&Open...\tCtrl+O",            ID_FILE_OPEN
         MENUITEM "Ope&n Session...",            ID_FILE_OPEN_SESSION
         MENUITEM "Open Las&t Documents",        ID_FILE_OPEN_LAST_SESSION
+        MENUITEM "Reopen Closed &File\tCtrl+Shift+T", ID_FILE_REOPEN_CLOSED
         MENUITEM "&Settings...\tCtrl+,",        ID_FILE_SETTINGS
         MENUITEM SEPARATOR
         MENUITEM "Recent File",                 ID_FILE_MRU_FILE1, GRAYED
@@ -207,6 +208,7 @@ BEGIN
         MENUITEM "&Toolbar",                    ID_VIEW_TOOLBAR
         MENUITEM "&Status Bar",                 ID_VIEW_STATUS_BAR
         MENUITEM "&Dark Mode\tCtrl+I", ID_VIEW_DARK_MODE
+        MENUITEM "Dar&k Pages\tD", ID_VIEW_DARK_PAGES
         MENUITEM "War&m Paper\tC", ID_VIEW_WARM_PAPER
         POPUP "Toolbar I&cons"
         BEGIN
@@ -223,6 +225,15 @@ BEGIN
     POPUP "&Help"
     BEGIN
         MENUITEM "&Commands and Shortcuts...\tF1", ID_SHOW_COMMANDS
+        POPUP "&Updates"
+        BEGIN
+            MENUITEM "&Check for Updates...",       ID_CHECK_FOR_UPDATE
+            MENUITEM "&Install New Version...",     ID_UPDATE_INSTALL
+            MENUITEM "&Skip This Version",          ID_UPDATE_SKIP
+            MENUITEM SEPARATOR
+            MENUITEM "Check Once a &Day",           ID_UPDATE_DAILY
+            MENUITEM "Install Updates &Automatically", ID_UPDATE_AUTO
+        END
         MENUITEM SEPARATOR
         MENUITEM "&About WinDjView Extended",   ID_APP_ABOUT
     END
@@ -236,6 +247,7 @@ BEGIN
         MENUITEM "Ope&n Session...",            ID_FILE_OPEN_SESSION
         MENUITEM "Sa&ve Session...",            ID_FILE_SAVE_SESSION
         MENUITEM "Open Las&t Documents",        ID_FILE_OPEN_LAST_SESSION
+        MENUITEM "Reopen Closed &File\tCtrl+Shift+T", ID_FILE_REOPEN_CLOSED
         MENUITEM "&Save Changes\tCtrl+S", ID_FILE_SAVE_CHANGES
         MENUITEM "Save Copy &As...\tCtrl+Shift+S",    ID_FILE_SAVE_COPY_AS
         MENUITEM "Save Pa&ges...",              ID_FILE_SAVE_PAGES
@@ -288,6 +300,7 @@ BEGIN
         MENUITEM "Tab &Bar",                    ID_VIEW_TAB_BAR
         MENUITEM "&Status Bar",                 ID_VIEW_STATUS_BAR
         MENUITEM "&Dark Mode\tCtrl+I", ID_VIEW_DARK_MODE
+        MENUITEM "Dar&k Pages\tD", ID_VIEW_DARK_PAGES
         MENUITEM "War&m Paper\tC", ID_VIEW_WARM_PAPER
         MENUITEM "S&idebar",                    ID_VIEW_SIDEBAR
         POPUP "Toolbar I&cons"
@@ -383,6 +396,15 @@ BEGIN
     POPUP "&Help"
     BEGIN
         MENUITEM "&Commands and Shortcuts...\tF1", ID_SHOW_COMMANDS
+        POPUP "&Updates"
+        BEGIN
+            MENUITEM "&Check for Updates...",       ID_CHECK_FOR_UPDATE
+            MENUITEM "&Install New Version...",     ID_UPDATE_INSTALL
+            MENUITEM "&Skip This Version",          ID_UPDATE_SKIP
+            MENUITEM SEPARATOR
+            MENUITEM "Check Once a &Day",           ID_UPDATE_DAILY
+            MENUITEM "Install Updates &Automatically", ID_UPDATE_AUTO
+        END
         MENUITEM SEPARATOR
         MENUITEM "&About WinDjView Extended",   ID_APP_ABOUT
     END
@@ -403,6 +425,9 @@ BEGIN
         MENUITEM "Delete Annotations In &Page", ID_ANNOTATION_DELETE_PAGE
         MENUITEM "Delete A&ll Annotations",     ID_ANNOTATION_DELETE_ALL
         MENUITEM "Se&t Pages Color",            ID_SET_PAGES_COLOR
+        MENUITEM "Create Lin&k in Document...", ID_LINK_ADD
+        MENUITEM "Edit Lin&k in Document...", ID_LINK_EDIT
+        MENUITEM "Delete Link f&rom Document", ID_LINK_DELETE
         MENUITEM SEPARATOR
         MENUITEM "Add &Bookmark...",            ID_BOOKMARK_ADD
         MENUITEM "Add to Con&tents...", ID_OUTLINE_ADD
@@ -500,6 +525,7 @@ BEGIN
     "W",            ID_FILE_CLOSE,          VIRTKEY, CONTROL, NOINVERT
     "O",            ID_FILE_OPEN,           VIRTKEY, CONTROL, NOINVERT
     "T",            ID_FILE_OPEN,           VIRTKEY, CONTROL, NOINVERT
+    "T",            ID_FILE_REOPEN_CLOSED,  VIRTKEY, SHIFT, CONTROL, NOINVERT
     VK_DELETE,      ID_FILE_DELETE,         VIRTKEY, CONTROL, NOINVERT
     "U",            ID_FILE_RELOAD,         VIRTKEY, CONTROL, NOINVERT
     "P",            ID_FILE_PRINT,          VIRTKEY, CONTROL, NOINVERT
@@ -721,12 +747,47 @@ BEGIN
     LTEXT           "Searching page 1 of 10...",IDC_SEARCH_STATUS,7,53,214,9,NOT WS_VISIBLE
 END
 
-IDD_UPDATE DIALOGEX 0, 0, 167, 34
+IDD_LINK DIALOGEX 0, 0, 240, 252
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+FONT 8, "MS Shell Dlg", 0, 0, 0x0
+BEGIN
+    CONTROL         "&No link",IDC_LINK_NONE,"Button",BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,7,8,140,11
+    CONTROL         "&Page:",IDC_LINK_PAGE,"Button",BS_AUTORADIOBUTTON,7,25,58,11
+    EDITTEXT        IDC_PAGE,68,24,40,13,ES_AUTOHSCROLL | WS_GROUP
+    LTEXT           "",IDC_PAGE_COUNT,113,24,120,13,SS_CENTERIMAGE
+    CONTROL         "&Address:",IDC_LINK_ADDRESS,"Button",BS_AUTORADIOBUTTON,7,42,58,11
+    EDITTEXT        IDC_LINK_URL,68,41,165,13,ES_AUTOHSCROLL | WS_GROUP
+    LTEXT           "&Comment:",IDC_STATIC,7,60,58,12,SS_CENTERIMAGE
+    EDITTEXT        IDC_COMMENT,68,60,165,40,ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL
+    LTEXT           "&Border",IDC_STATIC,7,109,40,9
+    CONTROL         "",IDC_STATIC,"Static",SS_GRAYFRAME,50,113,183,1,WS_EX_STATICEDGE
+    LTEXT           "Type:",IDC_STATIC,18,122,46,12,SS_CENTERIMAGE
+    COMBOBOX        IDC_BORDER_TYPE,68,122,89,90,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Color:",IDC_STATIC,164,122,26,12,SS_CENTERIMAGE
+    PUSHBUTTON      "",IDC_BORDER_COLOR,192,121,41,15
+    CONTROL         "&Show always, not only under the mouse",IDC_BORDER_VISIBLE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,68,140,165,11
+    LTEXT           "&Fill",IDC_STATIC,7,158,40,9
+    CONTROL         "",IDC_STATIC,"Static",SS_GRAYFRAME,50,162,183,1,WS_EX_STATICEDGE
+    LTEXT           "Type:",IDC_STATIC,18,171,46,12,SS_CENTERIMAGE
+    COMBOBOX        IDC_FILL_TYPE,68,171,89,64,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Color:",IDC_STATIC,164,171,26,12,SS_CENTERIMAGE
+    PUSHBUTTON      "",IDC_FILL_COLOR,192,170,41,15
+    LTEXT           "&Transparency:",IDC_STATIC,18,189,50,12,SS_CENTERIMAGE
+    CONTROL         "Slider1",IDC_FILL_TRANSPARENCY,"msctls_trackbar32",TBS_NOTICKS | WS_TABSTOP,68,190,141,12
+    RTEXT           "100%",IDC_FILL_TRANSPARENCY_TEXT,212,189,20,12,SS_CENTERIMAGE
+    LTEXT           "&Use this look for:",IDC_STATIC,7,210,58,12,SS_CENTERIMAGE
+    COMBOBOX        IDC_LINK_SCOPE,68,210,165,64,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "OK",IDOK,129,231,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,183,231,50,14
+END
+
+IDD_UPDATE DIALOGEX 0, 0, 217, 54
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP
 FONT 8, "MS Shell Dlg", 0, 0, 0x0
 BEGIN
-    LTEXT           "Checking for updates. Please wait...",IDC_STATIC,39,10,118,11
+    LTEXT           "",IDC_UPDATE_TEXT,39,10,171,18
     ICON            IDR_MAINFRAME,IDC_STATIC,7,7,20,20
+    PUSHBUTTON      "Cancel",IDCANCEL,160,33,50,14
 END
 
 IDD_SAVE_PAGES DIALOGEX 0, 0, 190, 82
@@ -1038,8 +1099,8 @@ END
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 4,2,1,0
- PRODUCTVERSION 4,2,1,0
+ FILEVERSION 4,2,2,0
+ PRODUCTVERSION 4,2,2,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -1056,12 +1117,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "N.M.E."
             VALUE "FileDescription", "WinDjView Extended"
-            VALUE "FileVersion", "4.2.1"
+            VALUE "FileVersion", "4.2.2"
             VALUE "InternalName", "WinDjView.exe"
             VALUE "LegalCopyright", "Copyright (C) 2026 sergiokapone, 2014-2025 N.M.E., 2004-2012 Andrew Zhezherun. All rights reserved."
             VALUE "OriginalFilename", "WinDjView.exe"
             VALUE "ProductName", "WinDjView Extended"
-            VALUE "ProductVersion", "4.2.1"
+            VALUE "ProductVersion", "4.2.2"
         END
     END
     BLOCK "VarFileInfo"
@@ -1130,9 +1191,9 @@ BEGIN
     IDD_UPDATE, DIALOG
     BEGIN
         LEFTMARGIN, 7
-        RIGHTMARGIN, 160
+        RIGHTMARGIN, 210
         TOPMARGIN, 7
-        BOTTOMMARGIN, 27
+        BOTTOMMARGIN, 47
     END
 
     IDD_GOTO_PAGE, DIALOG
@@ -1324,7 +1385,6 @@ BEGIN
     IDS_CANNOT_WRITE_TO_FILE "Could not write to file ""%s""."
     IDS_REGISTRY_FILTER     "Registration Files (*.reg)|*.reg|All Files (*.*)|*.*||"
     IDS_BACKUP_BOOKMARKS    "Backup Bookmarks"
-    IDS_CHECK_UPDATES       "Check for updates automatically"
     IDS_ABOUT_LICENSE       "This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation; either version 2 of the License, or (at your option) any later version."
     IDS_IMAGE_FILTER        "Bitmap Files (*.bmp)|*.bmp|PNG Files (*.png)|*.png|GIF Files (*.gif)|*.gif|TIFF Files (*.tif;*.tiff)|*.tif;*.tiff|JPEG Files (*.jpg;*.jpeg)|*.jpg;*.jpeg||"
     IDS_ERROR_EXPORTING_PAGE "Error writing image to file."
@@ -1351,8 +1411,7 @@ BEGIN
     IDS_NO_UPDATES_AVAILABLE 
                             "No updates are available at this time. Please check again later."
     IDS_NEW_VERSION_AVAILABLE 
-                            "A new version %s is available. Do you want to open the downloads page?"
-    IDS_VERSION_URL         "http://windjview.sourceforge.net/version.txt"
+                            "Version %s is available, you have %s. Download and install it now?\n\nThe program will start again with the same documents."
     IDS_WEBSITE_URL         "https://github.com/sergiokapone/WinDjView"
     IDS_DJVULIBRE_URL       "http://djvu.sourceforge.net"
     IDS_DONATE_URL          "https://sourceforge.net/donate/index.php?group_id=114927"
@@ -1384,6 +1443,9 @@ BEGIN
     ID_TEXT_DELETE "Delete the selected text"
     ID_FILE_SAVE_CHANGES "Save changes to the file, the original is kept with the extension .bak"
     ID_TEXT_POSITION "Edit the selected text and its position on the page"
+    ID_LINK_ADD "Store a link for the selection in the document itself"
+    ID_LINK_EDIT "Change the address, comment or look of this link or note in the document itself"
+    ID_LINK_DELETE "Delete this link or note from the document itself"
     ID_OUTLINE_ADD "Add an item for the current page to the contents of the document"
     ID_OUTLINE_IN "Make the item a child of the previous one"
     ID_OUTLINE_OUT "Move the item one level up"
@@ -1472,6 +1534,8 @@ BEGIN
     ID_CROP_PAGES           "Display the page margin cropping dialog\nCrop Pages"
     ID_VIEW_CROPPAGES       "Enable or disable the display mode of cropped page margins\nHide Cropped Margins"
     ID_VIEW_DARK_MODE       "Switch dark mode on or off\nDark Mode"
+    ID_VIEW_DARK_PAGES      "Show dark or white pages, the choice for dark mode is remembered\nDark Pages"
+    ID_FILE_REOPEN_CLOSED   "Open the document which was closed last\nReopen Closed File"
     ID_VIEW_WARM_PAPER      "Show pages on cream paper\nWarm Paper"
     ID_TOOLBAR_SIZE_SMALL   "Use small 16x16 toolbar icons\nSmall Toolbar Icons"
     ID_TOOLBAR_SIZE_MEDIUM  "Use medium 24x24 toolbar icons\nMedium Toolbar Icons"
@@ -1551,7 +1615,7 @@ BEGIN
     IDS_PAPER_SIZE          "%s x %s %s"
     IDS_VERSION_INFO        "WinDjView Extended %s\n"
     IDS_VERSION_ABOUT       "WinDjView Extended %s"
-    IDS_CURRENT_VERSION     "4.2.1"
+    IDS_CURRENT_VERSION     "4.2.2"
     IDS_FATAL_ERROR         "A fatal error has occurred.\n\nIt could have been caused by a malformed djvu document. The application may not perform properly after this error. You are strongly advised to reopen the application.\n\nPress OK to close the application, or press Cancel to go back to your open documents."
     IDS_WARN_CLOSE_MULTIPLE "You are about to close %d open documents. Are you sure\nyou want to proceed?"
     IDS_OPENFILE            "Open"
@@ -1613,7 +1677,12 @@ BEGIN
     ID_MODE_SELECT_RECT     "Activate rectangle selection tool\nRectangle Tool"
     ID_MODE_ZOOM_RECT       "Activate marquee zoom\nMarquee Zoom"
     ID_FILE_EXPORT_TEXT     "Extract text from the active document and save it into a file\nExport Text"
-    ID_CHECK_FOR_UPDATE     "Check program website for available updates\nCheck for updates"
+    ID_CHECK_FOR_UPDATE     "Look for a new version on the page of the program\nCheck for updates"
+    ID_UPDATE_INSTALL       "Download the new version and start it with the same documents\nInstall new version"
+    ID_UPDATE_SKIP          "Do not offer this version again\nSkip this version"
+    ID_UPDATE_DAILY         "Look for new versions once a day, without any windows\nCheck once a day"
+    ID_UPDATE_AUTO          "Download new versions and install them when the program is closed\nInstall updates automatically"
+    ID_INDICATOR_UPDATE     "  Version %s is available  "
     ID_DISPLAY_COLOR        "Display document in original color\nColor"
     ID_DISPLAY_BW           "Display document in black and white\nBlack and White"
     ID_DISPLAY_BACKGROUND   "Display document background\nBackground"
@@ -1732,7 +1801,22 @@ BEGIN
     IDS_TEXT_NO_TEXT "Page %d: no text"
     IDS_TEXT_COLUMN "Column %d"
     IDS_TEXT_REGION "Region %d"
+    IDS_CREATE_LINK "New Link in Document"
+    IDS_EDIT_LINK "Link in Document"
+    IDS_SHADOW_BORDERS "Shadow in,Shadow out,Etched in,Etched out"
+    IDS_LINK_SCOPES "This link only\nAll links on this page\nAll links in the document"
+    IDS_NOTE_SCOPES "This note only\nAll notes on this page\nAll notes in the document"
+    IDS_CANNOT_EDIT_LINK "This link or note is stored for several pages at once or in an unknown way, so it cannot be changed."
+    IDS_LINKS_SKIPPED "Pages whose links could not be changed: %d"
+    IDS_ENTER_ADDRESS "Enter the address of the link."
     IDS_CANNOT_EDIT_DOCUMENT "This document consists of several files or has an old format, so it cannot be changed."
+    IDS_PROMPT_OPEN_LINK    "This link does not lead to a page on the web. It opens a file or a program:\n\n%s\n\nOpen it only if you trust this document. Open?"
+    IDS_UPDATE_SEARCH       "Checking for updates. Please wait..."
+    IDS_UPDATE_DOWNLOAD     "Downloading version %s. Please wait..."
+    IDS_UPDATE_MENU         "&Install Version %s..."
+    IDS_UPDATE_BAD_FILE     "The new version could not be installed: the downloaded file is damaged or does not run on this computer.\n\nOpen the download page?"
+    IDS_UPDATE_NO_ACCESS    "The new version could not be installed: the program has no right to change its folder, or the files are in use.\n\nOpen the download page?"
+    IDS_UPDATE_INSTALLED    "A new version is installed already. It will run at the next start of the program."
     IDS_PROMPT_SAVE_CHANGES "Save changes in the document ""%s""?"
     IDS_SAVE_CHANGES_ERROR "Could not save the changes. The file was not changed. It may be read-only or used by another program.\n\n%s"
     IDS_TEXT_PARAGRAPH "Paragraph %d"

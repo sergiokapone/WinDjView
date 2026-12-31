@@ -61,6 +61,44 @@ inline void AppendChar(wstring& s, int c)
 	}
 }
 
+GUTF8String EscapeXML(const GUTF8String& strText)
+{
+	string result;
+	result.reserve(strText.length() + strText.length()/8 + 16);
+
+	const char* s = strText;
+	const char* end = s + strText.length();
+	while (s < end)
+	{
+		int nBytes = 1;
+		int c = ReadUTF8Character(s, nBytes);
+		if (c < 0)
+		{
+			++s;
+			continue;
+		}
+
+		switch (c)
+		{
+		case '<': result += "&lt;"; break;
+		case '>': result += "&gt;"; break;
+		case '&': result += "&amp;"; break;
+		case '\'': result += "&apos;"; break;
+		case '"': result += "&quot;"; break;
+		case 0x9: result += "&#9;"; break;
+		case 0xA: result += "&#10;"; break;
+		case 0xD: result += "&#13;"; break;
+		default:
+			if (IsValidChar(c))
+				result.append(s, nBytes);
+			break;
+		}
+		s += nBytes;
+	}
+
+	return result.empty() ? GUTF8String() : GUTF8String(result.c_str(), static_cast<unsigned int>(result.length()));
+}
+
 XMLNode& XMLNode::operator=(const XMLNode& node)
 {
 	if (&node != this)
@@ -78,7 +116,7 @@ XMLNode& XMLNode::operator=(const XMLNode& node)
 GUTF8String XMLNode::ToString() const
 {
 	if (nType == TEXT)
-		return MakeUTF8String(text).toEscaped();
+		return EscapeXML(MakeUTF8String(text));
 
 	vector<char> result;
 
@@ -88,7 +126,7 @@ GUTF8String XMLNode::ToString() const
 	map<wstring, wstring>::const_iterator it;
 	for (it = attributes.begin(); it != attributes.end(); ++it)
 	{
-		str = " " + MakeUTF8String((*it).first) + "=\"" + MakeUTF8String((*it).second).toEscaped() + "\"";
+		str = " " + MakeUTF8String((*it).first) + "=\"" + EscapeXML(MakeUTF8String((*it).second)) + "\"";
 		result.insert(result.end(), (const char*) str, (const char*) str + str.length());
 	}
 
@@ -187,12 +225,8 @@ bool XMLNode::GetDoubleAttribute(const CString& name, double& value) const
 	if (attr == NULL)
 		return false;
 
-	double val;
-	if (swscanf(attr->c_str(), L"%lf", &val) != 1)
-		return false;
-
-	value = val;
-	return true;
+	// Older versions wrote numbers with the decimal separator of the system
+	return ParseNumber(MakeCString(*attr), value);
 }
 
 bool XMLNode::GetColorAttribute(const CString& name, COLORREF& value) const
@@ -338,7 +372,7 @@ int XMLParser::nextChar()
 			throw errIllegalCharacter;
 		cur = ((cur & 0xF) << 12) + ((next ^ 0x80) << 6) + (ch ^ 0x80);
 		if (cur == 0xFFFE || cur == 0xFFFF)
-			throw errIllegalCharacter;
+			cur = 0xFFFD;  // Older versions could write it
 		ch = in->rdbuf()->sbumpc();
 		return cur;
 	}
@@ -399,7 +433,9 @@ void XMLParser::readAttrValue(wstring& text)
 
 		if (cur == '&')
 		{
-			AppendChar(text, readReference());
+			int c = readReference();
+			if (c != 0)
+				AppendChar(text, c);
 		}
 		else
 		{
@@ -409,6 +445,18 @@ void XMLParser::readAttrValue(wstring& text)
 	}
 
 	nextChar();
+}
+
+int XMLParser::checkReference(int c, bool bHasDigits)
+{
+	if (cur != ';' || !bHasDigits || c > 0x10FFFF)
+		throw errInvalidCharRef;
+
+	nextChar();
+
+	// Older versions wrote control characters from titles and comments. Without
+	// this character everything else in the file can still be read.
+	return IsValidChar(c) ? c : 0;
 }
 
 int XMLParser::readReference()
@@ -423,6 +471,7 @@ int XMLParser::readReference()
 			nextChar();
 
 			int c = 0;
+			bool bHasDigits = false;
 			while (c <= 0x10FFFF && (cur >= '0' && cur <= '9' || cur >= 'a' && cur <= 'f' || cur >= 'A' && cur <= 'F'))
 			{
 				if (cur >= '0' && cur <= '9')
@@ -432,29 +481,24 @@ int XMLParser::readReference()
 				else
 					c = c*0x10 + (cur - 'A' + 10);
 
+				bHasDigits = true;
 				nextChar();
 			}
 
-			if (cur != ';' || !IsValidChar(c))
-				throw errInvalidCharRef;
-
-			nextChar();
-			return c;
+			return checkReference(c, bHasDigits);
 		}
 		else
 		{
 			int c = 0;
+			bool bHasDigits = false;
 			while (c <= 0x10FFFF && cur >= '0' && cur <= '9')
 			{
 				c = c*10 + (cur - '0');
+				bHasDigits = true;
 				nextChar();
 			}
 
-			if (cur != ';' || !IsValidChar(c))
-				throw errInvalidCharRef;
-
-			nextChar();
-			return c;
+			return checkReference(c, bHasDigits);
 		}
 	}
 	else
@@ -650,7 +694,11 @@ void XMLParser::readContents(XMLNode& node, int nDepth)
 				nextChar();
 			}
 			else
+			{
 				ch = readReference();
+				if (ch == 0)
+					continue;
+			}
 
 			AppendChar(node.text, ch);
 

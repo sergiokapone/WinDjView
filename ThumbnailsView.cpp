@@ -31,13 +31,13 @@
 #endif
 
 
-const int nVertMargin = 3;
-const int nHorzMargin = 3;
+const int nVertMargin = ScalePixels(3);
+const int nHorzMargin = ScalePixels(3);
 const int nFrameWidth = 1;
-const int nPadding = 3;
-const int nNumberSkip = 2;
-const int nNumberHeight = 15;
-const int nNumberWidth = 34;
+const int nPadding = ScalePixels(3);
+const int nNumberSkip = ScalePixels(2);
+const int nNumberHeight = ScalePixels(15);
+const int nNumberWidth = ScalePixels(34);
 
 
 // CThumbnailsView
@@ -80,12 +80,12 @@ CThumbnailsView::CThumbnailsView(DjVuSource* pSource)
 	systemFont.GetLogFont(&lf);
 
 	_tcscpy(lf.lfFaceName, _T("Arial"));
-	lf.lfHeight = -12;
+	lf.lfHeight = -ScalePixels(12);
 	m_font.CreateFontIndirect(&lf);
 
 	m_nThumbnailSize = theApp.GetAppSettings()->nThumbnailSize;
-	m_szThumbnail.cx = CAppSettings::thumbnailWidth[m_nThumbnailSize];
-	m_szThumbnail.cy = CAppSettings::thumbnailHeight[m_nThumbnailSize];
+	m_szThumbnail.cx = ScalePixels(CAppSettings::thumbnailWidth[m_nThumbnailSize]);
+	m_szThumbnail.cy = ScalePixels(CAppSettings::thumbnailHeight[m_nThumbnailSize]);
 }
 
 CThumbnailsView::~CThumbnailsView()
@@ -616,8 +616,8 @@ void CThumbnailsView::ResizeThumbnails(int nThumbnailSize)
 		return;
 
 	m_nThumbnailSize = nThumbnailSize;
-	m_szThumbnail.cx = CAppSettings::thumbnailWidth[m_nThumbnailSize];
-	m_szThumbnail.cy = CAppSettings::thumbnailHeight[m_nThumbnailSize];
+	m_szThumbnail.cx = ScalePixels(CAppSettings::thumbnailWidth[m_nThumbnailSize]);
+	m_szThumbnail.cy = ScalePixels(CAppSettings::thumbnailHeight[m_nThumbnailSize]);
 
 	UpdateAllThumbnails();
 }
@@ -786,7 +786,7 @@ void CThumbnailsView::UpdateLayout(UpdateType updateType)
 	} while (AdjustViewportSize(m_szDisplay, szViewport, bHScroll, bVScroll));
 
 	CSize szDevPage(szViewport.cx*9/10, szViewport.cy*9/10);
-	CSize szDevLine(15, 15);
+	CSize szDevLine(ScalePixels(15), ScalePixels(15));
 	SetScrollSizes(m_szDisplay, szDevPage, szDevLine, false);
 
 	if (updateType == TOP)

@@ -10,6 +10,7 @@
 #include "DocEdit.h"
 #include "XMLParser.h"
 #include "Session.h"
+#include "Update.h"
 #include "CommandList.h"
 #include "resource.h"
 #include "Scaling.h"
@@ -30,11 +31,23 @@ static int g_nChecks = 0, g_nFailed = 0;
 struct TestApp : public IApplication
 {
 	TestApp() : bCrop(false) {}
-	virtual bool LoadDocSettings(const CString&, DocSettings*) { return false; }
+	virtual bool LoadDocSettings(const CString& strKey, DocSettings* pSettings)
+	{
+		map<CString, GUTF8String>::const_iterator it = stored.find(strKey);
+		if (it == stored.end())
+			return false;
+		XMLParser parser;
+		stringstream in((const char*) it->second);
+		if (!parser.Parse(in))
+			return false;
+		pSettings->Load(*parser.GetRoot());
+		return true;
+	}
 	virtual bool GetCropPages() { return bCrop; }
 	virtual DictionaryInfo* GetDictionaryInfo(const CString&, bool) { return NULL; }
 	virtual void ReportFatalError() { printf("  FATAL ERROR reported\n"); ++g_nFailed; }
 	bool bCrop;
+	map<CString, GUTF8String> stored;
 };
 static TestApp g_app;
 
@@ -70,7 +83,10 @@ static CString TempFile(const char* contents, size_t len)
 
 static void TestXMLReferences()
 {
-	CHECK(Attr("<t a=\"&#xA0;&#xff;&#x1F;\"/>") == L"<error>");	// 0x1F is not allowed
+	CHECK(Attr("<t a=\"&#xA0;&#xff;&#x1F;\"/>") == L"\xA0\xFF");	// 0x1F is not allowed and skipped
+	CHECK(Attr("<t a=\"a&#11;b&#xFFFE;c&#0;\"/>") == L"abc");
+	CHECK(Attr("<t a=\"&#x110000;\"/>") == L"<error>");
+	CHECK(Attr("<t a=\"&#;\"/>") == L"<error>");
 	CHECK(Attr("<t a=\"&#xA0;&#xff;&#x41;\"/>") == L"\xA0\xFF" L"A");
 	CHECK(Attr("<t a=\"&#1078;\"/>") == L"\x436");
 	CHECK(Attr("<t a=\"&#x1F600;\"/>") == L"\xD83D\xDE00");
@@ -489,6 +505,28 @@ static string ReadAll(const char* name)
 	string text = s.str();
 	text.erase(remove(text.begin(), text.end(), '\r'), text.end());
 	return text;
+}
+
+// ReadAll is for texts, it drops the line ends of Windows
+static string ReadBinary(const CString& strFile)
+{
+	ifstream in(CT2A(strFile), ios::binary);
+	stringstream s;
+	s << in.rdbuf();
+	return s.str();
+}
+
+// The first page with everything that it includes, as a file without a directory
+static string SinglePageData(const TCHAR* pszFile)
+{
+	DjVuSource* p = DjVuSource::FromFile(pszFile);
+	GP<ByteStream> page = p->GetDjVuDoc()->get_djvu_file(0)->get_djvu_bytestream(true);
+	p->Release();
+	string data;
+	char buf[4096];
+	for (size_t nRead; (nRead = page->read(buf, sizeof(buf))) > 0;)
+		data.append(buf, nRead);
+	return data.substr(0, 4) == "AT&T" ? data : "AT&T" + data;
 }
 
 static void TestDocuments()
@@ -959,15 +997,7 @@ static void TestWriteEdited()
 
 	// A single page file
 	edits.outline[0].children.clear();
-	DjVuSource* p = DjVuSource::FromFile(files[2]);
-	GP<ByteStream> page = p->GetDjVuDoc()->get_djvu_file(0)->get_djvu_bytestream(true);
-	p->Release();
-	string data;
-	char c;
-	while (page->read(&c, 1) == 1)
-		data += c;
-	if (data.substr(0, 4) != "AT&T")
-		data = "AT&T" + data;
+	string data = SinglePageData(files[2]);
 	CString strSingle = TempFile(data.data(), data.length());
 	CHECK(data.substr(0, 4) == "AT&T" && data.substr(12, 4) == "DJVU");
 	edits.bOutline = false;
@@ -1157,15 +1187,17 @@ static void TestDestinations()
 
 struct ChangeCounter : public Observer
 {
-	ChangeCounter() : nText(0), nOutline(0) {}
+	ChangeCounter() : nText(0), nOutline(0), nAnno(0) {}
 	virtual void OnUpdate(const Observable*, const Message* message)
 	{
 		if (message->code == TEXT_CHANGED)
 			++nText;
 		else if (message->code == OUTLINE_CHANGED)
 			++nOutline;
+		else if (message->code == PAGE_ANNO_CHANGED)
+			++nAnno;
 	}
-	int nText, nOutline;
+	int nText, nOutline, nAnno;
 };
 
 static void TestSourceEditing()
@@ -2389,6 +2421,886 @@ static DWORD WINAPI WatchdogProc(void*)
 	return 0;
 }
 
+// ---------------------------------------------------------------- fixes of 2026-12-31
+
+static void TestControlCharacters()
+{
+	// These characters are not allowed in XML even as references. They come from
+	// the clipboard or from the text of a document.
+	DocSettings from, to;
+	for (int c = 1; c < 0x20; ++c)
+	{
+		Bookmark bookmark;
+		bookmark.SetPage(c);
+		wstring title = L"a";
+		title += static_cast<wchar_t>(c);
+		title += L"b";
+		bookmark.strTitle = MakeUTF8String(title);
+		from.bookmarks.push_back(bookmark);
+	}
+	Bookmark bookmark;
+	bookmark.strTitle = MakeUTF8String(wstring(L"\xFFFE\xFFFF\x7F~\xD83D\xDE00\x436"));
+	from.bookmarks.push_back(bookmark);
+	Annotation anno;
+	anno.rects.push_back(GRect(1, 2, 3, 4));
+	anno.strComment = GUTF8String("one\x0Btwo");
+	anno.strURL = GUTF8String("http://a/\x1F");
+	from.pageSettings[3].anno.push_back(anno);
+
+	CHECK(Reload(from, to));
+	CHECK(to.bookmarks.size() == 32 && to.pageSettings[3].anno.size() == 1);
+	int c = 1;
+	for (list<Bookmark>::iterator it = to.bookmarks.begin(); it != to.bookmarks.end() && c < 0x20; ++it, ++c)
+	{
+		wstring title, expected = L"a";
+		if (c == 9 || c == 10 || c == 13)
+			expected += static_cast<wchar_t>(c);
+		MakeWString(it->strTitle, title);
+		CHECK(title == expected + L"b" && it->nPage == c);
+	}
+	CHECK(to.bookmarks.back().strTitle == MakeUTF8String(wstring(L"\x7F~\xD83D\xDE00\x436")));
+	CHECK(to.pageSettings[3].anno.front().strComment == GUTF8String("onetwo"));
+	CHECK(to.pageSettings[3].anno.front().strURL == GUTF8String("http://a/"));
+
+	// Settings which were written before are not lost too
+	XMLParser p;
+	CHECK(Parse(p, "<settings start-page=\"7\"><bookmarks><bookmark title=\"x&#11;y\" type=\"1\" page=\"2\" />"
+			"<bookmark title=\"\xEF\xBF\xBE\" type=\"1\" page=\"3\" /></bookmarks></settings>"));
+	DocSettings old;
+	if (p.GetRoot() != NULL)
+		old.Load(*p.GetRoot());
+	CHECK(old.nPage == 7 && old.bookmarks.size() == 2);
+	CHECK(old.bookmarks.size() == 2 && old.bookmarks.front().strTitle == GUTF8String("xy"));
+	CHECK(Parse(p, "<a>1&#11;2</a>") && p.GetRoot()->text == L"12");
+}
+
+static void TestLinks()
+{
+	const wchar_t* safe[] = { L"http://a.b/c", L"HTTPS://a.b", L"mailto:a@b.c", L" www.a.b/c", L"\nhttp://a.b" };
+	for (size_t i = 0; i < sizeof(safe)/sizeof(safe[0]); ++i)
+		CHECK(IsWebLink(NormalizeLink(safe[i])));
+
+	const wchar_t* unsafe[] = { L"calc.exe", L"C:\\Windows\\System32\\calc.exe", L"file:///C:/a.bat", L"file://server/a.exe",
+		L"\\\\server\\share\\a.lnk", L"javascript:alert(1)", L"ms-settings:display", L"book.pdf", L"http:calc.exe",
+		L"http:", L"http://", L"mailto:", L"www", L"", L"%windir%\\notepad.exe", L"ftp://a.b/c.exe", L"xhttp://a.b" };
+	for (size_t i = 0; i < sizeof(unsafe)/sizeof(unsafe[0]); ++i)
+		CHECK(!IsWebLink(NormalizeLink(unsafe[i])));
+
+	// The address must stay one argument of the browser
+	CHECK(NormalizeLink(L"http://a.b/\" --option \"\t\r\n") == L"http://a.b/%22 --option %22");
+	CHECK(NormalizeLink(L"www.a.b") == L"http://www.a.b");
+}
+
+static void TestExportName()
+{
+	CHECK(MakePageFileName(_T("book.djvu"), 0, false) == _T("book.djvu_0001"));
+	CHECK(MakePageFileName(_T("book"), 41, true) == _T("book_0042-sel"));
+	CHECK(MakePageFileName(_T("100% book"), 4, false) == _T("100% book_0005"));
+	CHECK(MakePageFileName(_T("Linear%20systems %s%n%d"), 4, true) == _T("Linear%20systems %s%n%d_0005-sel"));
+}
+
+static void TestReplacedSettings()
+{
+	CString strFolder = TempFile("", 0);
+	DeleteFile(strFolder);
+	CHECK(CreateDirectory(strFolder, NULL));
+	CString strFile = strFolder + _T("\\Book.djvu"), strCopy = strFolder + _T("\\copy.djvu");
+	const TCHAR* pszVersions[] = { _T("data\\synthetic.djvu"), _T("data\\lizard2002.djvu"), _T("data\\djvu2spec.djvu") };
+	map<MD5, DocSettings>& all = DjVuSource::GetAllSettings();
+	set<CString>& replaced = DjVuSource::GetReplacedSettings();
+	replaced.clear();
+	all.clear();  // Other tests used the same documents
+
+	// The file changes twice while the program is running
+	for (int i = 0; i < 4; ++i)
+	{
+		CHECK(CopyFile(pszVersions[i % 3], strFile, false));
+		DjVuSource* p = DjVuSource::FromFile(i % 2 == 0 ? strFile : strFolder + _T("\\bOOK.djvu"));
+		CHECK(p != NULL);
+		if (p == NULL)
+			return;
+		DocSettings* pSettings = p->GetSettings();
+		CHECK(pSettings->nPage == (i == 0 ? -1 : i - 1));
+		CHECK(pSettings->bookmarks.size() == static_cast<size_t>(i));
+		CHECK(AfxComparePath(pSettings->strLastKnownLocation, strFile));
+		Bookmark bookmark;
+		bookmark.SetPage(0);
+		bookmark.strTitle = GUTF8String(i);
+		pSettings->bookmarks.push_back(bookmark);
+		pSettings->nPage = i;
+		p->Release();
+
+		size_t nRecords = 0;
+		for (map<MD5, DocSettings>::iterator it = all.begin(); it != all.end(); ++it)
+			if (AfxComparePath(it->second.strLastKnownLocation, strFile))
+				++nRecords;
+		CHECK(nRecords == 1);
+	}
+	CHECK(replaced.size() == 3);
+
+	// A record that is used by another open file with the same contents stays
+	CHECK(CopyFile(pszVersions[0], strCopy, false));
+	DjVuSource* pOther = DjVuSource::FromFile(strCopy);
+	DjVuSource* pSource = DjVuSource::FromFile(strFile);
+	CHECK(pOther != NULL && pSource != NULL && pOther->GetSettings() == pSource->GetSettings());
+	pSource->Release();
+	CHECK(CopyFile(pszVersions[1], strFile, false));
+	pSource = DjVuSource::FromFile(strFile);
+	CHECK(pSource != NULL && pOther->GetSettings() != pSource->GetSettings());
+	CHECK(pSource->GetSettings()->bookmarks.size() == 4 && pOther->GetSettings()->bookmarks.size() == 4);
+	CHECK(AfxComparePath(pOther->GetSettings()->strLastKnownLocation, strCopy));
+	pSource->Release();
+	pOther->Release();
+
+	// Stored settings are used only when there is nothing newer in memory
+	CString strNew = strFolder + _T("\\new.djvu");
+	CHECK(CopyFile(pszVersions[2], strNew, false));
+	string bytes;
+	{
+		CFile file(strNew, CFile::modeRead);
+		bytes.resize(static_cast<size_t>(file.GetLength()));
+		file.Read(&bytes[0], static_cast<UINT>(bytes.length()));
+	}
+	bytes += "changed";
+	string head = bytes.substr(0, 0x40000);
+	DocSettings stored;
+	stored.nPage = 5;
+	stored.strLastKnownLocation = _T("X:\\elsewhere.djvu");
+	stored.pageSettings[1000].anno.push_back(Annotation());
+	stored.pageSettings[1000].anno.back().rects.push_back(GRect(1, 2, 3, 4));
+	g_app.stored[MD5(head.data(), head.length()).ToString()] = stored.GetXML();
+	{
+		CFile file(strNew, CFile::modeWrite);
+		file.Write(bytes.data(), static_cast<UINT>(bytes.length()));
+	}
+	pSource = DjVuSource::FromFile(strNew);
+	CHECK(pSource != NULL && pSource->GetSettings()->nPage == 5);
+	CHECK(pSource->GetSettings()->pageSettings.empty());
+	CHECK(AfxComparePath(pSource->GetSettings()->strLastKnownLocation, strNew));
+	pSource->Release();
+	g_app.stored.clear();
+	replaced.clear();
+
+	DeleteFile(strFile);
+	DeleteFile(strCopy);
+	DeleteFile(strNew);
+	CHECK(RemoveDirectory(strFolder));
+}
+
+static void TestNumbersInLinks()
+{
+	const char* locales[] = { "C", "English_United States.1252", "Ukrainian_Ukraine.1251", "Russian_Russia.1251" };
+	string previous = setlocale(LC_ALL, NULL);
+	for (size_t i = 0; i < sizeof(locales)/sizeof(locales[0]); ++i)
+	{
+		CHECK(setlocale(LC_ALL, locales[i]) != NULL);
+		double x, y;
+		ParsePosition("0.25", x, y);
+		CHECK(x == 0.0 && y == 0.25);
+		ParsePosition("0.125,0.75", x, y);
+		CHECK(x == 0.125 && y == 0.75);
+		ParsePosition("0.125;.5", x, y);
+		CHECK(x == 0.125 && y == 0.5);
+		ParsePosition(" 120, 34", x, y);  // "t120, 34"
+		CHECK(x == 120.0 && y == 34.0);
+		ParsePosition("-10.5,-20", x, y);
+		CHECK(x == -10.5 && y == -20.0);
+		ParsePosition("", x, y);
+		CHECK(x == 0.0 && y == 0.0);
+		ParsePosition("nan,1e300", x, y);
+		CHECK(x == 0.0 && y == 1e9);
+
+		double f = 0.0;
+		CHECK(ParseNumber(_T("87,50%"), f) && f == 87.5);
+		CHECK(ParseNumber(_T("87.50%"), f) && f == 87.5);
+		CHECK(!ParseNumber(_T("abc"), f) && !ParseNumber(_T(""), f) && f == 87.5);
+
+		// The zoom can be read after the regional settings are changed
+		DocSettings from, to;
+		from.fZoom = 87.5;
+		GUTF8String xml = from.GetXML();
+		CHECK(xml.search("zoom=\"87.50%\"") >= 0);
+		setlocale(LC_ALL, locales[(i + 2) % 4]);
+		CHECK(Reload(from, to) && to.fZoom == 87.5);
+	}
+	setlocale(LC_ALL, previous.c_str());
+}
+
+static void TestSafeWriting()
+{
+	string text;
+	MakeUTF8File(L"\x41F\x440\x438 \xD83D\xDE00\r\n", text);
+	CHECK(text == "\xEF\xBB\xBF\xD0\x9F\xD1\x80\xD0\xB8 \xF0\x9F\x98\x80\r\n");
+	MakeUTF8File(L"", text);
+	CHECK(text == "\xEF\xBB\xBF");
+	MakeUTF8File(wstring(L"a\0b", 3), text);
+	CHECK(text.length() == 6);
+
+	CString strFolder = TempFile("", 0);
+	DeleteFile(strFolder);
+	CHECK(CreateDirectory(strFolder, NULL));
+	CString strFile = strFolder + _T("\\settings");
+	CHECK(WriteFileSafely(strFile, "first", 5) && ReadAll(CT2A(strFile)) == "first");
+	CHECK(WriteFileSafely(strFile, "2", 1) && ReadAll(CT2A(strFile)) == "2");
+	CHECK(WriteFileSafely(strFile, "", 0) && ReadAll(CT2A(strFile)).empty());
+
+	// If the file can not be replaced, it stays as it was, without leftovers
+	CHECK(WriteFileSafely(strFile, "old", 3));
+	SetFileAttributes(strFile, FILE_ATTRIBUTE_READONLY);
+	CHECK(!WriteFileSafely(strFile, "new", 3) && ReadAll(CT2A(strFile)) == "old");
+	SetFileAttributes(strFile, FILE_ATTRIBUTE_NORMAL);
+	{
+		CFile locked(strFile, CFile::modeRead | CFile::shareDenyWrite);
+		CHECK(!WriteFileSafely(strFile, "new", 3));
+	}
+	CHECK(ReadAll(CT2A(strFile)) == "old");
+	CHECK(!WriteFileSafely(strFolder + _T("\\no\\such"), "x", 1));
+	DeleteFile(strFile);
+	CHECK(RemoveDirectory(strFolder));  // It is empty
+}
+
+static void TestClosedFiles()
+{
+	CString a = TempFile("", 0), b = TempFile("", 0), c = TempFile("", 0);
+	ClosedFiles files;
+	CHECK(files.IsEmpty() && files.TakeLast().IsEmpty());
+
+	files.Add(a);
+	files.Add(b);
+	files.Add(c);
+	files.Add(a);  // Closed again
+	files.Add(_T(""));
+	CHECK(files.TakeLast() == a);
+	files.Remove(CString(c).MakeUpper());  // Opened in another way
+	CHECK(files.TakeLast() == b);
+	CHECK(files.IsEmpty());
+
+	// Files which were deleted are skipped
+	files.Add(a);
+	files.Add(b);
+	DeleteFile(b);
+	CHECK(files.TakeLast() == a);
+	files.Add(b);
+	CHECK(!files.IsEmpty() && files.TakeLast().IsEmpty() && files.IsEmpty());
+
+	for (int i = 0; i < 1000; ++i)
+		files.Add(FormatString(_T("X:\\none\\%d"), i));
+	files.Add(a);
+	CHECK(files.TakeLast() == a && files.TakeLast().IsEmpty());
+	DeleteFile(a);
+	DeleteFile(c);
+}
+
+static void TestScreenDPI()
+{
+	// Sizes
+	CHECK(GetScreenDPI() >= c_nDefaultDPI && ScalePixels(0) == 0);
+	CHECK(ScalePixels(96) == GetScreenDPI() && ScalePixels(-96) == -GetScreenDPI());
+	CHECK(ConvertPixels(100, 96, 96) == 100 && ConvertPixels(100, 96, 144) == 150);
+	CHECK(ConvertPixels(100, 96, 120) == 125 && ConvertPixels(100, 96, 192) == 200);
+	CHECK(ConvertPixels(-13, 96, 144) == -20 && ConvertPixels(1, 192, 96) == 1 && ConvertPixels(-1, 480, 96) == -1);
+	CHECK(ConvertPixels(150, 144, 96) == 100 && ConvertPixels(7, 0, 96) == 7 && ConvertPixels(7, 96, -1) == 7);
+
+	// Two icons, 2 by 2: the first is red with one transparent pixel, the second is blue
+	const COLORREF crMask = RGB(192, 64, 32);
+	const DWORD red = 0xFF0000, blue = 0x0000FF, mask = 0xC04020;
+	DWORD pixels[] = { mask, red, blue, blue, red, red, blue, blue };
+	BITMAPINFO bmi = { { sizeof(BITMAPINFOHEADER), 4, -2, 1, 32, BI_RGB } };
+	DWORD* pBits = NULL;
+	HBITMAP hBitmap = ::CreateDIBSection(NULL, &bmi, DIB_RGB_COLORS, (void**) &pBits, NULL, 0);
+	memcpy(pBits, pixels, sizeof(pixels));
+	::GdiFlush();
+
+	for (int nSize = 1; nSize <= 7; ++nSize)
+	{
+		HBITMAP hScaled = ScaleIcons(hBitmap, 2, 2, nSize, nSize, crMask);
+		DIBSECTION dib;
+		CHECK(::GetObject(hScaled, sizeof(dib), &dib) == sizeof(dib));
+		CHECK(dib.dsBm.bmWidth == 2*nSize && abs(dib.dsBm.bmHeight) == nSize && dib.dsBm.bmBitsPixel == 32);
+		const DWORD* p = (const DWORD*) dib.dsBm.bmBits;
+
+		// Colors of the icons do not mix with each other or with the mask
+		bool bColors = true;
+		int nAlpha = 0;
+		for (int y = 0; y < nSize; ++y)
+		{
+			for (int x = 0; x < 2*nSize; ++x)
+			{
+				DWORD dwPixel = p[2*nSize*y + x];
+				if (x < nSize)
+					nAlpha += dwPixel >> 24;
+				if (x >= nSize ? dwPixel != (0xFF000000 | blue) : (dwPixel >> 24) != 0 && (dwPixel & 0xFFFFFF) != red)
+					bColors = false;
+			}
+		}
+		CHECK(bColors);
+		// One quarter of the first icon is transparent at every size
+		CHECK(abs(nAlpha - 255*nSize*nSize*3/4) <= nSize*nSize);
+		if (nSize >= 2)
+			CHECK((p[0] >> 24) == 0 && (p[2*nSize*nSize - 2*nSize] >> 24) == 255);
+		::DeleteObject(hScaled);
+	}
+
+	// Own transparency of the bitmap is used instead of the mask
+	pBits[0] = 0xFF000000 | mask;
+	pBits[1] = 0x80000000 | red;
+	::GdiFlush();
+	HBITMAP hScaled = ScaleIcons(hBitmap, 4, 2, 8, 4, crMask);
+	DIBSECTION dib;
+	CHECK(::GetObject(hScaled, sizeof(dib), &dib) == sizeof(dib));
+	const DWORD* p = (const DWORD*) dib.dsBm.bmBits;
+	CHECK(p[0] == (0xFF000000 | mask) && p[2] == (0x80000000 | red) && p[4] == 0);
+	::DeleteObject(hScaled);
+
+	// Wrong sizes
+	CHECK(ScaleIcons(NULL, 2, 2, 4, 4, crMask) == NULL && ScaleIcons(hBitmap, 0, 2, 4, 4, crMask) == NULL);
+	CHECK(ScaleIcons(hBitmap, 5, 2, 4, 4, crMask) == NULL && ScaleIcons(hBitmap, 2, 3, 4, 4, crMask) == NULL);
+	CHECK(ScaleIcons(hBitmap, 2, 2, 0, 4, crMask) == NULL);
+	::DeleteObject(hBitmap);
+}
+
+static AreaChange MakeLink(const char* pszURL, const char* pszComment, const GRect& rect)
+{
+	AreaChange change(AreaChange::All);
+	change.strURL = pszURL;
+	change.strComment = pszComment;
+	change.rect = rect;
+	return change;
+}
+
+static void TestLinkItems()
+{
+	// Everything is kept, also what is not known to the program
+	string text = "(metadata (Author \"A (b) \\\"c\\\"\")) (unknown 1 2 (x \")\"))\n"
+			"(maparea \"#3\" \"First\" (rect 10 20 30 40) (xor) (strange \"a\\\\\") )"
+			"(maparea (url \"http://a.b/\" \"_blank\") \"\\320\\257\\nx\" (rect 1 2 3 4) (border #ff0000) (border_avis) (hilite #00FF00))\n"
+			"(maparea \"\" \"poly\" (poly 1 1 100 1 100 100) (none)) (maparea \"\" \"note\" (text 5 6 70 80) (backclr #FFFFFF) (textclr #000000) (pushpin))"
+			"(maparea \"\" \"bad\" (rect 1 2)) (background #FFFFFF)  \n";
+	AnnoItems items;
+	CHECK(ParseAnnotations(text, items) && items.size() == 8);
+	string joined = JoinAnnotations(items);
+	CHECK(joined.find("(unknown 1 2 (x \")\"))") != string::npos && joined.find("(maparea \"\" \"bad\" (rect 1 2))") != string::npos);
+	CHECK(GetMapArea(items[0]) == NULL && GetMapArea(items[6]) == NULL && GetMapArea(items[2])->url == GUTF8String("#3"));
+	CHECK(FindMapArea(items, GetMapArea(items[3])) == 3 && FindMapArea(items, NULL) == -1);
+	items.push_back(items[3]);
+	CHECK(FindMapArea(items, GetMapArea(items[3])) == 8);
+	items.pop_back();
+
+	// The target window, the unknown attribute and other areas stay
+	AreaChange change = MakeLink("http://c.d/?a=\"\\", "One\ntwo \xD0\xAF", GRect(5, 6, 7, 8));
+	change.nBorderType = GMapArea::SHADOW_EIN_BORDER;
+	change.nBorderWidth = 5;
+	AnnoItems changed = items;
+	CHECK(ChangeMapArea(changed[3], change));
+	GP<GMapArea> pArea = GetMapArea(changed[3]);
+	CHECK(pArea->url == change.strURL && pArea->comment == change.strComment && pArea->target == GUTF8String("_blank"));
+	CHECK(pArea->get_bound_rect() == change.rect && pArea->border_type == GMapArea::SHADOW_EIN_BORDER && pArea->border_width == 5);
+	CHECK(!pArea->border_always_visible && pArea->hilite_color == 0xFFFFFFFF && changed[3].find("border_avis") == string::npos);
+	CHECK(ChangeMapArea(changed[2], change) && changed[2].find("(strange \"a\\\\\")") != string::npos);
+	CHECK(changed[2].find("(xor)") == string::npos && changed[2].find("(shadow_ein 5)") != string::npos);
+
+	// The same values do not touch the text
+	string old = changed[3];
+	CHECK(ChangeMapArea(changed[3], change) && changed[3] == old);
+	change = AreaChange(AreaChange::Border | AreaChange::BorderVisible);
+	change.nBorderType = GMapArea::SOLID_BORDER;
+	change.dwBorderColor = 0xFF0000;
+	change.bBorderVisible = true;
+	CHECK(ChangeMapArea(items[3], change) && items[3].find("#ff0000") != string::npos);
+
+	// Fields without a meaning for a shape
+	change = AreaChange(AreaChange::Look | AreaChange::Rect);
+	change.rect = GRect(1, 1, 5, 5);
+	change.bFill = true;
+	change.dwFillColor = 0x123456;
+	change.nOpacity = 30;
+	change.nBorderType = GMapArea::SHADOW_IN_BORDER;
+	old = changed[4];
+	CHECK(ChangeMapArea(changed[4], change) && changed[4] == old);
+	CHECK(ChangeMapArea(changed[5], change) && changed[5].find("(backclr #123456)") != string::npos && changed[5].find("hilite") == string::npos);
+	CHECK(changed[5].find("(opacity 30)") != string::npos && changed[5].find("(textclr #000000) (pushpin)") != string::npos);
+	CHECK(changed[5].find("(text 1 1 5 5)") != string::npos && changed[5].find("shadow") == string::npos);
+
+	// Not possible
+	old = changed[2];
+	change.nBorderWidth = 2;
+	CHECK(!ChangeMapArea(changed[2], change) && changed[2] == old);
+	change.nBorderWidth = 3;
+	change.rect = GRect(1, 1, 0, 5);
+	CHECK(!ChangeMapArea(changed[2], change) && !ChangeMapArea(changed[0], change) && !ChangeMapArea(changed[6], change) && changed[2] == old);
+	CHECK(CreateMapArea(change).empty());
+
+	// Links and notes are different groups
+	change = AreaChange(AreaChange::Look);
+	change.nBorderType = GMapArea::SOLID_BORDER;
+	change.dwBorderColor = 0x0000FF;
+	changed = items;
+	CHECK(ChangeSimilarAreas(changed, GetMapArea(items[2]), change) == 2 && changed[4] == items[4] && changed[5] == items[5]);
+	CHECK(ChangeSimilarAreas(changed, GetMapArea(items[2]), change) == 0);
+	CHECK(ChangeSimilarAreas(changed, GetMapArea(items[4]), change) == 1 && changed[5] == items[5]);
+	CHECK(GetMapArea(changed[2])->border_color == 0x0000FF && GetMapArea(changed[2])->url == GUTF8String("#3"));
+
+	// New areas
+	string item = CreateMapArea(MakeLink("#5", "", GRect(100, 200, 30, 40)));
+	pArea = GetMapArea(item);
+	CHECK(pArea != NULL && pArea->url == GUTF8String("#5") && pArea->get_bound_rect() == GRect(100, 200, 30, 40));
+
+	// Old programs do not double the backslash and write line ends as they are
+	AnnoItems oldStyle;
+	CHECK(ParseAnnotations(string("(maparea \"c:\\dir\\new\" \"a \\\"b\\\"\nc\" (rect 1 2 3 4) (xor))(mode color)\0garbage((", 78), oldStyle) && oldStyle.size() == 2);
+	pArea = GetMapArea(oldStyle[0]);
+	CHECK(pArea->url == GUTF8String("c:\\dir\\new") && pArea->comment == GUTF8String("a \"b\"\nc"));
+
+	// Damaged text must not be changed
+	const char* bad[] = { "(maparea \"\" \"\" (rect 1 2 3 4)", "(a))(b)", "(a \"b)", ")", "( a)", "(1 2)", "(\"a\" 2)" };
+	for (int i = 0; i < sizeof(bad)/sizeof(bad[0]); ++i)
+	{
+		AnnoItems none;
+		CHECK(!ParseAnnotations(bad[i], none) && none.empty());
+	}
+	AnnoItems none;
+	CHECK(ParseAnnotations("", none) && ParseAnnotations(" \n", none) && none.empty() && JoinAnnotations(none).empty());
+
+	// Random texts: never a crash, and the same meaning if they are accepted
+	srand(12345);
+	const char alphabet[] = "()\"\\ \n#1a-";
+	const char* words[] = { "(maparea ", "\"#1\" ", "\"\" ", "(rect 1 2 3 4) ", "(xor) ", "(border #0000FF) ", ")", "(mode bw)", "(url \"a\" \"b\") ", "(hilite #FF00FF) " };
+	int nAccepted = 0;
+	for (int i = 0; i < 20000; ++i)
+	{
+		string random;
+		for (int j = rand() % 12; j >= 0; --j)
+			random += (rand() % 5 == 0 ? string(1, alphabet[rand() % (sizeof(alphabet) - 1)]) : string(words[rand() % (sizeof(words)/sizeof(words[0]))]));
+		AnnoItems result;
+		if (ParseAnnotations(random, result))
+		{
+			++nAccepted;
+			AnnoItems again;
+			if (!ParseAnnotations(JoinAnnotations(result), again) || again.size() != result.size())
+				CHECK(false);
+		}
+	}
+	CHECK(nAccepted > 500);
+
+	// Words of a line
+	vector<GRect> rects;
+	rects.push_back(GRect(10, 100, 20, 10));
+	rects.push_back(GRect(35, 98, 20, 14));
+	rects.push_back(GRect(10, 80, 50, 10));
+	rects.push_back(GRect(500, 80, 50, 10));
+	rects.push_back(GRect(0, 0, 0, 0));
+	JoinLineRects(rects);
+	CHECK(rects.size() == 3 && rects[0].xmin == 10 && rects[0].xmax == 55 && rects[0].ymin == 98 && rects[0].ymax == 112);
+}
+
+// Everything that is shown is found in the text of the page, except for shared
+// annotations, and writing the same items again changes nothing
+static void TestLinkDocuments()
+{
+	const TCHAR* files[] = { _T("synthetic"), _T("lizard2002"), _T("lizard2007"), _T("djvu2spec") };
+	int nAreas = 0, nShared = 0;
+	for (int i = 0; i < sizeof(files)/sizeof(files[0]); ++i)
+	{
+		CString strFile = CString(_T("data\\")) + files[i] + _T(".djvu"), strCopy = TempFile("", 0);
+		DocumentEdits edits;
+		vector<string> shown;
+		DjVuSource* p = DjVuSource::FromFile(strFile);
+		CHECK(p != NULL);
+		for (int nPage = 0; nPage < p->GetPageCount(); ++nPage)
+		{
+			AnnoItems items;
+			CHECK(p->GetAnnoItems(nPage, items));
+			PageInfo info = p->GetPageInfo(nPage, false, true);
+			ostringstream out;
+			int nFound = 0;
+			for (list<Annotation>::iterator it = info.anno.begin(); it != info.anno.end(); ++it)
+			{
+				nFound += (FindMapArea(items, it->sourceArea) != -1);
+				out << (const char*) it->strURL << '|' << (const char*) it->strComment << '|' << it->nBorderType << '|' << it->rects.size() << '\n';
+			}
+			int nOwn = 0;
+			for (size_t j = 0; j < items.size(); ++j)
+				nOwn += (GetMapArea(items[j]) != NULL);
+			CHECK(nFound == nOwn);
+			nAreas += nOwn;
+			nShared += static_cast<int>(info.anno.size()) - nFound;
+			shown.push_back(out.str());
+			edits.anno[nPage] = items;
+		}
+		p->Release();
+
+		CHECK(WriteEditedDocument(strFile, strCopy, edits));
+		p = DjVuSource::FromFile(strCopy);
+		CHECK(p != NULL);
+		for (int nPage = 0; nPage < p->GetPageCount(); ++nPage)
+		{
+			PageInfo info = p->GetPageInfo(nPage, false, true);
+			ostringstream out;
+			for (list<Annotation>::iterator it = info.anno.begin(); it != info.anno.end(); ++it)
+				out << (const char*) it->strURL << '|' << (const char*) it->strComment << '|' << it->nBorderType << '|' << it->rects.size() << '\n';
+			CHECK(out.str() == shown[nPage]);
+		}
+		p->Release();
+		DeleteFile(strCopy);
+	}
+	printf("  %d areas of pages, %d shared\n", nAreas, nShared);
+	CHECK(nAreas > 0);
+}
+
+// Annotations which cannot be understood are shown as before, but never changed
+static void TestDamagedLinks()
+{
+	CString strCopy = TempFile("", 0);
+
+	// Add a chunk to the only page of the file
+	string data = SinglePageData(_T("data\\djvu2spec.djvu")), anno = "(maparea \"#1\" \"Shown\" (rect 10 20 300 40) (xor)))(maparea \"#2\" \"\" (rect 1 2 3 4))";
+	CHECK(data.substr(0, 8) == "AT&TFORM" && data.substr(12, 4) == "DJVU");
+	data += string(data.length() % 2, '\0');
+	anno += string(anno.length() % 2, ' ');
+	string chunk = "ANTa";
+	for (int i = 24; i >= 0; i -= 8)
+		chunk += static_cast<char>(anno.length() >> i);
+	data += chunk + anno;
+	for (int i = 0; i < 4; ++i)
+		data[8 + i] = static_cast<char>((data.length() - 12) >> (24 - 8*i));
+	CString strPage = TempFile(data.data(), data.length());
+
+	DjVuSource* p = DjVuSource::FromFile(strPage);
+	CHECK(p != NULL && p->GetPageInfo(0, false, true).anno.size() == 1);
+	AnnoItems items;
+	CHECK(!p->GetAnnoItems(0, items));
+	TextZone root;
+	TextPath path;
+	CHECK(p->GetTextZones(0, root));
+	GP<DjVuTXT> pText = BuildText(root);
+	CHECK(FindTextPath(pText->page_zone, pText->textUTF8.length()/2, path) && SetTextZone(root, path, "Correction"));
+	p->SetTextZones(0, root);
+	CHECK(p->SaveAs(strCopy) && ReadBinary(strCopy).find(anno) != string::npos);
+	p->Release();
+	DeleteFile(strPage);
+	DeleteFile(strCopy);
+}
+
+static void TestLinkEditing()
+{
+	CString strFile = TempFile("", 0), strBackup = strFile + _T(".bak"), strOther = TempFile("", 0);
+	CHECK(CopyFile(_T("data\\djvu2spec.djvu"), strFile, false));
+	string original = DumpFile(strFile), bytes = ReadBinary(strFile);
+
+	DjVuSource* p = DjVuSource::FromFile(strFile);
+	ChangeCounter counter;
+	p->GetSettings()->AddObserver(&counter);
+
+	// New links on two pages in one step
+	map<int, AnnoItems> changes, before;
+	GRect rect(300, 400, 500, 60);
+	for (int nPage = 2; nPage <= 5; nPage += 3)
+	{
+		AnnoItems items;
+		CHECK(p->GetAnnoItems(nPage, items));
+		before[nPage] = items;
+		items.push_back(CreateMapArea(MakeLink("http://example.com/new", "Added", rect)));
+		changes[nPage] = items;
+	}
+	size_t nOld = p->GetPageInfo(2, false, true).anno.size();
+	p->SetAnnoItems(map<int, AnnoItems>());
+	CHECK(!p->IsModified() && !p->CanUndo());
+	p->SetAnnoItems(changes);
+	CHECK(p->IsModified() && counter.nAnno == 2 && ReadBinary(strFile) == bytes);
+	PageInfo info = p->GetPageInfo(2, false, true);
+	CHECK(info.anno.size() == nOld + 1 && info.anno.back().strURL == GUTF8String("http://example.com/new") && info.anno.back().rects[0] == rect);
+	// Also after the image is decoded
+	CHECK(p->GetPage(2) != NULL && p->GetPageInfo(2, false, true).anno.size() == nOld + 1);
+
+	p->Undo();
+	CHECK(!p->IsModified() && counter.nAnno == 4 && p->GetPageInfo(2, false, true).anno.size() == nOld);
+
+	// Copies and pages have the change
+	p->SetAnnoItems(changes);
+	CHECK(p->SaveAs(strOther) && DumpFile(strOther).find("http://example.com/new") != string::npos);
+	set<int> pages;
+	pages.insert(5);
+	CHECK(p->SavePagesAs(strOther, pages) && DumpFile(strOther).find("http://example.com/new") != string::npos);
+
+	// Text and links of one page, saved together
+	TextZone root;
+	TextPath path;
+	CHECK(p->GetTextZones(2, root));
+	GP<DjVuTXT> pText = BuildText(root);
+	CHECK(FindTextPath(pText->page_zone, pText->textUTF8.length()/2, path) && SetTextZone(root, path, "Correction"));
+	p->SetTextZones(2, root);
+	CHECK(p->SaveChanges() && !p->IsModified() && PathFileExists(strBackup) && ReadBinary(strBackup) == bytes);
+	p->Release();
+
+	p = DjVuSource::FromFile(strFile);
+	info = p->GetPageInfo(2, true, true);
+	CHECK(info.anno.size() == nOld + 1 && info.anno.back().strComment == GUTF8String("Added") && info.pText->textUTF8.search("Correction") >= 0);
+
+	// Delete all annotations of the page: they do not come back from the image
+	changes.clear();
+	changes[2] = AnnoItems();
+	p->SetAnnoItems(changes);
+	CHECK(p->GetPageInfo(2, false, true).anno.empty() && p->GetPage(2) != NULL && p->GetPageInfo(2, false, true).anno.empty());
+
+	// Undo after saving writes the old state again
+	CHECK(p->SaveChanges());
+	p->Undo();
+	CHECK(p->IsModified() && p->GetPageInfo(2, false, true).anno.size() == nOld + 1 && p->SaveChanges());
+	p->Release();
+	p = DjVuSource::FromFile(strFile);
+	CHECK(p->GetPageInfo(2, false, true).anno.size() == nOld + 1);
+
+	// Back to the original: only the text of page 2 is different
+	p->SetAnnoItems(before);
+	CHECK(p->SaveChanges());
+	p->Release();
+	CHECK(DumpFile(strFile).find("example.com/new") == string::npos);
+	DeleteFile(strBackup);
+
+	// A single page with each of the four rotations
+	string data = SinglePageData(_T("data\\djvu2spec.djvu"));
+	size_t nInfo = data.find("INFO");
+	CHECK(nInfo != string::npos);
+	const char flags[] = { 1, 6, 2, 5 };
+	for (int i = 0; i < 4; ++i)
+	{
+		data[nInfo + 8 + 9] = flags[i];
+		CString strRotated = TempFile(data.data(), data.length());
+		p = DjVuSource::FromFile(strRotated);
+		CSize szPage = p->GetPageInfo(0).szPage;
+		CHECK(szPage.cx > 1000 && (szPage.cx > szPage.cy) == (i % 2 == 1));
+		for (int nCrop = 0; nCrop < 2; ++nCrop)
+		{
+			AnnoItems items;
+			CHECK(p->GetAnnoItems(0, items));
+			// The place on the page as it is seen
+			GRect shown(100, 200, 300, 40);
+			items.push_back(CreateMapArea(MakeLink("#1", "", p->GetStoredRect(0, shown))));
+			changes.clear();
+			changes[0] = items;
+			p->SetAnnoItems(changes);
+			GRect result = p->GetPageInfo(0, false, true).anno.back().rects[0];
+			if (result != shown)
+				printf("  rotation %d: %d %d %d %d\n", i, result.xmin, result.ymin, result.xmax, result.ymax);
+			CHECK(result == shown);
+			p->Undo();
+			if (nCrop == 0)
+			{
+				CRect rcCrop(30, 40, 50, 60);
+				p->SetCropRect(0, 0, rcCrop);
+				p->SetPageUndecoded(0);
+				g_app.bCrop = true;
+			}
+		}
+		g_app.bCrop = false;
+		p->Release();
+		DeleteFile(strRotated);
+	}
+
+	DeleteFile(strFile);
+	DeleteFile(strOther);
+}
+
+static void TestDarkPages()
+{
+	CAppSettings app;
+	CDisplaySettings display;
+	CHECK(!app.bDarkMode && app.bDarkPages);
+
+	ToggleDarkMode(app, display);
+	CHECK(app.bDarkMode && display.IsInverted());
+
+	// White pages are remembered
+	ToggleDarkPages(app, display);
+	CHECK(app.bDarkMode && !display.IsInverted());
+	ToggleDarkMode(app, display);
+	CHECK(!app.bDarkMode && !display.IsInverted());
+	ToggleDarkMode(app, display);
+	CHECK(app.bDarkMode && !display.IsInverted());
+
+	// Dark pages without dark mode do not change that choice
+	ToggleDarkMode(app, display);
+	ToggleDarkPages(app, display);
+	CHECK(!app.bDarkMode && display.IsInverted() && !app.bDarkPages);
+	ToggleDarkMode(app, display);
+	CHECK(!display.IsInverted());
+
+	// Warm paper has priority, so it is switched off
+	display.bWarmPaper = true;
+	ToggleDarkPages(app, display);
+	CHECK(display.IsInverted() && !display.bWarmPaper && app.bDarkPages);
+}
+
+// The same text file packed with dynamic and with fixed codes, in folder/WinDjView.exe
+static const char* s_pszZipDynamic =
+	"504b03041400000000000000215ce70d3574050000000500000009000000524541444d452e6d6441626f7574504b030414000000080000"
+	"00215c0f95e29faf0000008706000014000000666f6c6465722f57696e446a566965772e6578659dd3b911c2301404d09c2a540292adc3"
+	"3db80902730460c6a8ff6128402f20def9abbdb43e5e5b3887fd1afa7d0b7dfbf4f03ef6db71799ed61f14c7d03c861610963196f2189b"
+	"7037e3bd02990dee26c804e55cc7584de08412a82cb85b9426ec55cd01ef65702e6a4f43d2fef41e3833fc35448d38135a6fe0cc909910"
+	"75d3e0356a7888b86ba8afa85a789fe02faa07b48e453458af88b3ea4ebf48d89f5ae441de11999256436a568b182ce90b504b01021400"
+	"1400000000000000215ce70d35740500000005000000090000000000000000000000800100000000524541444d452e6d64504b01021400"
+	"1400000008000000215c0f95e29faf0000008706000014000000000000000000000080012c000000666f6c6465722f57696e446a566965"
+	"772e657865504b05060000000002000200790000000d0100000000";
+static const char* s_pszZipFixed =
+	"504b03041400000008000000215c0f95e29fd00000008706000014000000666f6c6465722f57696e446a566965772e657865f3c9cc4b55"
+	"3050c84f5328c9485528492d2e512828ca4f2f4acce5f2014919e29632c12d6589c74033dc7246a6b8e58cf1e833c1639f191e675ae0f1"
+	"9d311e67e231d2c41cb79cb9111e33f1b8048f2bcdf0e8b3c4179a78bc678e2f39e0b1cf148f9996f8620f5f42c297fef0d987c74c533c"
+	"feb3c013d47882d3084fac5be031d3148f338df004b505be048f2f51e3f183211e7d1678a2cf0c5fd4e2f1bb311eff19e28b073cb18e27"
+	"4558e0f1ba399ee034c7a7cf984c3932dd82cf0ff8fc6e465e48e38b217c318b2f45e0484900504b010214001400000008000000215c0f"
+	"95e29fd000000087060000140000000000000000000000800100000000666f6c6465722f57696e446a566965772e657865504b05060000"
+	"00000100010042000000020100000000";
+
+static string FromHex(const char* pszHex)
+{
+	string result;
+	for (; pszHex[0] != 0; pszHex += 2)
+	{
+		int n = 0;
+		sscanf(pszHex, "%2x", &n);
+		result += static_cast<char>(n);
+	}
+	return result;
+}
+
+static void TestUpdates()
+{
+	CHECK(GetSHA256("") == _T("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
+	CHECK(GetSHA256("abc") == _T("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+
+	// Address of the last release
+	CString strTag;
+	CHECK(GetReleaseTag(_T("https://github.com/sergiokapone/WinDjView/releases/tag/v4.3"), strTag) && strTag == _T("v4.3"));
+	CHECK(!GetReleaseTag(_T("https://github.com/sergiokapone/WinDjView/releases/latest"), strTag));
+	CHECK(!GetReleaseTag(_T("https://github.com/sergiokapone/WinDjView/releases/tag/"), strTag));
+	CHECK(!GetReleaseTag(_T("https://github.com/sergiokapone/WinDjView/releases/tag/v4/../x"), strTag));
+	CHECK(!GetReleaseTag(_T("https://github.com/sergiokapone/WinDjView/releases/tag/beta"), strTag));
+	CHECK(!GetReleaseTag(_T("https://github.com/login"), strTag) && strTag == _T("v4.3"));
+
+	// List of checksums as it is in the releases
+	ReleaseInfo release;
+	release.strTag = _T("v4.2.1");
+	const string strSums =
+		"c6d77b36cb3bafd3938b0eb69e951befb0c624d2e04f6aece067050f27018940  WinDjView-Extended-4.2.1-x64.zip\r\n"
+		"358691FAD24DF9321D78D8BA51E1EAF3F01360D8CAF2A3D3577CC4C2FA2D6691 *WinDjView-Extended-4.2.1-x86.zip\n";
+	CHECK(FindReleaseArchive(strSums, true, release) && release.strFile == _T("WinDjView-Extended-4.2.1-x64.zip")
+			&& release.strHash.Left(8) == _T("c6d77b36"));
+	CHECK(FindReleaseArchive(strSums, false, release) && release.strFile == _T("WinDjView-Extended-4.2.1-x86.zip")
+			&& release.strHash.Left(8) == _T("358691fa") && release.strHash.GetLength() == 64);
+	CHECK(release.GetVersion() == _T("4.2.1"));
+	ReleaseInfo other;
+	CHECK(!FindReleaseArchive("", true, other) && !FindReleaseArchive(strSums.substr(0, 90), true, other));
+	CHECK(!FindReleaseArchive("<html>Not found</html>", true, other) && !FindReleaseArchive(strSums.substr(5), true, other));
+	string strBad = strSums;
+	strBad.replace(strBad.find("WinDjView"), 9, "../../Win");
+	CHECK(!FindReleaseArchive(strBad, true, other) && other.strFile.IsEmpty());
+
+	// The settings
+	other.Load(release.Save());
+	CHECK(other.strTag == release.strTag && other.strFile == release.strFile && other.strHash == release.strHash);
+	CHECK(ReleaseInfo().Save().IsEmpty() && ReleaseInfo().GetVersion().IsEmpty());
+	const TCHAR* bad[] = { _T(""), _T("v4.3"), _T("v4.3|a.zip|123"), _T("|a.zip|"), _T("v4.3|..\\a.zip|") };
+	for (int i = 0; i < 5; ++i)
+	{
+		CString strText = bad[i];
+		if (i > 2)
+			strText += release.strHash;
+		other = release;
+		other.Load(strText);
+		CHECK(other.IsEmpty() && other.strFile.IsEmpty());
+	}
+
+	CHECK(IsUpdateCheckDue(0, 1700000000) && IsUpdateCheckDue(1700000000, 1700086400));
+	CHECK(!IsUpdateCheckDue(1700000000, 1700086399) && !IsUpdateCheckDue(1700000000, 1700000000));
+	CHECK(IsUpdateCheckDue(1800000000, 1700000000));  // The clock was wrong
+
+	CHECK(GetSelfTestCode(_T("4.3")) == GetSelfTestCode(_T("4.3.0.0")) && GetSelfTestCode(_T("4.3")) != GetSelfTestCode(_T("4.2.1")));
+	CHECK(GetSelfTestCode(_T("")) > 1 && GetSelfTestCode(_T("4.3")) > 1);
+}
+
+static void TestZipFiles()
+{
+	string strText;
+	for (int i = 0; i < 60; ++i)
+		strText += "Line " + string(CStringA(FormatString(_T("%d"), i*i % 97))) + " of the test program\n";
+
+	const string zips[] = { FromHex(s_pszZipDynamic), FromHex(s_pszZipFixed) };
+	string strData;
+	for (int i = 0; i < 2; ++i)
+	{
+		CHECK(ReadZipFile(zips[i], "windjview.EXE", strData) && strData == strText);
+		CHECK(!ReadZipFile(zips[i], "other.exe", strData) && strData.empty());
+
+		// Every damaged archive is either refused or gives the same file
+		bool bGood = true;
+		for (size_t j = 0; j < zips[i].size(); ++j)
+		{
+			for (int nBit = 0; nBit < 8; ++nBit)
+			{
+				string strZip = zips[i];
+				strZip[j] ^= 1 << nBit;
+				if (ReadZipFile(strZip, "WinDjView.exe", strData) ? strData != strText : !strData.empty())
+					bGood = false;
+			}
+			if (ReadZipFile(zips[i].substr(0, j), "WinDjView.exe", strData))
+				bGood = false;
+		}
+		CHECK(bGood);
+	}
+	CHECK(!ReadZipFile("", "WinDjView.exe", strData) && !ReadZipFile("PK\x05\x06", "WinDjView.exe", strData));
+}
+
+static void TestInstallProgram()
+{
+	// Libraries with resources of the program have its version
+	CString strVersion;
+	bool b64Bit = true;
+	CHECK(GetProgramVersion(_T("out\\ui_en.dll"), strVersion, b64Bit) && !b64Bit && strVersion.GetLength() >= 7);
+	CHECK(!GetProgramVersion(_T("tests.cpp"), strVersion, b64Bit) && !GetProgramVersion(_T("none.exe"), strVersion, b64Bit));
+
+	string strNew = ReadAll("out\\ui_en.dll");
+	CString strProgram = TempFile("old program", 11);
+	CString strNewPath = GetNewProgramPath(strProgram), strOldPath = strProgram + _T(".old");
+	CopyFile(_T("out\\ui_en.dll"), strNewPath, FALSE);
+	CString strHash;
+	{
+		CFile file(strNewPath, CFile::modeRead | CFile::shareDenyNone);
+		string strData(static_cast<size_t>(file.GetLength()), 0);
+		file.Read(&strData[0], static_cast<UINT>(strData.size()));
+		strHash = GetSHA256(strData);
+	}
+
+	// Another file than the one which was tested
+	CHECK(!InstallProgram(strProgram, GetSHA256("something")) && !InstallProgram(strProgram, _T("")));
+	CHECK(ReadAll(CStringA(strProgram)) == "old program" && PathFileExists(strNewPath));
+
+	CHECK(InstallProgram(strProgram, strHash));
+	CHECK(ReadAll(CStringA(strProgram)) == strNew && ReadAll(CStringA(strOldPath)) == "old program" && !PathFileExists(strNewPath));
+	CHECK(!InstallProgram(strProgram, strHash) && ReadAll(CStringA(strProgram)) == strNew);  // Nothing to install
+
+	// Another copy of the program was first
+	CopyFile(_T("out\\ui_en.dll"), strNewPath, FALSE);
+	CHECK(InstallProgram(strProgram, strHash) && !PathFileExists(strNewPath) && ReadAll(CStringA(strOldPath)) == "old program");
+
+	// The next start
+	CopyFile(_T("out\\ui_en.dll"), strNewPath, FALSE);
+	DeleteOldProgram(strProgram);
+	CHECK(!PathFileExists(strOldPath) && PathFileExists(strNewPath) && ReadAll(CStringA(strProgram)) == strNew);
+	HANDLE hFile = CreateFile(strNewPath, FILE_WRITE_ATTRIBUTES, 0, NULL, OPEN_EXISTING, 0, NULL);
+	SYSTEMTIME st = { 2020, 1, 0, 1 };
+	FILETIME ft;
+	SystemTimeToFileTime(&st, &ft);
+	SetFileTime(hFile, NULL, NULL, &ft);
+	CloseHandle(hFile);
+	DeleteOldProgram(strProgram);
+	CHECK(!PathFileExists(strNewPath) && PathFileExists(strProgram));
+
+	// The old program is the only one which is left: do not delete it
+	MoveFile(strProgram, strOldPath);
+	DeleteOldProgram(strProgram);
+	CHECK(PathFileExists(strOldPath));
+	DeleteFile(strOldPath);
+}
+
 int wmain(int argc, wchar_t** argv)
 {
 	AfxWinInit(::GetModuleHandle(NULL), NULL, ::GetCommandLine(), 0);
@@ -2479,6 +3391,22 @@ int wmain(int argc, wchar_t** argv)
 		{ "Hyphenated word sync", TestHyphenSync },
 		{ "Text layer tab setting", TestTextLayerTabSetting },
 		{ "Toolbar icon sizes", TestToolbarIconSizes },
+		{ "Control characters in settings", TestControlCharacters },
+		{ "Links to programs", TestLinks },
+		{ "Names of exported pages", TestExportName },
+		{ "Settings of a changed file", TestReplacedSettings },
+		{ "Numbers in links", TestNumbersInLinks },
+		{ "Safe writing", TestSafeWriting },
+		{ "Closed files", TestClosedFiles },
+		{ "Dark pages", TestDarkPages },
+		{ "Scaled displays", TestScreenDPI },
+		{ "Text of annotations", TestLinkItems },
+		{ "Links of all documents", TestLinkDocuments },
+		{ "Damaged annotations", TestDamagedLinks },
+		{ "Links in the document", TestLinkEditing },
+		{ "Updates", TestUpdates },
+		{ "Zip files", TestZipFiles },
+		{ "Installation of updates", TestInstallProgram },
 	};
 	// "--part 0 3", "--part 1 3" and "--part 2 3" together run everything
 	bool bPart = (argc > 3 && wcscmp(argv[1], L"--part") == 0 && _wtoi(argv[3]) > 0);

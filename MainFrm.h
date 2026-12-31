@@ -176,16 +176,18 @@ protected:
 	afx_msg void OnUpdateNextPane(CCmdUI* pCmdUI);
 	afx_msg BOOL OnNcActivate(BOOL bActive);
 	afx_msg void OnMouseWheelPage(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnNewVersion();
+	afx_msg void OnUpdateStatusUpdate(CCmdUI* pCmdUI);
 	afx_msg void OnNcDestroy();
 	afx_msg void OnUpdateDisable(CCmdUI* pCmdUI);
 	afx_msg void OnViewCropPages();
 	afx_msg void OnViewDarkMode();
+	afx_msg void OnViewDarkPages();
 	afx_msg void OnViewWarmPaper();
 	afx_msg void OnToolbarIconSize(UINT nID);
 	afx_msg void OnUpdateToolbarIconSize(CCmdUI* pCmdUI);
 	afx_msg void OnUpdateViewWarmPaper(CCmdUI* pCmdUI);
 	afx_msg void OnUpdateViewDarkMode(CCmdUI* pCmdUI);
+	afx_msg void OnUpdateViewDarkPages(CCmdUI* pCmdUI);
 	virtual LRESULT WindowProc(UINT message, WPARAM wParam, LPARAM lParam);
 	afx_msg void OnUpdateViewCropPages(CCmdUI *pCmdUI);
 	DECLARE_MESSAGE_MAP()

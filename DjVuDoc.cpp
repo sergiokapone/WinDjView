@@ -142,6 +142,7 @@ BOOL CDjVuDoc::OnOpenDocument(LPCTSTR lpszPathName)
 	}
 
 	::SHAddToRecentDocs(SHARD_PATH, lpszPathName);
+	theApp.GetClosedFiles().Remove(lpszPathName);
 /*
 	if (m_pSource->IsDictionary() && !m_pSource->GetDictionaryInfo()->bInstalled)
 	{
@@ -305,20 +306,13 @@ void CDjVuDoc::OnFileExportText()
 	CWaitCursor wait;
 
 	strPathName = dlg.GetPathName();
-	CFile file;
-	if (!file.Open(strPathName, CFile::modeCreate | CFile::modeWrite | CFile::shareExclusive))
-	{
-		AfxMessageBox(FormatString(IDS_CANNOT_WRITE_TO_FILE, strPathName), MB_OK | MB_ICONEXCLAMATION);
-		return;
-	}
-
 	wstring wtext;
 	GetDjVuView()->GetNormalizedText(wtext);
 	string text;
-	MakeANSIString(wtext, text);
+	MakeUTF8File(wtext, text);
 
-	file.Write(text.c_str(), (UINT)text.length());
-	file.Close();
+	if (!WriteFileSafely(strPathName, text.data(), text.length()))
+		AfxMessageBox(FormatString(IDS_CANNOT_WRITE_TO_FILE, strPathName), MB_OK | MB_ICONEXCLAMATION);
 }
 
 void CDjVuDoc::OnUpdateFileExportText(CCmdUI* pCmdUI)
@@ -422,6 +416,9 @@ void CDjVuDoc::OnFileClose()
 
 void CDjVuDoc::OnCloseDocument()
 {
+	if (m_pSource != NULL)
+		theApp.GetClosedFiles().Add(m_pSource->GetFileName());
+
 	BOOL bAutoDelete = m_bAutoDelete;
 	m_bAutoDelete = false;  // don't destroy document while closing views
 
@@ -491,19 +488,8 @@ void CDjVuDoc::OnFileExportBookmarks()
 	GUTF8String strXML = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 			+ m_pSource->GetSettings()->GetXML(true);
 
-	// Convert line endings.
-	stringstream out;
-	out << (const char*)strXML;
-
-	CFile file;
-	if (!file.Open(strPathName, CFile::modeCreate | CFile::modeWrite | CFile::shareExclusive))
-	{
+	if (!WriteFileSafely(strPathName, (const char*) strXML, strXML.length()))
 		AfxMessageBox(FormatString(IDS_CANNOT_WRITE_TO_FILE, strPathName), MB_OK | MB_ICONEXCLAMATION);
-		return;
-	}
-
-	file.Write(out.str().c_str(), strXML.length());
-	file.Close();
 }
 
 void CDjVuDoc::OnUpdateFileExportBookmarks(CCmdUI* pCmdUI)
@@ -584,19 +570,8 @@ void CDjVuDoc::OnFileSaveSession()
 	}
 	GUTF8String strXML = MakeSessionXML(files);
 
-	// Convert line endings.
-	stringstream out;
-	out << (const char*)strXML;
-
-	CFile file;
-	if (!file.Open(strPathName, CFile::modeCreate | CFile::modeWrite | CFile::shareExclusive))
-	{
+	if (!WriteFileSafely(strPathName, (const char*) strXML, strXML.length()))
 		AfxMessageBox(FormatString(IDS_CANNOT_WRITE_TO_FILE, strPathName), MB_OK | MB_ICONEXCLAMATION);
-		return;
-	}
-
-	file.Write(out.str().c_str(), strXML.length());
-	file.Close();
 }
 
 void CDjVuDoc::OnFileDelete()
@@ -608,6 +583,8 @@ void CDjVuDoc::OnFileDelete()
 		OnFileClose();
 		if (!MoveToTrash(csFileName))
 			AfxMessageBox(FormatString(IDS_FILE_DELETE_FAILED, csFileName), MB_ICONEXCLAMATION | MB_OK);
+		else
+			theApp.GetClosedFiles().Remove(csFileName);
 	}
 }
 

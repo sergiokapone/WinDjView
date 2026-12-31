@@ -52,6 +52,7 @@ const TCHAR* s_pszPosX = _T("x");
 const TCHAR* s_pszPosY = _T("y");
 const TCHAR* s_pszWidth = _T("width");
 const TCHAR* s_pszHeight = _T("height");
+const TCHAR* s_pszScreenDPI = _T("screen-dpi");
 const TCHAR* s_pszMaximized = _T("maximized");
 const TCHAR* s_pszChildMaximized = _T("child-maximized");
 const TCHAR* s_pszToolbar = _T("toobar");
@@ -94,6 +95,7 @@ const TCHAR* s_pszFullscreenContinuousScroll = _T("fullscreen-continuous");
 const TCHAR* s_pszInvertWheelZoom = _T("invert-wheel-zoom");
 const TCHAR* s_pszCloseOnEsc = _T("close-on-esc");
 const TCHAR* s_pszDarkMode = _T("dark-mode");
+const TCHAR* s_pszDarkPages = _T("dark-pages");
 const TCHAR* s_pszWarmPaper = _T("warm-paper");
 const TCHAR* s_pszWarmPaperLevel = _T("warm-paper-level");
 const TCHAR* s_pszWrapLongBookmarks = _T("wrap-long-bookmarks");
@@ -115,7 +117,10 @@ const TCHAR* s_pszCurrentLang = _T("cur-lang");
 const TCHAR* s_pszCurrentDict = _T("cur-dict");
 const TCHAR* s_pszDictLocation = _T("dict-location");
 const TCHAR* s_pszDictChoice = _T("dict-choice");
-//const TCHAR* s_pszCheckUpdates = _T("check-updates");
+const TCHAR* s_pszCheckUpdates = _T("check-updates");
+const TCHAR* s_pszAutoUpdate = _T("auto-update");
+const TCHAR* s_pszNewRelease = _T("new-release");
+const TCHAR* s_pszSkippedRelease = _T("skipped-release");
 const TCHAR* s_pszLastUpdateLow = _T("last-update-l");
 const TCHAR* s_pszLastUpdateHigh = _T("last-update-h");
 
@@ -173,8 +178,18 @@ BEGIN_MESSAGE_MAP(CDjViewApp, CWinApp)
 	ON_COMMAND(ID_FILE_OPEN_SESSION, OnFileOpenSession)
 	ON_COMMAND(ID_FILE_OPEN_LAST_SESSION, OnFileOpenLastSession)
 	ON_UPDATE_COMMAND_UI(ID_FILE_OPEN_LAST_SESSION, OnUpdateFileOpenLastSession)
+	ON_COMMAND(ID_FILE_REOPEN_CLOSED, OnFileReopenClosed)
+	ON_UPDATE_COMMAND_UI(ID_FILE_REOPEN_CLOSED, OnUpdateFileReopenClosed)
 	ON_COMMAND(ID_FILE_SETTINGS, OnFileSettings)
 	ON_COMMAND(ID_CHECK_FOR_UPDATE, OnCheckForUpdate)
+	ON_COMMAND(ID_UPDATE_INSTALL, OnUpdateInstall)
+	ON_UPDATE_COMMAND_UI(ID_UPDATE_INSTALL, OnUpdateUpdateInstall)
+	ON_COMMAND(ID_UPDATE_SKIP, OnUpdateSkip)
+	ON_UPDATE_COMMAND_UI(ID_UPDATE_SKIP, OnUpdateUpdateSkip)
+	ON_COMMAND(ID_UPDATE_DAILY, OnUpdateDaily)
+	ON_UPDATE_COMMAND_UI(ID_UPDATE_DAILY, OnUpdateUpdateDaily)
+	ON_COMMAND(ID_UPDATE_AUTO, OnUpdateAuto)
+	ON_UPDATE_COMMAND_UI(ID_UPDATE_AUTO, OnUpdateUpdateAuto)
 	ON_COMMAND_EX_RANGE(ID_FILE_MRU_FILE1, ID_FILE_MRU_FILE16, OnOpenRecentFile)
 	ON_COMMAND_RANGE(ID_LANGUAGE_FIRST + 1, ID_LANGUAGE_LAST, OnSetLanguage)
 	ON_UPDATE_COMMAND_UI(ID_LANGUAGE_FIRST, OnUpdateLanguageList)
@@ -188,7 +203,7 @@ CDjViewApp::CDjViewApp()
 	: m_bInitialized(false), m_bTopLevelDocs(false), m_pDjVuTemplate(NULL), m_pFindDlg(NULL),
 	  m_nThreadCount(0), m_hHook(NULL), m_pPendingSource(NULL), m_bShiftPressed(false),
 	  m_bControlPressed(false), m_nLangIndex(-1), m_nTimerID(0),
-	  m_bOnlyRegisterTypes(false), m_nExitCode(0), m_hUpdateThread(NULL)
+	  m_bOnlyRegisterTypes(false), m_nExitCode(0), m_bRestart(false)
 {
 	DjVuSource::SetApplication(this);
 }
@@ -199,6 +214,8 @@ CDjViewApp::CDjViewApp()
 CDjViewApp theApp;
 
 // CDjViewApp initialization
+
+static CString GetRestartSessionPath();
 
 BOOL CDjViewApp::InitInstance()
 {
@@ -253,6 +270,13 @@ BOOL CDjViewApp::InitInstance()
 					m_nExitCode = 1;
 				return false;
 			}
+			if (_tcsicmp(pszParam, _T("SelfTest")) == 0)
+			{
+				// A downloaded update shows that it can run here, see UpdateJob
+				m_bOnlyRegisterTypes = true;
+				m_nExitCode = GetSelfTestCode(LoadString(IDS_CURRENT_VERSION));
+				return false;
+			}
 		}
 	}
 
@@ -292,15 +316,9 @@ BOOL CDjViewApp::InitInstance()
 		}
 	}
 
-	//__int64 cur_time = time(NULL);
-	//if (m_appSettings.bCheckUpdates
-	//		&& cur_time - m_appSettings.nLastUpdateTime > 60*60*24*7)  // one week
-	//{
-	//	UINT nThreadId;
-	//	m_hUpdateThread = (HANDLE)_beginthreadex(NULL, 0, CheckUpdateThreadProc, NULL, 0, &nThreadId);
-	//	ThreadStarted();
-	//}
+	m_updater.Start();
 
+	if (m_appSettings.strVersion != CURRENT_VERSION)
 	if (m_appSettings.strVersion != CURRENT_VERSION)
 		OnAppAbout();
 
@@ -402,6 +420,8 @@ CMainFrame* CDjViewApp::CreateMainFrame(bool bAppStartup, int nCmdShow)
 		if (cmdInfo.m_strFileName.GetLength() - nPos == 8 && cmdInfo.m_strFileName.Right(8) == _T(".session"))
 		{
 			theApp.OpenSession(cmdInfo.m_strFileName);
+			if (AfxComparePath(cmdInfo.m_strFileName, GetRestartSessionPath()))
+				::DeleteFile(cmdInfo.m_strFileName);
 		}
 		
 		// Dispatch commands specified on the command line.  Will return false if
@@ -703,6 +723,16 @@ void CDjViewApp::LoadSettings()
 	m_appSettings.bNavPaneCollapsed = !!GetProfileInt(s_pszDisplaySection, s_pszNavCollapsed, m_appSettings.bNavPaneCollapsed);
 	m_appSettings.nNavPaneWidth = GetProfileInt(s_pszDisplaySection, s_pszNavWidth, m_appSettings.nNavPaneWidth);
 
+	// Sizes were saved for the scale of the display at that time. Versions before
+	// 4.2.2 did not know about it and always counted unscaled pixels.
+	int nSavedDPI = GetProfileInt(s_pszDisplaySection, s_pszScreenDPI, c_nDefaultDPI);
+	if (nSavedDPI < c_nDefaultDPI || nSavedDPI > 10*c_nDefaultDPI)
+		nSavedDPI = c_nDefaultDPI;
+	int* pSizes[] = { &m_appSettings.nWindowPosX, &m_appSettings.nWindowPosY,
+			&m_appSettings.nWindowWidth, &m_appSettings.nWindowHeight, &m_appSettings.nNavPaneWidth };
+	for (int i = 0; i < sizeof(pSizes) / sizeof(pSizes[0]); ++i)
+		*pSizes[i] = ConvertPixels(*pSizes[i], nSavedDPI, GetScreenDPI());
+
 	m_appSettings.bNoRegistry = !!GetProfileInt(s_pszGlobalSection, s_pszNoRegistry, m_appSettings.bNoRegistry);
 	m_appSettings.bWarnNotDefaultViewer = !!GetProfileInt(s_pszGlobalSection, s_pszWarnNotDefaultViewer, m_appSettings.bWarnNotDefaultViewer);
 	m_appSettings.bTopLevelDocs = !!GetProfileInt(s_pszGlobalSection, s_pszTopLevelDocs, m_appSettings.bTopLevelDocs);
@@ -740,7 +770,10 @@ void CDjViewApp::LoadSettings()
 	m_appSettings.strDictLocation = GetProfileString(s_pszGlobalSection, s_pszDictLocation, m_appSettings.strDictLocation);
 	m_appSettings.nDictChoice = GetProfileInt(s_pszGlobalSection, s_pszDictChoice, m_appSettings.nDictChoice);
 
-//	m_appSettings.bCheckUpdates = !!GetProfileInt(s_pszGlobalSection, s_pszCheckUpdates, m_appSettings.bCheckUpdates);
+	m_appSettings.bCheckUpdates = !!GetProfileInt(s_pszGlobalSection, s_pszCheckUpdates, m_appSettings.bCheckUpdates);
+	m_appSettings.bAutoUpdate = !!GetProfileInt(s_pszGlobalSection, s_pszAutoUpdate, m_appSettings.bAutoUpdate);
+	m_appSettings.strNewRelease = GetProfileString(s_pszGlobalSection, s_pszNewRelease, _T(""));
+	m_appSettings.strSkippedRelease = GetProfileString(s_pszGlobalSection, s_pszSkippedRelease, _T(""));
 	UINT nLow = GetProfileInt(s_pszGlobalSection, s_pszLastUpdateLow, static_cast<int>(m_appSettings.nLastUpdateTime & 0xFFFFFFFF));
 	UINT nHigh = GetProfileInt(s_pszGlobalSection, s_pszLastUpdateHigh, static_cast<int>(m_appSettings.nLastUpdateTime >> 32));
 	m_appSettings.nLastUpdateTime = (static_cast<__int64>(nHigh) << 32) | static_cast<__int64>(nLow);
@@ -773,6 +806,9 @@ void CDjViewApp::LoadSettings()
 	m_displaySettings.nPagesColor = GetProfileInt(s_pszDisplaySection, s_pszPagesColor, m_displaySettings.nPagesColor);
 	m_displaySettings.fPagesColorTransparency = GetProfileDouble(s_pszDisplaySection, s_pszPagesColorTransparency, m_displaySettings.fPagesColorTransparency);
 	m_displaySettings.bInvertColors = !!GetProfileInt(s_pszDisplaySection, s_pszInvertColors, m_displaySettings.bInvertColors);
+	// Without a saved choice keep what is shown now
+	m_appSettings.bDarkPages = !!GetProfileInt(s_pszGlobalSection, s_pszDarkPages,
+			!m_appSettings.bDarkMode || m_displaySettings.bInvertColors);
 	m_displaySettings.bAdjustDisplay = !!GetProfileInt(s_pszDisplaySection, s_pszAdjustDisplay, m_displaySettings.bAdjustDisplay);
 	m_displaySettings.fGamma = GetProfileDouble(s_pszDisplaySection, s_pszGamma, m_displaySettings.fGamma);
 	m_displaySettings.nBrightness = GetProfileInt(s_pszDisplaySection, s_pszBrightness, m_displaySettings.nBrightness);
@@ -802,7 +838,7 @@ void CDjViewApp::LoadSettings()
 	m_printSettings.bAdjustPrinting = !!GetProfileInt(s_pszPrintSection, s_pszAdjustPrinting, m_printSettings.bAdjustPrinting);
 }
 
-bool CDjViewApp::EnumProfileKeys(LPCTSTR pszSection, vector<CString>& keys)
+bool CDjViewApp::EnumProfileKeys(LPCTSTR pszSection, vector<CString>& keys, vector<FILETIME>* pTimes)
 {
 	//ASSERT(m_pszRegistryKey != NULL);
 	if (m_pszRegistryKey == NULL)
@@ -815,12 +851,15 @@ bool CDjViewApp::EnumProfileKeys(LPCTSTR pszSection, vector<CString>& keys)
 	for (DWORD dwSubKey = 0; ; ++dwSubKey)
 	{
 		DWORD dwNameChars = MAX_PATH;
-		LONG lResult = ::RegEnumKeyEx(hSecKey, dwSubKey, szName, &dwNameChars, NULL, NULL, NULL, NULL);
+		FILETIME time = { 0, 0 };
+		LONG lResult = ::RegEnumKeyEx(hSecKey, dwSubKey, szName, &dwNameChars, NULL, NULL, NULL, &time);
 		if (lResult == ERROR_SUCCESS)
 		{
 			dwNameChars = max(0, min(255, dwNameChars));
 			szName[dwNameChars] = '\0';
 			keys.push_back(szName);
+			if (pTimes != NULL)
+				pTimes->push_back(time);
 		}
 		else if (lResult == ERROR_MORE_DATA)
 			continue;
@@ -861,6 +900,9 @@ bool CDjViewApp::LoadDocSettingsFromFiles(const CString& strKey, DocSettings* pS
 		XMLParser parser;
 		if (!parser.Parse(file))
 		{
+			// This file will be written again when the settings are saved
+			file.Close();
+			::CopyFile(strFileName, strFileName + _T(".bad"), false);
 			return false;
 		}
 		pSettings->Load(*parser.GetRoot());
@@ -871,15 +913,15 @@ bool CDjViewApp::LoadDocSettingsFromFiles(const CString& strKey, DocSettings* pS
 
 	// Try to locate by last known filename
 
-	bool bResult = false;
-
 	CString strFileMask = strPathName;
 	if (!PathAppend(strFileMask.GetBuffer(MAX_PATH), _T("*")))
 		return false;
 	strFileMask.ReleaseBuffer();
 
-	wstring strDjVuFileName, strLastKnownLocation;
-	MakeWString(pSettings->strLastKnownLocation, strDjVuFileName);
+	// There can be several records left by older versions, the last one is needed
+	CString strFound;
+	FILETIME timeFound = { 0, 0 };
+	XMLNode found;
 
 	WIN32_FIND_DATA fd;
 	HANDLE hFind = FindFirstFile(strFileMask, &fd);
@@ -887,31 +929,38 @@ bool CDjViewApp::LoadDocSettingsFromFiles(const CString& strKey, DocSettings* pS
 	{
 		do
 		{
-			CFile file;
-			strFileName = strPathName + fd.cFileName;
-			if (!file.Open(strFileName, CFile::modeRead | CFile::shareDenyWrite))
-			{
+			if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0
+					|| !strFound.IsEmpty() && ::CompareFileTime(&fd.ftLastWriteTime, &timeFound) <= 0)
 				continue;
-			}
+
+			CFile file;
+			if (!file.Open(strPathName + fd.cFileName, CFile::modeRead | CFile::shareDenyWrite))
+				continue;
+
 			XMLParser parser;
 			bool bParsed = parser.Parse(file);
 			file.Close();
 
-			if (bParsed && parser.GetRoot()->GetAttribute(s_pszLastKnownLocation, strLastKnownLocation))
+			wstring strLastKnownLocation;
+			if (bParsed && parser.GetRoot()->GetAttribute(s_pszLastKnownLocation, strLastKnownLocation)
+					&& AfxComparePath(MakeCString(strLastKnownLocation), pSettings->strLastKnownLocation))
 			{
-				if (strDjVuFileName == strLastKnownLocation)
-				{
-					pSettings->Load(*parser.GetRoot());
-					bResult = true;
-					MoveToTrash(strFileName);
-					break;
-				}
+				strFound = fd.cFileName;
+				timeFound = fd.ftLastWriteTime;
+				found = *parser.GetRoot();
 			}
 		} while (FindNextFile(hFind, &fd) != 0);
 
 		FindClose(hFind);
 	}
-	return bResult;
+
+	if (strFound.IsEmpty())
+		return false;
+
+	pSettings->Load(found);
+	// The old file is deleted after the settings are saved with the new name
+	DjVuSource::GetReplacedSettings().insert(strFound);
+	return true;
 }
 
 bool CDjViewApp::LoadDocSettingsFromRegistry(const CString& strKey, DocSettings* pSettings)
@@ -923,19 +972,33 @@ bool CDjViewApp::LoadDocSettingsFromRegistry(const CString& strKey, DocSettings*
 		// Found settings by key
 		stringstream sin((const char*) strSettings);
 		XMLParser parser;
-		if (parser.Parse(sin))
-			pSettings->Load(*parser.GetRoot());
-
+		if (!parser.Parse(sin))
+		{
+			// This value will be written again when the settings are saved
+			WriteProfileCompressed(strProfileKey, _T("settings-damaged"), strSettings);
+			return false;
+		}
+		pSettings->Load(*parser.GetRoot());
 		return true;
 	}
 
-	// Try to locate by last known filename
+	// Try to locate by last known filename. There can be several records left
+	// by older versions, so start with the last one.
 	vector<CString> keys;
-	if (!EnumProfileKeys(s_pszDocumentsSection, keys))
+	vector<FILETIME> times;
+	if (!EnumProfileKeys(s_pszDocumentsSection, keys, &times))
 		return false;
 
-	for (size_t i = 0; i < keys.size(); ++i)
+	multimap<ULONGLONG, size_t> order;
+	for (size_t nKey = 0; nKey < keys.size(); ++nKey)
 	{
+		ULONGLONG nTime = (static_cast<ULONGLONG>(times[nKey].dwHighDateTime) << 32) + times[nKey].dwLowDateTime;
+		order.insert(make_pair(nTime, nKey));
+	}
+
+	for (multimap<ULONGLONG, size_t>::reverse_iterator it = order.rbegin(); it != order.rend(); ++it)
+	{
+		size_t i = it->second;
 		CString strPrevKey = s_pszDocumentsSection + CString(_T("\\")) + keys[i];
 		CString strFileName = GetProfileString(strPrevKey, s_pszLastKnownLocation, _T(""));
 		if (AfxComparePath(strFileName, pSettings->strLastKnownLocation))
@@ -963,12 +1026,46 @@ bool CDjViewApp::LoadDocSettingsFromRegistry(const CString& strKey, DocSettings*
 	return false;
 }
 
-void CDjViewApp::SaveSettings()
+void CDjViewApp::SaveProgramSettings()
+{
+	// A failure in the middle must not leave a cut file, so all values go to a
+	// copy, which then replaces the file. A symbolic link should stay a link.
+	CString strIniFile = m_pszProfileName, strTemp;
+	DWORD dwAttrs = (m_pszRegistryKey == NULL ? ::GetFileAttributes(strIniFile) : INVALID_FILE_ATTRIBUTES);
+	if (dwAttrs == INVALID_FILE_ATTRIBUTES || (dwAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0
+			|| !GetTempNameNear(strIniFile, strTemp))
+	{
+		WriteProgramSettings();
+		return;
+	}
+
+	bool bResult = false;
+	if (::CopyFile(strIniFile, strTemp, false))
+	{
+		LPCTSTR pszProfileName = m_pszProfileName;
+		m_pszProfileName = strTemp;
+		WriteProgramSettings();
+		m_pszProfileName = pszProfileName;
+
+		// Write everything that is cached for both files
+		::WritePrivateProfileString(NULL, NULL, NULL, strTemp);
+		::WritePrivateProfileString(NULL, NULL, NULL, strIniFile);
+		bResult = !!::MoveFileEx(strTemp, strIniFile, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+	}
+	if (!bResult)
+	{
+		::DeleteFile(strTemp);
+		WriteProgramSettings();
+	}
+}
+
+void CDjViewApp::WriteProgramSettings()
 {
 	WriteProfileInt(s_pszDisplaySection, s_pszPosX, m_appSettings.nWindowPosX);
 	WriteProfileInt(s_pszDisplaySection, s_pszPosY, m_appSettings.nWindowPosY);
 	WriteProfileInt(s_pszDisplaySection, s_pszWidth, m_appSettings.nWindowWidth);
 	WriteProfileInt(s_pszDisplaySection, s_pszHeight, m_appSettings.nWindowHeight);
+	WriteProfileInt(s_pszDisplaySection, s_pszScreenDPI, GetScreenDPI());
 	WriteProfileInt(s_pszDisplaySection, s_pszMaximized, m_appSettings.bWindowMaximized);
 	WriteProfileInt(s_pszDisplaySection, s_pszToolbar, m_appSettings.bToolbar);
 	WriteProfileInt(s_pszDisplaySection, s_pszTabBar, m_appSettings.bTabBar);
@@ -995,6 +1092,7 @@ void CDjViewApp::SaveSettings()
 	WriteProfileInt(s_pszGlobalSection, s_pszInvertWheelZoom, m_appSettings.bInvertWheelZoom);
 	WriteProfileInt(s_pszGlobalSection, s_pszCloseOnEsc, m_appSettings.bCloseOnEsc);
 	WriteProfileInt(s_pszGlobalSection, s_pszDarkMode, m_appSettings.bDarkMode);
+	WriteProfileInt(s_pszGlobalSection, s_pszDarkPages, m_appSettings.bDarkPages);
 	WriteProfileInt(s_pszGlobalSection, s_pszWrapLongBookmarks, m_appSettings.bWrapLongBookmarks);
 	WriteProfileInt(s_pszGlobalSection, s_pszRestoreView, m_appSettings.bRestoreView);
 	WriteProfileInt(s_pszGlobalSection, s_pszOpenLastDocuments, m_appSettings.bOpenLastDocuments);
@@ -1014,7 +1112,10 @@ void CDjViewApp::SaveSettings()
 	WriteProfileString(s_pszGlobalSection, s_pszDictLocation, m_appSettings.strDictLocation);
 	WriteProfileInt(s_pszGlobalSection, s_pszDictChoice, m_appSettings.nDictChoice);
 
-//	WriteProfileInt(s_pszGlobalSection, s_pszCheckUpdates, m_appSettings.bCheckUpdates);
+	WriteProfileInt(s_pszGlobalSection, s_pszCheckUpdates, m_appSettings.bCheckUpdates);
+	WriteProfileInt(s_pszGlobalSection, s_pszAutoUpdate, m_appSettings.bAutoUpdate);
+	WriteProfileString(s_pszGlobalSection, s_pszNewRelease, m_appSettings.strNewRelease);
+	WriteProfileString(s_pszGlobalSection, s_pszSkippedRelease, m_appSettings.strSkippedRelease);
 	WriteProfileInt(s_pszGlobalSection, s_pszLastUpdateLow, static_cast<int>(m_appSettings.nLastUpdateTime & 0xFFFFFFFF));
 	WriteProfileInt(s_pszGlobalSection, s_pszLastUpdateHigh, static_cast<int>(m_appSettings.nLastUpdateTime >> 32));
 
@@ -1072,7 +1173,41 @@ void CDjViewApp::SaveSettings()
 	WriteProfileInt(s_pszPrintSection, s_pszShrinkOversized, m_printSettings.bShrinkOversized);
 	WriteProfileInt(s_pszPrintSection, s_pszIgnoreMargins, m_printSettings.bIgnorePrinterMargins);
 	WriteProfileInt(s_pszPrintSection, s_pszAdjustPrinting, m_printSettings.bAdjustPrinting);
+}
 
+void CDjViewApp::DeleteReplacedSettings()
+{
+	const map<MD5, DocSettings>& settings = DjVuSource::GetAllSettings();
+	set<CString> used;
+	for (map<MD5, DocSettings>::const_iterator it = settings.begin(); it != settings.end(); ++it)
+		used.insert(it->first.ToString());
+
+	CString strPathName;
+	GetModuleFileName(NULL, strPathName.GetBuffer(_MAX_PATH), _MAX_PATH);
+	strPathName.ReleaseBuffer(strPathName.ReverseFind('\\') + 1);
+	strPathName += s_pszDocumentsSection + CString(_T("\\"));
+
+	set<CString>& replaced = DjVuSource::GetReplacedSettings();
+	for (set<CString>::iterator it = replaced.begin(); it != replaced.end(); ++it)
+	{
+		if (used.find(*it) != used.end())
+			continue;
+		if (m_appSettings.bDocsSettingsIntoRegistry)
+		{
+			if (m_pszRegistryKey != NULL)
+				DeleteProfileKey(s_pszDocumentsSection, *it);
+		}
+		else if (PathFileExists(strPathName + *it))
+			MoveToTrash(strPathName + *it);
+	}
+	replaced.clear();
+}
+
+void CDjViewApp::SaveSettings()
+{
+	SaveProgramSettings();
+
+	bool bSaved = true;
 	const map<MD5, DocSettings>& settings = DjVuSource::GetAllSettings();
 	for (map<MD5, DocSettings>::const_iterator it = settings.begin(); it != settings.end(); ++it)
 	{
@@ -1084,7 +1219,10 @@ void CDjViewApp::SaveSettings()
 		if (m_appSettings.bDocsSettingsIntoRegistry || !WriteProfileDocsSettings(strKey, xml))
 		{
 			if (m_appSettings.bNoRegistry)
+			{
+				bSaved = false;
 				break;
+			}
 			if (!m_appSettings.bProgramSettingsIntoRegistry)
 			{
 				SetRegistryKey(_T("Andrew Zhezherun"));
@@ -1095,7 +1233,9 @@ void CDjViewApp::SaveSettings()
 			WriteProfileString(strProfileKey, s_pszLastKnownLocation, settings.strLastKnownLocation);
 		}
 	}
-	
+	if (bSaved)
+		DeleteReplacedSettings();
+
 //	WriteProfileInt(s_pszGlobalSection, s_pszProgramSettingsIntoRegistry, m_appSettings.bProgramSettingsIntoRegistry);
 	WriteProfileInt(s_pszGlobalSection, s_pszDocsSettingsIntoRegistry, m_appSettings.bDocsSettingsIntoRegistry);
 
@@ -1142,12 +1282,23 @@ BOOL CDjViewApp::WriteProfileDocsSettings(LPCTSTR pszSection, const GUTF8String&
 	
 	CWaitCursor wait;
 
-	// Convert line endings.
-	stringstream out;
-	out << (const char*)value;
-
+	// All documents of this session are saved each time, most of them did not change
 	CFile file;
-	if (!file.Open(strFileName, CFile::modeCreate | CFile::modeWrite | CFile::shareExclusive))
+	if (file.Open(strFileName, CFile::modeRead | CFile::shareDenyWrite))
+	{
+		bool bSame = (file.GetLength() == value.length());
+		if (bSame)
+		{
+			string data(value.length(), '\0');
+			bSame = (file.Read(&data[0], value.length()) == value.length()
+					&& memcmp(data.data(), (const char*) value, value.length()) == 0);
+		}
+		file.Close();
+		if (bSame)
+			return true;
+	}
+
+	if (!WriteFileSafely(strFileName, (const char*) value, value.length()))
 	{
 		if (m_appSettings.bNoRegistry)
 		{
@@ -1158,9 +1309,6 @@ BOOL CDjViewApp::WriteProfileDocsSettings(LPCTSTR pszSection, const GUTF8String&
 			AfxMessageBox(FormatString(IDS_CANNOT_WRITE_TO_FILE, strFileName), MB_OK | MB_ICONEXCLAMATION);
 		return false;
 	}
-
-	file.Write(out.str().c_str(), value.length());
-	file.Close();
 
 	return true;
 }
@@ -1241,9 +1389,13 @@ int CDjViewApp::ExitInstance()
 	::WaitForSingleObject(m_terminated, INFINITE);
 
 	SaveSettings();
+	m_updater.Exit();
 
 	DataPool::close_all();
 	::CoUninitialize();
+
+	if (m_bRestart)
+		StartAgain();
 
 	return CWinApp::ExitInstance();
 }
@@ -1811,6 +1963,18 @@ void CDjViewApp::OnUpdateFileOpenLastSession(CCmdUI* pCmdUI)
 	pCmdUI->Enable(UpdateOpenLastSession());
 }
 
+void CDjViewApp::OnFileReopenClosed()
+{
+	CString strPathName = m_closedFiles.TakeLast();
+	if (!strPathName.IsEmpty())
+		OpenDocumentFile(strPathName);
+}
+
+void CDjViewApp::OnUpdateFileReopenClosed(CCmdUI* pCmdUI)
+{
+	pCmdUI->Enable(!m_closedFiles.IsEmpty());
+}
+
 void CDjViewApp::OnFileSettings()
 {
 	CSettingsDlg dlg;
@@ -1824,7 +1988,6 @@ void CDjViewApp::OnFileSettings()
 		m_appSettings.bShowTextLayerTab = !!dlg.m_pageAdvanced.m_bShowTextLayerTab;
 		m_appSettings.bCustomZoomLevels = !!dlg.m_pageAdvanced.m_bCustomZoomLevels;
 		m_appSettings.strCustomZoomList = GetCustomZoomListString(dlg.m_pageAdvanced.m_strCustomZoomList);
-//		m_appSettings.bCheckUpdates = !!dlg.m_pageAdvanced.m_bCheckUpdates;
 
 		m_appSettings.bTopLevelDocs = !!dlg.m_pageGeneral.m_bTopLevelDocs;
 		m_appSettings.bWarnCloseMultiple = !!dlg.m_pageGeneral.m_bWarnCloseMultiple;
@@ -1839,6 +2002,8 @@ void CDjViewApp::OnFileSettings()
 
 		m_appSettings.nUnits = dlg.m_pageDisplay.m_nUnits;
 		m_displaySettings = dlg.m_pageDisplay.m_displaySettings;
+		if (m_appSettings.bDarkMode)
+			m_appSettings.bDarkPages = m_displaySettings.bInvertColors;
 
 		m_printSettings.bAdjustPrinting = !!dlg.m_pageDisplay.m_bAdjustPrinting;
 
@@ -1962,8 +2127,98 @@ CDjVuDoc* CDjViewApp::FindOpenDocument(LPCTSTR lpszFileName)
 
 void CDjViewApp::OnCheckForUpdate()
 {
-	CUpdateDlg dlg;
-	dlg.DoModal();
+	m_updater.Check();
+}
+
+void CDjViewApp::OnUpdateInstall()
+{
+	m_updater.Install();
+}
+
+void CDjViewApp::OnUpdateUpdateInstall(CCmdUI* pCmdUI)
+{
+	bool bUpdate = m_updater.HasUpdate();
+	pCmdUI->Enable(bUpdate);
+	if (bUpdate)
+		pCmdUI->SetText(FormatString(IDS_UPDATE_MENU, m_updater.GetVersion()));
+}
+
+void CDjViewApp::OnUpdateSkip()
+{
+	m_updater.Skip();
+}
+
+void CDjViewApp::OnUpdateUpdateSkip(CCmdUI* pCmdUI)
+{
+	pCmdUI->Enable(m_updater.HasUpdate());
+}
+
+void CDjViewApp::OnUpdateDaily()
+{
+	m_appSettings.bCheckUpdates = !m_appSettings.bCheckUpdates;
+}
+
+void CDjViewApp::OnUpdateUpdateDaily(CCmdUI* pCmdUI)
+{
+	// Automatic updates need this check too
+	pCmdUI->Enable(!m_appSettings.bAutoUpdate);
+	pCmdUI->SetCheck(m_appSettings.bCheckUpdates || m_appSettings.bAutoUpdate);
+}
+
+void CDjViewApp::OnUpdateAuto()
+{
+	m_appSettings.bAutoUpdate = !m_appSettings.bAutoUpdate;
+}
+
+void CDjViewApp::OnUpdateUpdateAuto(CCmdUI* pCmdUI)
+{
+	pCmdUI->SetCheck(m_appSettings.bAutoUpdate);
+}
+
+static CString GetRestartSessionPath()
+{
+	TCHAR szFolder[MAX_PATH + 1] = { 0 };
+	::GetTempPath(MAX_PATH, szFolder);
+	return szFolder + CString(_T("WinDjView-restart.session"));
+}
+
+void CDjViewApp::RestartProgram()
+{
+	m_restartFiles.clear();
+	for (DocIterator it; it; ++it)
+		m_restartFiles.push_back((*it)->GetPathName());
+	CDocument* pActive = m_pMainWnd != NULL ? ((CMainFrame*) m_pMainWnd)->GetActiveDocument() : NULL;
+	if (pActive != NULL && m_restartFiles.size() > 1)
+		m_restartFiles.push_back(pActive->GetPathName());  // Is shown again
+
+	m_bRestart = true;
+	OnAppExit();
+	// Closing can be cancelled in a question about changes in a document
+	if (m_pMainWnd != NULL)
+		m_bRestart = false;
+}
+
+void CDjViewApp::StartAgain()
+{
+	CString strProgram, strCommand;
+	::GetModuleFileName(NULL, strProgram.GetBuffer(MAX_PATH), MAX_PATH);
+	strProgram.ReleaseBuffer();
+	strCommand = _T("\"") + strProgram + _T("\"");
+	if (!m_restartFiles.empty())
+	{
+		CString strSession = GetRestartSessionPath();
+		GUTF8String strXML = MakeSessionXML(m_restartFiles);
+		if (WriteFileSafely(strSession, (const char*) strXML, strXML.length()))
+			strCommand += _T(" \"") + strSession + _T("\"");
+	}
+
+	STARTUPINFO si = { sizeof(si) };
+	PROCESS_INFORMATION pi;
+	if (::CreateProcess(strProgram, strCommand.GetBuffer(), NULL, NULL, false, 0, NULL, NULL, &si, &pi))
+	{
+		::CloseHandle(pi.hThread);
+		::CloseHandle(pi.hProcess);
+	}
 }
 
 void CDjViewApp::LoadLanguages()
@@ -2950,7 +3205,7 @@ BOOL CDjViewApp::CreateIniFile()
 
 BOOL CDjViewApp::SaveAllModified()
 {
-	if (m_appSettings.bWarnCloseMultiple)
+	if (m_appSettings.bWarnCloseMultiple && !m_bRestart)
 	{
 		int nOpenDocuments = GetDocumentCount();
 		if (nOpenDocuments > 1)
@@ -3301,70 +3556,6 @@ void CDjViewApp::UpdateFindDlg(CWnd* pNewParent)
 	pMainFrame->m_bDontActivate = false;
 	pMainFrame->SetFocus();
 	pMainFrame->SetForegroundWindow();
-}
-
-CString CDjViewApp::DownloadLastVersionString()
-{
-	CString strVersion;
-	CFile* pFile = NULL;
-
-	try
-	{
-		CInternetSession session;
-		session.SetOption(INTERNET_OPTION_CONNECT_TIMEOUT, 10000);
-
-		pFile = session.OpenURL(LoadString(IDS_VERSION_URL), 1,
-			INTERNET_FLAG_TRANSFER_ASCII | INTERNET_FLAG_RELOAD);
-		if (pFile == NULL)
-			AfxThrowInternetException(1);
-
-		CHAR szBuffer[1024];
-		int nRead = pFile->Read(szBuffer, 1023);
-		szBuffer[nRead] = '\0';
-
-		strVersion = szBuffer;
-		strVersion.TrimLeft();
-		strVersion.TrimRight();
-
-		pFile->Close();
-		delete pFile;
-		pFile = NULL;
-	}
-	catch (CException* e)
-	{
-		e->Delete();
-		strVersion.Empty();
-	}
-
-	if (pFile != NULL)
-		delete pFile;
-
-	if (strVersion.Find('<') != -1 || strVersion.GetLength() > 16)
-		strVersion.Empty();
-
-	return strVersion;
-}
-
-unsigned int __stdcall CDjViewApp::CheckUpdateThreadProc(void* pvData)
-{
-	::CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-
-	theApp.m_strNewVersion = DownloadLastVersionString();
-
-	theApp.m_mainWndLock.Lock();
-	if (theApp.m_pMainWnd != NULL)
-	{
-		theApp.GetAppSettings()->nLastUpdateTime = time(NULL);
-		if (!theApp.m_strNewVersion.IsEmpty()
-				&& CompareVersions(theApp.m_strNewVersion, CURRENT_VERSION) > 0)
-		{
-			theApp.m_pMainWnd->PostMessage(WM_NOTIFY_NEW_VERSION);
-		}
-	}
-	theApp.m_mainWndLock.Unlock();
-
-	theApp.ThreadTerminated();
-	return 0;
 }
 
 CString CDjViewApp::GetCustomZoomListString(CString strDlgResult)

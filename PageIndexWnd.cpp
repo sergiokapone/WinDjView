@@ -22,10 +22,10 @@
 #include "DjVuSource.h"
 #include "XMLParser.h"
 
-static int s_nRightGap = 4;
-static int s_nVertGap = 6;
-static int s_nMinTextWidth = 10;
-static int s_nMinListHeight = 10;
+static int s_nRightGap = ScalePixels(4);
+static int s_nVertGap = ScalePixels(6);
+static int s_nMinTextWidth = ScalePixels(10);
+static int s_nMinListHeight = ScalePixels(10);
 
 // CPageIndexWnd
 
@@ -80,25 +80,22 @@ int CPageIndexWnd::OnCreate(LPCREATESTRUCT lpCreateStruct)
 	CreateSystemDialogFont(m_font);
 
 	m_cboLookup.Create(WS_CHILD | WS_VISIBLE | WS_VSCROLL
-			| CBS_DROPDOWN | CBS_AUTOHSCROLL, CRect(0, 0, 0, 180), this, ID_TEXT);
+			| CBS_DROPDOWN | CBS_AUTOHSCROLL, CRect(0, 0, 0, ScalePixels(180)), this, ID_TEXT);
 	m_cboLookup.SetExtendedStyle(CBES_EX_CASESENSITIVE | CBES_EX_NOEDITIMAGE,
 			CBES_EX_CASESENSITIVE | CBES_EX_NOEDITIMAGE);
 	m_cboLookup.GetComboBoxCtrl()->ModifyStyle(CBS_SORT | CBS_NOINTEGRALHEIGHT,
 			CBS_AUTOHSCROLL);
 	m_cboLookup.SetFont(&m_font);
-	m_cboLookup.SetItemHeight(-1, 16);
+	m_cboLookup.SetItemHeight(-1, ScalePixels(16));
 
 	m_pList->Create(NULL, NULL, WS_VISIBLE | WS_TABSTOP | WS_CHILD
 			| TVS_DISABLEDRAGDROP | TVS_SHOWSELALWAYS | TVS_TRACKSELECT,
 			CRect(), this, ID_LIST);
 
-	m_imageList.Create(16, 16, ILC_COLOR24 | ILC_MASK, 0, 1);
-	CBitmap bitmap;
-	bitmap.LoadBitmap(IDB_BOOKMARKS);
-	m_imageList.Add(&bitmap, RGB(192, 64, 32));
+	CreateIconList(m_imageList, LoadIconBitmap(IDB_BOOKMARKS), 16, 16, RGB(192, 64, 32));
 	m_pList->SetImageList(&m_imageList, TVSIL_NORMAL);
 
-	m_pList->SetItemHeight(20);
+	m_pList->SetItemHeight(ScalePixels(20));
 	m_pList->SetWrapLabels(false);
 
 	UpdateControls();

@@ -171,7 +171,7 @@ int CTextLayerView::OnCreate(LPCREATESTRUCT lpCreateStruct)
 	if (CMyTreeView::OnCreate(lpCreateStruct) == -1)
 		return -1;
 
-	SetItemHeight(20);
+	SetItemHeight(ScalePixels(20));
 	m_pSource->GetSettings()->AddObserver(this);
 	return 0;
 }
@@ -440,7 +440,7 @@ void CTextLayerView::BeginEdit()
 
 	CRect rcEdit = m_pSelection->rcLabel - GetScrollPosition();
 	CSize szViewport = GetViewportSize();
-	rcEdit.left = max(0, min(rcEdit.left, szViewport.cx - 120));
+	rcEdit.left = max(0, min(rcEdit.left, szViewport.cx - ScalePixels(120)));
 	rcEdit.right = szViewport.cx - 2;
 	rcEdit.top -= 2;
 	// Long lines are wrapped, as in the tree

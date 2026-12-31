@@ -26,19 +26,19 @@
 #endif
 
 
-static const int s_nSideMargin = 3;
-static const int s_nBottomMargin = 2;
-static const int s_nTopMargin = 3;
-static const int s_nPadding = 9;
-static const int s_nBtnPadding = 7;
-static const int s_nCloseBtnSize = 14;
-static const int s_nTextBtnPadding = 2;
-static const int s_nMaxTabWidth = 250;
-static const int s_nMinTabWidth = 100;
-static const int s_nMinTabCloseWidth = 140;
-static const int s_nArrowWidth = 10;
-static const int s_nArrowSizeX = 2;
-static const int s_nArrowSizeY = 4;
+static const int s_nSideMargin = ScalePixels(3);
+static const int s_nBottomMargin = ScalePixels(2);
+static const int s_nTopMargin = ScalePixels(3);
+static const int s_nPadding = ScalePixels(9);
+static const int s_nBtnPadding = ScalePixels(7);
+static const int s_nCloseBtnSize = ScalePixels(14);
+static const int s_nTextBtnPadding = ScalePixels(2);
+static const int s_nMaxTabWidth = ScalePixels(250);
+static const int s_nMinTabWidth = ScalePixels(100);
+static const int s_nMinTabCloseWidth = ScalePixels(140);
+static const int s_nArrowWidth = ScalePixels(10);
+static const int s_nArrowSizeX = ScalePixels(2);
+static const int s_nArrowSizeY = 2*s_nArrowSizeX;
 
 // CTabbedMDIWnd
 
@@ -842,10 +842,7 @@ int CTabbedMDIWnd::OnCreate(LPCREATESTRUCT lpCreateStruct)
 	if (!m_bTabBarHidden)
 		m_toolTip.Activate(true);
 
-	m_imgClose.Create(14, 14, ILC_COLOR24 | ILC_MASK, 0, 1);
-	CBitmap bitmap;
-	bitmap.LoadBitmap(IDB_CLOSE_TAB);
-	m_imgClose.Add(&bitmap, RGB(0, 0, 255));
+	CreateIconList(m_imgClose, LoadIconBitmap(IDB_CLOSE_TAB), 14, 14, RGB(0, 0, 255));
 
 	theApp.AddObserver(this);
 

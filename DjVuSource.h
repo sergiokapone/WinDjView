@@ -307,6 +307,15 @@ public:
 	// if it should be the first
 	void FindOutlinePlace(vector<OutlineItem>& items, int nPage, TextPath& path);
 	bool CanUndo() const { return !m_undo.empty(); }
+	// Links and other annotations which are stored in the page itself. Returns
+	// false if there is something in them that cannot be edited.
+	bool GetAnnoItems(int nPage, AnnoItems& items);
+	// Changes any number of pages in one step. Observers of the document
+	// settings get PAGE_ANNO_CHANGED for every page.
+	void SetAnnoItems(const map<int, AnnoItems>& changes);
+	// Area on the page, as in Annotation, in the coordinates of the file: without
+	// the crop and without the rotation of the page itself
+	GRect GetStoredRect(int nPage, const GRect& rect);
 	void Undo();
 	void DiscardChanges() { m_bModified = false; }
 
@@ -329,6 +338,10 @@ public:
 	static void UpdateDictionaries();
 
 	static map<MD5, DocSettings>& GetAllSettings() { return settings; }
+	// Names of the records which were moved to a new name, because the file with
+	// the same path has different contents now. The stored copies should be
+	// deleted after all settings are saved.
+	static set<CString>& GetReplacedSettings() { return replacedSettings; }
 
 	GUTF8String GetDocMetaData();
 	GUTF8String GetPageMetaData(int nPage);
@@ -365,9 +378,10 @@ protected:
 	void FindDocMetaData();
 	struct UndoItem
 	{
-		int nPage;  // -1 for the outline
+		int nPage;  // -1 for the outline, -2 for annotations
 		bool bExisted;
 		TextZone text;
+		map<int, pair<bool, AnnoItems> > anno;  // First: there were changes before
 		vector<OutlineItem> outline;
 		bool bModified;
 	};
@@ -377,6 +391,8 @@ protected:
 	bool m_bSaved;  // The file is different from what was opened
 	void AddUndo(int nPage);
 	void ReloadText(int nPage);
+	void ReloadAnno(int nPage);
+	GP<DataPool> GetPageData(int nPage);
 	void NotifyChanged(int nPage);
 	bool WriteCopy(const CString& strTarget);
 
@@ -398,6 +414,8 @@ protected:
 	static map<CString, DjVuSource*> openDocuments;
 	static CCriticalSection openDocumentsLock;
 	static map<MD5, DocSettings> settings;
+	static set<CString> replacedSettings;
+	static bool TakePreviousSettings(const CString& strPathName, DocSettings* pSettings, bool bLoad);
 	static IApplication* pApplication;
 
 	vector<GMap<GUTF8String,GUTF8String> > m_pDocMetadata;

@@ -42,7 +42,6 @@ CSettingsAdvancedPage::CSettingsAdvancedPage()
 	m_bShowTextLayerTab = theApp.GetAppSettings()->bShowTextLayerTab;
 	m_bCustomZoomLevels = theApp.GetAppSettings()->bCustomZoomLevels;
 	m_strCustomZoomList = theApp.GetAppSettings()->strCustomZoomList;
-//	m_bCheckUpdates = theApp.GetAppSettings()->bCheckUpdates;
 }
 
 CSettingsAdvancedPage::~CSettingsAdvancedPage()
@@ -60,7 +59,6 @@ void CSettingsAdvancedPage::DoDataExchange(CDataExchange* pDX)
 	DDX_Check(pDX, IDC_SHOW_TEXT_LAYER_TAB, m_bShowTextLayerTab);
 	DDX_Check(pDX, IDC_CUSTOM_ZOOM_LEVELS, m_bCustomZoomLevels);
 	DDX_Text(pDX, ID_CUSTOM_ZOOM_LIST, m_strCustomZoomList);
-	//DDX_Check(pDX, IDC_CHECK_UPDATES, m_bCheckUpdates);
 }
 
 

@@ -228,22 +228,22 @@ void CDocPropertiesDlg::PopulateFiles()
 	if (m_bShowAllFiles)
 	{
 		m_listFiles.InsertColumn(0, strColumns[1]);  // File
-		m_listFiles.SetColumnWidth(0, 80);
+		m_listFiles.SetColumnWidth(0, ScalePixels(80));
 		hdi.lParam = 1;
 		m_listFiles.GetHeaderCtrl()->SetItem(0, &hdi);
 
 		m_listFiles.InsertColumn(1, strColumns[2]);  // Name
-		m_listFiles.SetColumnWidth(1, 185);
+		m_listFiles.SetColumnWidth(1, ScalePixels(185));
 		hdi.lParam = 2;
 		m_listFiles.GetHeaderCtrl()->SetItem(1, &hdi);
 
 		m_listFiles.InsertColumn(2, strColumns[3]);  // Type
-		m_listFiles.SetColumnWidth(2, 110);
+		m_listFiles.SetColumnWidth(2, ScalePixels(110));
 		hdi.lParam = 3;
 		m_listFiles.GetHeaderCtrl()->SetItem(2, &hdi);
 
 		m_listFiles.InsertColumn(3, strColumns[4]);  // Size
-		m_listFiles.SetColumnWidth(3, 90);
+		m_listFiles.SetColumnWidth(3, ScalePixels(90));
 		hdi.lParam = 4;
 		m_listFiles.GetHeaderCtrl()->SetItem(3, &hdi);
 
@@ -269,17 +269,17 @@ void CDocPropertiesDlg::PopulateFiles()
 	else
 	{
 		m_listFiles.InsertColumn(0, strColumns[0]);  // Page
-		m_listFiles.SetColumnWidth(0, 80);
+		m_listFiles.SetColumnWidth(0, ScalePixels(80));
 		hdi.lParam = 0;
 		m_listFiles.GetHeaderCtrl()->SetItem(0, &hdi);
 
 		m_listFiles.InsertColumn(1, strColumns[2]);  // Name
-		m_listFiles.SetColumnWidth(1, 295);
+		m_listFiles.SetColumnWidth(1, ScalePixels(295));
 		hdi.lParam = 2;
 		m_listFiles.GetHeaderCtrl()->SetItem(1, &hdi);
 
 		m_listFiles.InsertColumn(2, strColumns[4]);  // Size
-		m_listFiles.SetColumnWidth(2, 90);
+		m_listFiles.SetColumnWidth(2, ScalePixels(90));
 		hdi.lParam = 4;
 		m_listFiles.GetHeaderCtrl()->SetItem(2, &hdi);
 

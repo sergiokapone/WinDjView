@@ -19,6 +19,7 @@
 #pragma once
 
 #include "Global.h"
+#include "AnnoEdit.h"
 
 // Editing of the text layer and of the outline. There is no user interface
 // here, so everything can be tested separately.
@@ -135,16 +136,19 @@ struct DocumentEdits
 	DocumentEdits() : bOutline(false) {}
 
 	map<int, TextZone> text;
+	map<int, AnnoItems> anno;  // All own annotations of the page
 	bool bOutline;
 	vector<OutlineItem> outline;
 
-	bool IsEmpty() const { return text.empty() && !bOutline; }
+	bool IsEmpty() const { return text.empty() && anno.empty() && !bOutline; }
 };
+
+bool IsAnnoChunk(const GUTF8String& chkid);
+// Annotations which are stored in the page itself. Shared ones, which are in
+// other files, do not belong to it. Returns false if they cannot be edited.
+bool ReadPageAnnotations(const GP<DataPool>& pPage, AnnoItems& items);
 
 // Writes the document with the changes to a new file and then compares it with
 // the original: everything except for the changes must be the same.
 // Only single page and bundled documents are supported.
 bool WriteEditedDocument(const CString& strSource, const CString& strTarget, const DocumentEdits& edits);
-
-// Name for a new file in the same folder; the file is created
-bool GetTempNameNear(const CString& strPathName, CString& strTemp);

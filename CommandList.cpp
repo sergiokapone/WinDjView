@@ -43,6 +43,7 @@ static const struct { UINT nID; WORD nKey; } s_viewKeys[] =
 	{ ID_VIEW_GOTO_PAGE, 'G' },
 	{ ID_EDIT_FIND, 'F' },
 	{ ID_VIEW_WARM_PAPER, 'C' },
+	{ ID_VIEW_DARK_PAGES, 'D' },
 	{ ID_VIEW_FIRSTPAGE, VK_HOME },
 	{ ID_VIEW_LASTPAGE, VK_END },
 	{ ID_ZOOM_IN, VK_ADD },

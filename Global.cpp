@@ -192,6 +192,44 @@ bool MoveToTrash(LPCTSTR lpszFileName)
 	return (SHFileOperation(&fo) == 0);
 }
 
+bool GetTempNameNear(const CString& strPathName, CString& strTemp)
+{
+	int nSep = max(strPathName.ReverseFind('\\'), strPathName.ReverseFind('/'));
+	CString strFolder = (nSep >= 0 ? strPathName.Left(nSep + 1) : CString(_T(".")));
+	UINT nResult = ::GetTempFileName(strFolder, _T("wdv"), 0, strTemp.GetBuffer(MAX_PATH));
+	strTemp.ReleaseBuffer();
+	return nResult != 0;
+}
+
+static bool WriteWholeFile(const CString& strPathName, const void* pData, size_t nLength)
+{
+	HANDLE hFile = ::CreateFile(strPathName, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (hFile == INVALID_HANDLE_VALUE)
+		return false;
+
+	DWORD nWritten = 0;
+	bool bResult = nLength <= MAXDWORD
+			&& ::WriteFile(hFile, pData, static_cast<DWORD>(nLength), &nWritten, NULL)
+			&& nWritten == nLength && ::FlushFileBuffers(hFile);
+	return ::CloseHandle(hFile) && bResult;
+}
+
+bool WriteFileSafely(const CString& strPathName, const void* pData, size_t nLength)
+{
+	// A symbolic link should stay a link. The folder can be also closed for new files.
+	DWORD dwAttrs = ::GetFileAttributes(strPathName);
+	bool bLink = (dwAttrs != INVALID_FILE_ATTRIBUTES && (dwAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0);
+	CString strTemp;
+	if (bLink || !GetTempNameNear(strPathName, strTemp))
+		return WriteWholeFile(strPathName, pData, nLength);
+
+	bool bResult = WriteWholeFile(strTemp, pData, nLength)
+			&& ::MoveFileEx(strTemp, strPathName, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+	if (!bResult)
+		::DeleteFile(strTemp);
+	return bResult;
+}
+
 
 // String conversion
 
@@ -339,6 +377,19 @@ bool ParsePageNumbers(const CString& strText, int nPageCount, set<int>& pages)
 	return !pages.empty();
 }
 
+void MakeUTF8File(const wstring& text, string& result)
+{
+	result = "\xEF\xBB\xBF";
+	int nLength = static_cast<int>(text.length());
+	int nSize = (nLength == 0 ? 0 : ::WideCharToMultiByte(CP_UTF8, 0, text.c_str(), nLength, NULL, 0, NULL, NULL));
+	if (nSize <= 0)
+		return;
+
+	size_t nMark = result.length();
+	result.resize(nMark + nSize);
+	::WideCharToMultiByte(CP_UTF8, 0, text.c_str(), nLength, &result[nMark], nSize, NULL, NULL);
+}
+
 GUTF8String MakeUTF8String(const CString& strText)
 {
 	LPCWSTR pszUnicodeText = strText;
@@ -369,6 +420,73 @@ GUTF8String MakeUTF8String(const wstring& strText)
 	delete[] pszTextUTF8;
 
 	return utf8String;
+}
+
+bool ParseNumber(const CString& strText, double& fValue)
+{
+	static _locale_t locale = _create_locale(LC_ALL, "C");
+
+	CString strNumber = strText;
+	strNumber.Replace(',', '.');
+	TCHAR* pEnd = NULL;
+	double fResult = _tcstod_l(strNumber, &pEnd, locale);
+	if (pEnd == (LPCTSTR) strNumber || !_finite(fResult))
+		return false;
+
+	fValue = fResult;
+	return true;
+}
+
+void ParsePosition(const GUTF8String& strText, double& fX, double& fY)
+{
+	CString strX, strY = MakeCString(strText);
+	int nDelim = max(strY.Find(','), strY.Find(';'));
+	if (nDelim != -1)
+	{
+		strX = strY.Left(nDelim);
+		strY = strY.Mid(nDelim + 1);
+	}
+
+	const double fLimit = 1e9;  // Will be converted to int
+	fX = fY = 0.0;
+	ParseNumber(strX, fX);
+	ParseNumber(strY, fY);
+	fX = max(-fLimit, min(fLimit, fX));
+	fY = max(-fLimit, min(fLimit, fY));
+}
+
+CString MakePageFileName(const CString& strTitle, int nPage, bool bSelection)
+{
+	return strTitle + FormatString(_T("_%04d%s"), nPage + 1, bSelection ? _T("-sel") : _T(""));
+}
+
+bool IsWebLink(const CString& strURL)
+{
+	static const TCHAR* pszSafe[] = { _T("http://"), _T("https://"), _T("mailto:") };
+	for (int i = 0; i < sizeof(pszSafe)/sizeof(pszSafe[0]); ++i)
+	{
+		int nLength = static_cast<int>(_tcslen(pszSafe[i]));
+		if (strURL.GetLength() > nLength && _tcsnicmp(strURL, pszSafe[i], nLength) == 0)
+			return true;
+	}
+	return false;
+}
+
+CString NormalizeLink(const CString& strURL)
+{
+	CString strResult;
+	for (int i = 0; i < strURL.GetLength(); ++i)
+	{
+		// The address becomes a part of a command line
+		if (strURL[i] == '\"')
+			strResult += _T("%22");
+		else if (strURL[i] >= 0x20 && strURL[i] != 0x7F)
+			strResult += strURL[i];
+	}
+	strResult.Trim();
+	if (_tcsnicmp(strResult, _T("www."), 4) == 0)
+		strResult = _T("http://") + strResult;
+	return strResult;
 }
 
 int ReadUTF8Character(const char* str, int& nBytes)
@@ -606,6 +724,10 @@ void CreateSystemDialogFont(CFont& font)
 
 	if (IsWin2kOrLater())
 		_tcscpy(lf.lfFaceName, _T("MS Shell Dlg 2"));
+
+	// The stock font may stay small on a scaled display. Dialogs use 8 points.
+	if (GetScreenDPI() != c_nDefaultDPI)
+		lf.lfHeight = -::MulDiv(8, GetScreenDPI(), 72);
 
 	font.CreateFontIndirect(&lf);
 }

@@ -39,7 +39,6 @@ public:
 	BOOL m_bShowTextLayerTab;
 	BOOL m_bCustomZoomLevels;
 	CString m_strCustomZoomList;
-	//BOOL m_bCheckUpdates;
 
 protected:
 	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support

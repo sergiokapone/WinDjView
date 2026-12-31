@@ -1,17 +1,17 @@
 @echo off
 rem Build and run the core tests.  Usage: test.cmd [x64] [asan] [build]
 setlocal
-set "VCVARS=vcvars32.cmd"
+set "TARGETARCH=x86"
 set "ARCH="
 set "SUF="
 set "LIBNAME=libdjvu.lib"
 set "OPTS=/O2 /DNDEBUG"
 for %%A in (%*) do (
-	if /i "%%A"=="x64" set "VCVARS=vcvars64.cmd" & set "ARCH=X64=1" & set "SUF=64" & set "LIBNAME=libdjvu64.lib"
+	if /i "%%A"=="x64" set "TARGETARCH=x64" & set "ARCH=X64=1" & set "SUF=64" & set "LIBNAME=libdjvu64.lib"
 	if /i "%%A"=="asan" set "ASAN=1"
 	if /i "%%A"=="build" set "NORUN=1"
 )
-call "D:\Programs\Programming\MSVC\%VCVARS%" || exit /b 1
+call "%~dp0..\msvc.cmd" %TARGETARCH% || exit /b 1
 cd /d "%~dp0"
 if not exist out mkdir out
 rem Menus and keys of the program for the tests
@@ -20,8 +20,8 @@ link /nologo /dll /noentry /machine:x86 /out:out\ui_en.dll out\ui_en%SUF%.res ||
 rc /nologo /l 0x419 /d NDEBUG /d AFX_RESOURCE_DLL /d AFX_TARG_RUS /i ..\Languages\Russian /fo out\ui_ru%SUF%.res ..\Languages\Russian\WinDjViewRU.rc || exit /b 1
 link /nologo /dll /noentry /machine:x86 /out:out\ui_ru.dll out\ui_ru%SUF%.res || exit /b 1
 set "DEFS=/D_UNICODE /DUNICODE /DWIN32 /D_CONSOLE /D_WINDOWS"
-set "SRC=tests.cpp ..\AppSettings.cpp ..\CommandList.cpp ..\DocEdit.cpp ..\DjVuSource.cpp ..\Global.cpp ..\XMLParser.cpp ..\Session.cpp ..\Scaling.cpp ..\MyGdiPlus.cpp ..\MyTheme.cpp ..\DarkMode.cpp ..\DarkDialogs.cpp ..\stdafx.cpp"
-set "LIBS=msimg32.lib version.lib shlwapi.lib"
+set "SRC=tests.cpp ..\AppSettings.cpp ..\CommandList.cpp ..\DocEdit.cpp ..\AnnoEdit.cpp ..\DjVuSource.cpp ..\Global.cpp ..\XMLParser.cpp ..\Session.cpp ..\Scaling.cpp ..\MyGdiPlus.cpp ..\MyTheme.cpp ..\DarkMode.cpp ..\ScreenDPI.cpp ..\DarkDialogs.cpp ..\Update.cpp ..\stdafx.cpp"
+set "LIBS=msimg32.lib version.lib shlwapi.lib wininet.lib"
 set "LINKOPTS=/subsystem:console /entry:wmainCRTStartup /nodefaultlib:msvcrt.lib"
 set "EXE=out\tests%SUF%.exe"
 if defined ASAN goto asan

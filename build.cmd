@@ -1,17 +1,17 @@
 @echo off
-rem Build WinDjView with the portable MSVC (D:\Programs\Programming\MSVC).
+rem Build WinDjView. The compiler is looked for in msvc.cmd.
 rem Usage: build.cmd [x64] [rebuild]     Result: Release\ or Release_x64\
 setlocal
-set "VCVARS=vcvars32.cmd"
+set "TARGETARCH=x86"
 set "ARCH="
 set "OUT=Release"
 set "MACHINE=X86"
 set "TARGET=all"
 for %%A in (%*) do (
-	if /i "%%A"=="x64" set "VCVARS=vcvars64.cmd" & set "ARCH=X64=1" & set "OUT=Release_x64" & set "MACHINE=X64"
+	if /i "%%A"=="x64" set "TARGETARCH=x64" & set "ARCH=X64=1" & set "OUT=Release_x64" & set "MACHINE=X64"
 	if /i "%%A"=="rebuild" set "TARGET=rebuild"
 )
-call "D:\Programs\Programming\MSVC\%VCVARS%" || exit /b 1
+call "%~dp0msvc.cmd" %TARGETARCH% || exit /b 1
 pushd "%~dp0libdjvu"
 nmake /nologo %TARGET% %ARCH% || (popd & exit /b 1)
 popd

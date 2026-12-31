@@ -32,7 +32,7 @@
 #define new DEBUG_NEW
 #endif
 
-static int s_nSplitterWidth = 6;
+static int s_nSplitterWidth = ScalePixels(6);
 static HCURSOR s_hCursorSplitter = NULL;
 
 

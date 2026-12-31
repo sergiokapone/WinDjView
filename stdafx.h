@@ -125,7 +125,6 @@ using namespace std;
 #define WM_QUERY_CLOSE_TAB (WM_APP + 60)  // Returns non-zero to keep the tab
 #define WM_MDI_ACTIVATE (WM_APP + 9)
 #define WM_SHOWPARENT (WM_APP + 10)
-#define WM_NOTIFY_NEW_VERSION (WM_APP + 11)
 
 #ifndef DWORD_PTR
 #define DWORD_PTR UINT_PTR
@@ -195,3 +194,4 @@ using namespace std;
 #endif
 
 #include "DarkMode.h"
+#include "ScreenDPI.h"

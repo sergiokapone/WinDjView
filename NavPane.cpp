@@ -28,6 +28,19 @@
 
 // CNavPaneWnd
 
+const int CNavPaneWnd::s_nTabsWidth = ScalePixels(22);
+const int CNavPaneWnd::s_nTabSize = ScalePixels(20);
+const int CNavPaneWnd::s_nLeftMargin = ScalePixels(5);
+const int CNavPaneWnd::s_nTopMargin = ScalePixels(22);
+const int CNavPaneWnd::s_nMinExpandedWidth = ScalePixels(100);
+
+// Buttons in the title of the sidebar
+static const int s_nIconSize = ScalePixels(10);
+static const CSize s_szButton(ScalePixels(19), ScalePixels(18));
+static const int s_nButtonRight = ScalePixels(21);
+static const int s_nButtonTop = ScalePixels(2);
+static const int s_nFirstTabGap = ScalePixels(5);
+
 IMPLEMENT_DYNCREATE(CNavPaneWnd, CWnd)
 CNavPaneWnd::CNavPaneWnd()
 	: m_nActiveTab(-1), m_hTheme(NULL), m_bCloseActive(false), m_bClosePressed(false),
@@ -40,7 +53,7 @@ CNavPaneWnd::CNavPaneWnd()
 	systemFont.GetLogFont(&lf);
 
 	_tcscpy(lf.lfFaceName, _T("Arial"));
-	lf.lfHeight = -13;
+	lf.lfHeight = -ScalePixels(13);
 	lf.lfEscapement = lf.lfOrientation = 900;
 	m_font.CreateFontIndirect(&lf);
 
@@ -141,7 +154,7 @@ void CNavPaneWnd::OnPaint()
 		dc.FillSolidRect(rcLine, clrShadow);
 	}
 
-	if (rcClient.Width() > 70)
+	if (rcClient.Width() > ScalePixels(70))
 	{
 		// Close button
 		if (m_hTheme != NULL && !IsDarkMode())
@@ -159,17 +172,14 @@ void CNavPaneWnd::OnPaint()
 				dc.Draw3dRect(m_rcClose, clrHilight, clrShadow);
 		}
 
-		CPoint ptOffset(m_rcClose.left + (m_rcClose.Width() - 10) / 2,
-				m_rcClose.top + (m_rcClose.Height() - 10) / 2);
+		CPoint ptOffset(m_rcClose.left + (m_rcClose.Width() - s_nIconSize) / 2,
+				m_rcClose.top + (m_rcClose.Height() - s_nIconSize) / 2);
 		if (m_bClosePressed)
 			ptOffset.Offset(1, m_hTheme != NULL ? 0 : 1);
 
 		if (IsDarkMode() && m_imgCloseDark.m_hImageList == NULL)
 		{
-			CBitmap bitmap;
-			bitmap.Attach(LoadUiBitmap(IDB_CLOSE));
-			m_imgCloseDark.Create(10, 10, ILC_COLOR24 | ILC_MASK, 0, 1);
-			m_imgCloseDark.Add(&bitmap, RGB(192, 192, 192));
+			CreateIconList(m_imgCloseDark, LoadUiBitmap(IDB_CLOSE), 10, 10, RGB(192, 192, 192));
 		}
 
 		(IsDarkMode() ? m_imgCloseDark : m_imgClose).Draw(&dc, 0, ptOffset, ILD_NORMAL);
@@ -192,17 +202,14 @@ void CNavPaneWnd::OnPaint()
 					dc.Draw3dRect(m_rcSettings, clrHilight, clrShadow);
 			}
 
-			CPoint ptOffset2(m_rcSettings.left + (m_rcSettings.Width() - 10) / 2,
-					m_rcSettings.top + (m_rcSettings.Height() - 10) / 2);
+			CPoint ptOffset2(m_rcSettings.left + (m_rcSettings.Width() - s_nIconSize) / 2,
+					m_rcSettings.top + (m_rcSettings.Height() - s_nIconSize) / 2);
 			if (m_bSettingsPressed)
 				ptOffset2.Offset(1, m_hTheme != NULL ? 0 : 1);
 
 			if (IsDarkMode() && m_imgSettingsDark.m_hImageList == NULL)
 			{
-				CBitmap bitmap;
-				bitmap.Attach(LoadUiBitmap(IDB_SETTINGS));
-				m_imgSettingsDark.Create(10, 10, ILC_COLOR24 | ILC_MASK, 0, 1);
-				m_imgSettingsDark.Add(&bitmap, RGB(255, 255, 255));
+				CreateIconList(m_imgSettingsDark, LoadUiBitmap(IDB_SETTINGS), 10, 10, RGB(255, 255, 255));
 			}
 
 			(IsDarkMode() ? m_imgSettingsDark : m_imgSettings).Draw(&dc, 0, ptOffset2, ILD_NORMAL);
@@ -323,7 +330,7 @@ int CNavPaneWnd::AddTab(const CString& strName, CWnd* pWnd)
 	if (!m_tabs.empty())
 		nTop += m_tabs.back().rcTab.bottom;
 	else
-		nTop += 5;
+		nTop += s_nFirstTabGap;
 
 	CScreenDC dcScreen;
 	CFont* pOldFont = dcScreen.SelectObject(&m_fontActive);
@@ -371,7 +378,7 @@ void CNavPaneWnd::RemoveTab(int nTab)
 	m_tabs.erase(m_tabs.begin() + nTab);
 
 	// Recalculate tab header positions
-	int nTop = s_nTabSize + 5;
+	int nTop = s_nTabSize + s_nFirstTabGap;
 	for (size_t i = 0; i < m_tabs.size(); ++i)
 	{
 		int nHeight = m_tabs[i].rcTab.Height();
@@ -464,9 +471,9 @@ void CNavPaneWnd::OnLButtonUp(UINT nFlags, CPoint point)
 	if (m_bDragging)
 	{
 		CRect rcClient = ::GetClientRect(this);
-		if (rcClient.Width() > 70)
+		if (rcClient.Width() > ScalePixels(70))
 		{
-			CRect rcButton(CPoint(rcClient.right - 21, rcClient.top + 2), CSize(19, 18));
+			CRect rcButton(CPoint(rcClient.right - s_nButtonRight, rcClient.top + s_nButtonTop), s_szButton);
 			if (rcButton.PtInRect(point))
 			{
 				GetParent()->SendMessage(WM_COLLAPSE_NAV);
@@ -521,8 +528,8 @@ void CNavPaneWnd::UpdateButtons()
 		return;
 	}
 
-	m_rcClose = CRect(CPoint(rcClient.right - 21, rcClient.top + 2), CSize(19, 18));
-	m_rcSettings = CRect(CPoint(rcClient.right - 40, rcClient.top + 2), CSize(19, 18));
+	m_rcClose = CRect(CPoint(rcClient.right - s_nButtonRight, rcClient.top + s_nButtonTop), s_szButton);
+	m_rcSettings = CRect(CPoint(rcClient.right - s_nButtonRight - s_szButton.cx, rcClient.top + s_nButtonTop), s_szButton);
 
 	bool bInCloseRect = !!m_rcClose.PtInRect(ptCursor);
 
@@ -568,12 +575,8 @@ int CNavPaneWnd::OnCreate(LPCREATESTRUCT lpCreateStruct)
 	if (CWnd::OnCreate(lpCreateStruct) == -1)
 		return -1;
 
-	m_imgClose.Create(IDB_CLOSE, 10, 0, RGB(192, 192, 192));
-
-	m_imgSettings.Create(10, 10, ILC_COLOR24 | ILC_MASK, 0, 1);
-	CBitmap bitmap;
-	bitmap.LoadBitmap(IDB_SETTINGS);
-	m_imgSettings.Add(&bitmap, RGB(255, 255, 255));
+	CreateIconList(m_imgClose, LoadIconBitmap(IDB_CLOSE), 10, 10, RGB(192, 192, 192));
+	CreateIconList(m_imgSettings, LoadIconBitmap(IDB_SETTINGS), 10, 10, RGB(255, 255, 255));
 
 	if (IsThemed())
 		m_hTheme = XPOpenThemeData(m_hWnd, L"TOOLBAR");

@@ -1048,6 +1048,15 @@ static void CopyChunk(const GP<IFFByteStream>& in, const GP<IFFByteStream>& out,
 	out->close_chunk();
 }
 
+static string ReadStream(const GP<ByteStream>& stream)
+{
+	string data;
+	char buffer[4096];
+	for (size_t nRead; (nRead = stream->read(buffer, sizeof(buffer))) > 0;)
+		data.append(buffer, nRead);
+	return data;
+}
+
 static void WriteTextChunk(const GP<IFFByteStream>& out, const TextZone& root)
 {
 	GP<DjVuTXT> pText = BuildText(root);
@@ -1062,13 +1071,78 @@ static void WriteTextChunk(const GP<IFFByteStream>& out, const TextZone& root)
 	out->close_chunk();
 }
 
+static void WriteAnnoChunk(const GP<IFFByteStream>& out, const AnnoItems& items)
+{
+	string strText = JoinAnnotations(items);
+	if (strText.empty())
+		return;
+
+	out->put_chunk("ANTz");
+	{
+		GP<ByteStream> bzz = BSByteStream::create(out->get_bytestream(), 50);
+		bzz->writall(strText.data(), strText.length());
+	}
+	out->close_chunk();
+}
+
 static bool IsTextChunk(const GUTF8String& chkid)
 {
 	return chkid == "TXTa" || chkid == "TXTz";
 }
 
-// All chunks of the page are copied as they are, and the text is replaced
-static GP<DataPool> ReplaceText(const GP<DataPool>& pPage, const TextZone& root)
+bool IsAnnoChunk(const GUTF8String& chkid)
+{
+	return chkid == "ANTa" || chkid == "ANTz";
+}
+
+static bool ReadAnnoChunk(const GP<IFFByteStream>& in, const GUTF8String& chkid, AnnoItems& items)
+{
+	GP<ByteStream> data = in->get_bytestream();
+	return ParseAnnotations(ReadStream(chkid == "ANTz" ? BSByteStream::create(data) : data), items);
+}
+
+bool ReadPageAnnotations(const GP<DataPool>& pPage, AnnoItems& items)
+{
+	items.clear();
+	try
+	{
+		GP<IFFByteStream> in = IFFByteStream::create(pPage->get_stream());
+		GUTF8String chkid;
+		if (in->get_chunk(chkid) == 0 || chkid.substr(0, 5) != "FORM:")
+			return false;
+		while (in->get_chunk(chkid) != 0)
+		{
+			if (IsAnnoChunk(chkid) && !ReadAnnoChunk(in, chkid, items))
+				return false;
+			in->seek_close_chunk();
+		}
+		return true;
+	}
+	catch (GException&)
+	{
+		return false;
+	}
+}
+
+// What is changed on one page, NULL if it is not changed
+struct PageEdits
+{
+	PageEdits(const DocumentEdits& edits, int nPage)
+	{
+		map<int, TextZone>::const_iterator itText = edits.text.find(nPage);
+		pText = (itText != edits.text.end() ? &itText->second : NULL);
+		map<int, AnnoItems>::const_iterator itAnno = edits.anno.find(nPage);
+		pAnno = (itAnno != edits.anno.end() ? &itAnno->second : NULL);
+	}
+
+	bool IsEmpty() const { return pText == NULL && pAnno == NULL; }
+
+	const TextZone* pText;
+	const AnnoItems* pAnno;
+};
+
+// All chunks of the page are copied as they are, except for the changed ones
+static GP<DataPool> ReplaceChunks(const GP<DataPool>& pPage, const PageEdits& edits)
 {
 	GP<IFFByteStream> in = IFFByteStream::create(pPage->get_stream());
 	GP<ByteStream> stream = ByteStream::create();
@@ -1079,22 +1153,31 @@ static GP<DataPool> ReplaceText(const GP<DataPool>& pPage, const TextZone& root)
 	{
 		GP<IFFByteStream> out = IFFByteStream::create(stream);
 		out->put_chunk(chkid, 1);
-		bool bWritten = false;
+		bool bText = (edits.pText != NULL), bAnno = (edits.pAnno != NULL);
 		while (in->get_chunk(chkid) != 0)
 		{
-			if (!IsTextChunk(chkid))
+			if (edits.pText != NULL && IsTextChunk(chkid))
+			{
+				if (bText)
+					WriteTextChunk(out, *edits.pText);
+				bText = false;
+			}
+			else if (edits.pAnno != NULL && IsAnnoChunk(chkid))
+			{
+				if (bAnno)
+					WriteAnnoChunk(out, *edits.pAnno);
+				bAnno = false;
+			}
+			else
 			{
 				CopyChunk(in, out, chkid);
 			}
-			else if (!bWritten)
-			{
-				WriteTextChunk(out, root);
-				bWritten = true;
-			}
 			in->close_chunk();
 		}
-		if (!bWritten)
-			WriteTextChunk(out, root);
+		if (bAnno)
+			WriteAnnoChunk(out, *edits.pAnno);
+		if (bText)
+			WriteTextChunk(out, *edits.pText);
 		out->close_chunk();
 		out->flush();
 	}
@@ -1110,22 +1193,14 @@ struct ChunkInfo
 	bool operator==(const ChunkInfo& rhs) const { return id == rhs.id && data == rhs.data; }
 };
 
-static string ReadStream(const GP<ByteStream>& stream)
-{
-	string data;
-	char buffer[4096];
-	for (size_t nRead; (nRead = stream->read(buffer, sizeof(buffer))) > 0;)
-		data.append(buffer, nRead);
-	return data;
-}
-
 static string ReadPool(const GP<DataPool>& pPool)
 {
 	string data = ReadStream(pPool->get_stream());
 	return data.substr(0, 4) == "AT&T" ? data.substr(4) : data;
 }
 
-static void ReadChunks(const GP<DataPool>& pPage, vector<ChunkInfo>& chunks, GP<DjVuTXT>& pText)
+// Changed chunks are not in the list
+static void ReadChunks(const GP<DataPool>& pPage, const PageEdits& edits, vector<ChunkInfo>& chunks, GP<DjVuTXT>& pText)
 {
 	GP<IFFByteStream> in = IFFByteStream::create(pPage->get_stream());
 	GUTF8String chkid;
@@ -1134,7 +1209,10 @@ static void ReadChunks(const GP<DataPool>& pPage, vector<ChunkInfo>& chunks, GP<
 	chunks.back().id = chkid;
 	while (in->get_chunk(chkid) != 0)
 	{
-		if (IsTextChunk(chkid))
+		if (edits.pAnno != NULL && IsAnnoChunk(chkid))
+		{
+		}
+		else if (edits.pText != NULL && IsTextChunk(chkid))
 		{
 			if (pText == NULL)
 			{
@@ -1164,15 +1242,28 @@ static bool IsSameZone(const DjVuTXT::Zone& a, const DjVuTXT::Zone& b)
 	return true;
 }
 
-static bool CheckPage(const GP<DataPool>& pOld, const GP<DataPool>& pNew, const TextZone& root)
+static bool CheckPage(const GP<DataPool>& pOld, const GP<DataPool>& pNew, const PageEdits& edits)
 {
+	if (edits.IsEmpty())
+		return ReadPool(pOld) == ReadPool(pNew);
+
 	vector<ChunkInfo> oldChunks, newChunks;
-	GP<DjVuTXT> pOldText, pNewText, pExpected = BuildText(root);
-	ReadChunks(pOld, oldChunks, pOldText);
-	ReadChunks(pNew, newChunks, pNewText);
+	GP<DjVuTXT> pOldText, pNewText;
+	ReadChunks(pOld, edits, oldChunks, pOldText);
+	ReadChunks(pNew, edits, newChunks, pNewText);
 	if (!(oldChunks == newChunks))
 		return false;
 
+	if (edits.pAnno != NULL)
+	{
+		AnnoItems items;
+		if (!ReadPageAnnotations(pNew, items) || JoinAnnotations(items) != JoinAnnotations(*edits.pAnno))
+			return false;
+	}
+	if (edits.pText == NULL)
+		return true;
+
+	GP<DjVuTXT> pExpected = BuildText(*edits.pText);
 	if (pExpected->textUTF8.length() == 0)
 		return pNewText == NULL;
 	return pNewText != NULL && pNewText->textUTF8 == pExpected->textUTF8
@@ -1411,7 +1502,6 @@ static bool CheckDocument(const CString& strSource, const CString& strTarget, co
 	if (!IsSameOutline(outline, expected))
 		return false;
 
-	map<int, TextZone>::const_iterator it = edits.text.find(0);
 	if (before.pDoc == NULL)
 	{
 		GP<DataPool> pAfter = after.pPool;
@@ -1421,8 +1511,7 @@ static bool CheckDocument(const CString& strSource, const CString& strTarget, co
 				return false;
 			pAfter = after.pDoc->get_data(after.pDoc->get_djvm_dir()->page_to_file(0)->get_load_name());
 		}
-		return it != edits.text.end() ? CheckPage(before.pPool, pAfter, it->second)
-				: ReadPool(before.pPool) == ReadPool(pAfter);
+		return CheckPage(before.pPool, pAfter, PageEdits(edits, 0));
 	}
 	if (after.pDoc == NULL)
 		return false;
@@ -1443,9 +1532,8 @@ static bool CheckDocument(const CString& strSource, const CString& strTarget, co
 
 		GP<DataPool> pOldData = before.pDoc->get_data(pOld->get_load_name());
 		GP<DataPool> pNewData = after.pDoc->get_data(pNew->get_load_name());
-		it = (pOld->is_page() ? edits.text.find(pOld->get_page_num()) : edits.text.end());
-		if (it != edits.text.end() ? !CheckPage(pOldData, pNewData, it->second)
-				: ReadPool(pOldData) != ReadPool(pNewData))
+		// Page -1 has no changes
+		if (!CheckPage(pOldData, pNewData, PageEdits(edits, pOld->is_page() ? pOld->get_page_num() : -1)))
 			return false;
 	}
 	return true;
@@ -1462,16 +1550,21 @@ bool WriteEditedDocument(const CString& strSource, const CString& strTarget, con
 			DocumentFile doc;
 			doc.Read(strSource);
 
+			set<int> pages;
+			for (map<int, TextZone>::const_iterator it = edits.text.begin(); it != edits.text.end(); ++it)
+				pages.insert(it->first);
+			for (map<int, AnnoItems>::const_iterator it = edits.anno.begin(); it != edits.anno.end(); ++it)
+				pages.insert(it->first);
+			int nPageCount = (doc.pDoc == NULL ? 1 : doc.pDoc->get_djvm_dir()->get_pages_num());
+			if (!pages.empty() && (*pages.begin() < 0 || *pages.rbegin() >= nPageCount))
+				return false;
+
 			GP<DataPool> pSingle;
-			map<int, TextZone>::const_iterator it;
 			if (doc.pDoc == NULL)
 			{
 				pSingle = doc.pPool;
-				it = edits.text.find(0);
-				if (edits.text.size() > (it != edits.text.end() ? 1u : 0u))
-					return false;
-				if (it != edits.text.end())
-					pSingle = ReplaceText(pSingle, it->second);
+				if (!pages.empty())
+					pSingle = ReplaceChunks(pSingle, PageEdits(edits, 0));
 				if (edits.bOutline && !edits.outline.empty())
 				{
 					// Only a document with a directory can have an outline
@@ -1483,13 +1576,11 @@ bool WriteEditedDocument(const CString& strSource, const CString& strTarget, con
 			else
 			{
 				GP<DjVmDir> pDir = doc.pDoc->get_djvm_dir();
-				for (it = edits.text.begin(); it != edits.text.end(); ++it)
+				for (set<int>::const_iterator it = pages.begin(); it != pages.end(); ++it)
 				{
-					if (it->first < 0 || it->first >= pDir->get_pages_num())
-						return false;
-					GP<DjVmDir::File> pFile = pDir->page_to_file(it->first);
+					GP<DjVmDir::File> pFile = pDir->page_to_file(*it);
 					GUTF8String id = pFile->get_load_name();
-					GP<DataPool> pPage = ReplaceText(doc.pDoc->get_data(id), it->second);
+					GP<DataPool> pPage = ReplaceChunks(doc.pDoc->get_data(id), PageEdits(edits, *it));
 					int nPos = pDir->get_file_pos(pFile);
 					doc.pDoc->delete_file(id);
 					doc.pDoc->insert_file(pFile, pPage, nPos);
@@ -1524,13 +1615,4 @@ bool WriteEditedDocument(const CString& strSource, const CString& strTarget, con
 	{
 		return false;
 	}
-}
-
-bool GetTempNameNear(const CString& strPathName, CString& strTemp)
-{
-	int nSep = max(strPathName.ReverseFind('\\'), strPathName.ReverseFind('/'));
-	CString strFolder = (nSep >= 0 ? strPathName.Left(nSep + 1) : CString(_T(".")));
-	UINT nResult = ::GetTempFileName(strFolder, _T("wdv"), 0, strTemp.GetBuffer(MAX_PATH));
-	strTemp.ReleaseBuffer();
-	return nResult != 0;
 }

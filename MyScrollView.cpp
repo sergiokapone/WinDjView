@@ -65,7 +65,7 @@ protected:
 	DECLARE_MESSAGE_MAP()
 };
 
-const int s_nAnchorSize = 32;
+const int s_nAnchorSize = ScalePixels(32);
 
 HCURSOR CMyAnchorWnd::s_anchorCursors[11] = {0};
 
@@ -703,7 +703,9 @@ CMyAnchorWnd::CMyAnchorWnd()
 	  m_bVertScroll(false), m_bHorzScroll(false),
 	  m_pSetLayeredWindowAttributes(NULL), m_hUser32(NULL)
 {
-	m_bitmap.LoadBitmap(IDB_PAN_ANCHOR);
+	// The transparent color must stay exact, so pixels are only repeated
+	m_bitmap.Attach(::LoadImage(AfxFindResourceHandle(MAKEINTRESOURCE(IDB_PAN_ANCHOR), RT_BITMAP),
+			MAKEINTRESOURCE(IDB_PAN_ANCHOR), IMAGE_BITMAP, s_nAnchorSize, s_nAnchorSize, 0));
 
 	m_hUser32 = ::LoadLibrary(_T("user32.dll"));
 	if (m_hUser32 != NULL)
@@ -997,7 +999,7 @@ void CMyAnchorWnd::OnPaint()
 	// draw anchor shape
 	InitCursors();
 	HCURSOR hCursor = s_anchorCursors[m_nDefaultCursor];
-	::DrawIconEx(dc.m_hDC, 0, 0, hCursor, 0, 0, 0, NULL, DI_NORMAL);
+	::DrawIconEx(dc.m_hDC, 0, 0, hCursor, s_nAnchorSize, s_nAnchorSize, 0, NULL, DI_NORMAL);
 }
 
 void CMyAnchorWnd::PostNcDestroy()

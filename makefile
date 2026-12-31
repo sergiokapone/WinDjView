@@ -36,7 +36,7 @@ CPP_PCH_CREATE = /Yc"stdafx.h"
 CPP_FLAGS = $(CPP_FLAGS) /nologo /c /MT /W3 /EHsc /O2 /GL /GR- \
             /D "WIN32" $(WIN64) /D "NDEBUG" /D "_WINDOWS" /Fp$(PCH) /Fo"$(INTDIR)/"
 
-LINK_FLAGS = $(LINK_FLAGS) "libdjvu\$(LIBDJVU)" msimg32.lib version.lib shlwapi.lib \
+LINK_FLAGS = $(LINK_FLAGS) "libdjvu\$(LIBDJVU)" msimg32.lib version.lib shlwapi.lib wininet.lib \
              /nologo /subsystem:windows /incremental:no /machine:$(MACHINE) \
              /nodefaultlib:"msvcrt.lib" /ltcg /out:$(OUT)
 
@@ -62,6 +62,7 @@ clean:
 	@$(CPP) $(CPP_FLAGS) $(CPP_PCH) $<
 
 LINK_OBJS = \
+	"$(INTDIR)\AnnoEdit.obj" \
 	"$(INTDIR)\AnnotationDlg.obj" \
 	"$(INTDIR)\AppSettings.obj" \
 	"$(INTDIR)\BookmarkDlg.obj" \
@@ -71,6 +72,7 @@ LINK_OBJS = \
 	"$(INTDIR)\CropPagesDlg.obj" \
 	"$(INTDIR)\DarkDialogs.obj" \
 	"$(INTDIR)\DarkMode.obj" \
+	"$(INTDIR)\ScreenDPI.obj" \
 	"$(INTDIR)\DjVuDoc.obj" \
 	"$(INTDIR)\DjVuSource.obj" \
 	"$(INTDIR)\DjVuView.obj" \
@@ -82,6 +84,7 @@ LINK_OBJS = \
 	"$(INTDIR)\Global.obj" \
 	"$(INTDIR)\GotoPageDlg.obj" \
 	"$(INTDIR)\InstallDicDlg.obj" \
+	"$(INTDIR)\LinkDlg.obj" \
 	"$(INTDIR)\MagnifyWnd.obj" \
 	"$(INTDIR)\MainFrm.obj" \
 	"$(INTDIR)\MDIChild.obj" \
@@ -118,6 +121,7 @@ LINK_OBJS = \
 	"$(INTDIR)\TextZoneDlg.obj" \
 	"$(INTDIR)\ThumbnailsThread.obj" \
 	"$(INTDIR)\ThumbnailsView.obj" \
+	"$(INTDIR)\Update.obj" \
 	"$(INTDIR)\UpdateDlg.obj" \
 	"$(INTDIR)\WinDjView.obj" \
 	"$(INTDIR)\XMLParser.obj" \
@@ -127,6 +131,7 @@ LINK_OBJS = \
 $(OUT) : "$(INTDIR)" $(LINK_OBJS)
 	@$(LINK) $(LINK_FLAGS) $(LINK_OBJS)
 
+"$(INTDIR)\AnnoEdit.obj" : AnnoEdit.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\AnnotationDlg.obj" : AnnotationDlg.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\AppSettings.obj" : AppSettings.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\BookmarkDlg.obj" : BookmarkDlg.cpp "$(INTDIR)" $(PCH)
@@ -147,6 +152,7 @@ $(OUT) : "$(INTDIR)" $(LINK_OBJS)
 "$(INTDIR)\Global.obj" : Global.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\GotoPageDlg.obj" : GotoPageDlg.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\InstallDicDlg.obj" : InstallDicDlg.cpp "$(INTDIR)" $(PCH)
+"$(INTDIR)\LinkDlg.obj" : LinkDlg.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\MagnifyWnd.obj" : MagnifyWnd.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\MainFrm.obj" : MainFrm.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\MDIChild.obj" : MDIChild.cpp "$(INTDIR)" $(PCH)
@@ -170,6 +176,7 @@ $(OUT) : "$(INTDIR)" $(LINK_OBJS)
 "$(INTDIR)\ProgressDlg.obj"	: ProgressDlg.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\RenderThread.obj" : RenderThread.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\Scaling.obj" : Scaling.cpp "$(INTDIR)" $(PCH)
+"$(INTDIR)\ScreenDPI.obj" : ScreenDPI.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\SearchResultsView.obj" : SearchResultsView.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\Session.obj" : Session.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\SettingsAdvancedPage.obj" : SettingsAdvancedPage.cpp "$(INTDIR)" $(PCH)
@@ -182,6 +189,7 @@ $(OUT) : "$(INTDIR)" $(LINK_OBJS)
 "$(INTDIR)\TextLayerView.obj" : TextLayerView.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\ThumbnailsThread.obj" : ThumbnailsThread.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\ThumbnailsView.obj" : ThumbnailsView.cpp "$(INTDIR)" $(PCH)
+"$(INTDIR)\Update.obj" : Update.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\UpdateDlg.obj" : UpdateDlg.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\WinDjView.obj" : WinDjView.cpp "$(INTDIR)" $(PCH)
 "$(INTDIR)\XMLParser.obj" : XMLParser.cpp "$(INTDIR)" $(PCH)

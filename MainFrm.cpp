@@ -74,6 +74,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_UPDATE_COMMAND_UI(ID_WINDOW_ACTIVATE_FIRST, OnUpdateWindowList)
 	ON_COMMAND_RANGE(ID_WINDOW_ACTIVATE_FIRST, ID_WINDOW_ACTIVATE_LAST, OnActivateWindow)
 	ON_UPDATE_COMMAND_UI(ID_INDICATOR_ADJUST, OnUpdateStatusAdjust)
+	ON_UPDATE_COMMAND_UI(ID_INDICATOR_UPDATE, OnUpdateStatusUpdate)
 	ON_UPDATE_COMMAND_UI(ID_INDICATOR_MODE, OnUpdateStatusMode)
 	ON_UPDATE_COMMAND_UI(ID_INDICATOR_PAGE, OnUpdateStatusPage)
 	ON_UPDATE_COMMAND_UI(ID_INDICATOR_SIZE, OnUpdateStatusSize)
@@ -104,7 +105,6 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_COMMAND(ID_WINDOW_PREV, OnWindowPrev)
 	ON_WM_ERASEBKGND()
 	ON_WM_NCACTIVATE()
-	ON_MESSAGE_VOID(WM_NOTIFY_NEW_VERSION, OnNewVersion)
 	ON_WM_NCDESTROY()
 	ON_UPDATE_COMMAND_UI_RANGE(ID_LAYOUT_CONTINUOUS, ID_LAYOUT_FACING, OnUpdateDisable)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_MODE_DRAG, ID_MODE_ZOOM_RECT, OnUpdateDisable)
@@ -113,6 +113,8 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_UPDATE_COMMAND_UI(ID_VIEW_WARM_PAPER, OnUpdateViewWarmPaper)
 	ON_COMMAND(ID_VIEW_DARK_MODE, OnViewDarkMode)
 	ON_UPDATE_COMMAND_UI(ID_VIEW_DARK_MODE, OnUpdateViewDarkMode)
+	ON_COMMAND(ID_VIEW_DARK_PAGES, OnViewDarkPages)
+	ON_UPDATE_COMMAND_UI(ID_VIEW_DARK_PAGES, OnUpdateViewDarkPages)
 	ON_COMMAND_RANGE(ID_TOOLBAR_SIZE_SMALL, ID_TOOLBAR_SIZE_LARGE, OnToolbarIconSize)
 	ON_UPDATE_COMMAND_UI_RANGE(ID_TOOLBAR_SIZE_SMALL, ID_TOOLBAR_SIZE_LARGE, OnUpdateToolbarIconSize)
 	ON_COMMAND(ID_VIEW_CROPPAGES, OnViewCropPages)
@@ -127,10 +129,12 @@ static UINT indicators[] =
 	ID_MOUSE_POS,
 	ID_INDICATOR_PAGE,
 	ID_INDICATOR_SIZE,
-	ID_ROTATE_PAGES
+	ID_ROTATE_PAGES,
+	ID_INDICATOR_UPDATE
 };
 
 const int s_nIndicatorPage = 4;
+const int s_nIndicatorUpdate = 7;
 
 
 // CMainFrame construction/destruction
@@ -235,7 +239,7 @@ void CMainFrame::OnActivate(UINT nState, CWnd* pWndOther, BOOL bMinimized)
 
 void CMainFrame::InitToolBar()
 {
-	m_wndToolBar.GetToolBar().SetHeight(30);
+	m_wndToolBar.GetToolBar().SetHeight(ScalePixels(30));
 	m_wndToolBar.GetToolBar().SetWindowText(LoadString(IDS_TOOLBAR_TITLE));
 	m_wndToolBar.SetWindowText(LoadString(IDS_TOOLBAR_TITLE));
 
@@ -245,37 +249,37 @@ void CMainFrame::InitToolBar()
 	}
 
 	int nComboPage = m_wndToolBar.GetToolBar().CommandToIndex(ID_VIEW_NEXTPAGE) - 1;
-	m_wndToolBar.SetControl(nComboPage, IDC_PAGENUM, 110);
+	m_wndToolBar.SetControl(nComboPage, IDC_PAGENUM, ScalePixels(110));
 
 	CRect rcItem;
 	m_wndToolBar.GetToolBar().GetItemRect(nComboPage, rcItem);
 	rcItem.DeflateRect(3, 0);
-	rcItem.bottom += 400;
+	rcItem.bottom += ScalePixels(400);
 
 	m_cboPage.Create(WS_CHILD | WS_VISIBLE | WS_DISABLED | WS_VSCROLL
 			| CBS_DROPDOWN | CBS_AUTOHSCROLL, rcItem, &m_wndToolBar.GetToolBar(), IDC_PAGENUM);
 	m_cboPage.SetFont(&m_boldFont);
-	m_cboPage.SetItemHeight(-1, 16);
+	m_cboPage.SetItemHeight(-1, ScalePixels(16));
 	//m_cboPage.GetEditCtrl()->SetInteger();
 
 	int nComboZoom = m_wndToolBar.GetToolBar().CommandToIndex(ID_ZOOM_IN) - 1;
-	m_wndToolBar.SetControl(nComboZoom, IDC_ZOOM, 110);
+	m_wndToolBar.SetControl(nComboZoom, IDC_ZOOM, ScalePixels(110));
 
 	m_wndToolBar.GetToolBar().GetItemRect(nComboZoom, rcItem);
 	rcItem.DeflateRect(3, 0);
-	rcItem.bottom += 400;
+	rcItem.bottom += ScalePixels(400);
 
 	m_cboZoom.Create(WS_CHILD | WS_VISIBLE | WS_DISABLED | WS_VSCROLL
 			| CBS_DROPDOWN | CBS_AUTOHSCROLL, rcItem, &m_wndToolBar.GetToolBar(), IDC_ZOOM);
 	m_cboZoom.SetFont(&m_boldFont);
-	m_cboZoom.SetItemHeight(-1, 16);
+	m_cboZoom.SetItemHeight(-1, ScalePixels(16));
 	m_cboZoom.GetEditCtrl()->SetReal();
 	m_cboZoom.GetEditCtrl()->SetPercent();
 }
 
 void CMainFrame::InitDictBar()
 {
-	m_wndDictBar.GetToolBar().SetHeight(30);
+	m_wndDictBar.GetToolBar().SetHeight(ScalePixels(30));
 	m_wndDictBar.GetToolBar().SetWindowText(LoadString(IDS_DICTBAR_TITLE));
 	m_wndDictBar.SetWindowText(LoadString(IDS_DICTBAR_TITLE));
 
@@ -301,12 +305,12 @@ void CMainFrame::InitDictBar()
 
 	// Lookup combo
 	m_wndDictBar.GetToolBarCtrl().InsertButton(1, &btnSep);
-	m_wndDictBar.SetControl(1, IDC_LOOKUP, 135);
+	m_wndDictBar.SetControl(1, IDC_LOOKUP, ScalePixels(135));
 
 	CRect rcItem;
 	m_wndDictBar.GetToolBar().GetItemRect(1, rcItem);
 	rcItem.DeflateRect(3, 0);
-	rcItem.bottom += 160;
+	rcItem.bottom += ScalePixels(160);
 
 	m_cboLookup.Create(WS_CHILD | WS_VISIBLE | WS_VSCROLL
 			| CBS_DROPDOWN | CBS_AUTOHSCROLL, rcItem, &m_wndDictBar.GetToolBar(), IDC_LOOKUP);
@@ -314,7 +318,7 @@ void CMainFrame::InitDictBar()
 			CBES_EX_CASESENSITIVE | CBES_EX_NOEDITIMAGE);
 	m_cboLookup.GetComboBoxCtrl()->ModifyStyle(CBS_SORT | CBS_NOINTEGRALHEIGHT, CBS_AUTOHSCROLL);
 	m_cboLookup.SetFont(&m_font);
-	m_cboLookup.SetItemHeight(-1, 16);
+	m_cboLookup.SetItemHeight(-1, ScalePixels(16));
 
 	m_cboLookup.SetWindowText(theApp.GetAppSettings()->strFind);
 
@@ -323,32 +327,32 @@ void CMainFrame::InitDictBar()
 
 	// Language combo
 	m_wndDictBar.GetToolBarCtrl().InsertButton(5, &btnSep);
-	m_wndDictBar.SetControl(5, IDC_LANGUAGE_LIST, 250);
+	m_wndDictBar.SetControl(5, IDC_LANGUAGE_LIST, ScalePixels(250));
 
 	m_wndDictBar.GetToolBar().GetItemRect(5, rcItem);
 	rcItem.DeflateRect(3, 0);
-	rcItem.bottom += 160;
+	rcItem.bottom += ScalePixels(160);
 
 	m_cboLangs.Create(WS_CHILD | WS_VISIBLE | WS_VSCROLL
 			| CBS_DROPDOWNLIST | CBS_AUTOHSCROLL, rcItem, &m_wndDictBar.GetToolBar(), IDC_LANGUAGE_LIST);
 	m_cboLangs.SetFont(&m_boldFont);
-	m_cboLangs.SetItemHeight(-1, 16);
+	m_cboLangs.SetItemHeight(-1, ScalePixels(16));
 
 	m_wndDictBar.GetToolBarCtrl().InsertButton(6, &btnSep);
 	m_wndDictBar.InsertLabel(7, IDC_DICTIONARY_LABEL, &m_font);
 
 	// Dictionary combo
 	m_wndDictBar.GetToolBarCtrl().InsertButton(8, &btnSep);
-	m_wndDictBar.SetControl(8, IDC_DICTIONARY, 350);
+	m_wndDictBar.SetControl(8, IDC_DICTIONARY, ScalePixels(350));
 
 	m_wndDictBar.GetToolBar().GetItemRect(8, rcItem);
 	rcItem.DeflateRect(3, 0);
-	rcItem.bottom += 160;
+	rcItem.bottom += ScalePixels(160);
 
 	m_cboDict.Create(WS_CHILD | WS_VISIBLE | WS_VSCROLL
 			| CBS_DROPDOWNLIST | CBS_AUTOHSCROLL, rcItem, &m_wndDictBar.GetToolBar(), IDC_DICTIONARY);
 	m_cboDict.SetFont(&m_boldFont);
-	m_cboDict.SetItemHeight(-1, 16);
+	m_cboDict.SetItemHeight(-1, ScalePixels(16));
 
 	m_nCurLang = theApp.GetAppSettings()->nCurLang;
 	m_nCurDict = theApp.GetAppSettings()->nCurDict;
@@ -1370,6 +1374,31 @@ switch (pView->GetRotate())
 	}
 }
 
+void CMainFrame::OnUpdateStatusUpdate(CCmdUI* pCmdUI)
+{
+	// A click there installs the new version, see CMyStatusBar
+	if (!theApp.GetUpdater().HasUpdate())
+	{
+		m_wndStatusBar.SetPaneInfo(s_nIndicatorUpdate, ID_INDICATOR_UPDATE, SBPS_DISABLED | SBPS_NOBORDERS, 0);
+		pCmdUI->Enable(false);
+		return;
+	}
+
+	CString strNewMessage = FormatString(ID_INDICATOR_UPDATE, theApp.GetUpdater().GetVersion());
+
+	CStatusBarCtrl& status = m_wndStatusBar.GetStatusBarCtrl();
+	if (status.GetText(s_nIndicatorUpdate, 0) != strNewMessage)
+	{
+		pCmdUI->SetText(strNewMessage);
+		status.SetText(strNewMessage, s_nIndicatorUpdate, 0);
+
+		CWindowDC dc(&status);
+		CFont* pOldFont = dc.SelectObject(status.GetFont());
+		m_wndStatusBar.SetPaneInfo(s_nIndicatorUpdate, ID_INDICATOR_UPDATE, 0, dc.GetTextExtent(strNewMessage).cx + 2);
+		dc.SelectObject(pOldFont);
+	}
+}
+
 BOOL CMainFrame::OnCommand(WPARAM wParam, LPARAM lParam)
 {
 	if (IsFullscreenMode())
@@ -1929,26 +1958,6 @@ void CMainFrame::OnMouseWheelPage(NMHDR* pNMHDR, LRESULT* pResult)
 	*pResult = 1;
 }
 
-void CMainFrame::OnNewVersion()
-{
-	CPushRoutingFrame* pPushFrame = NULL;
-	if (IsFullscreenMode())
-		pPushFrame = new CPushRoutingFrame((CFrameWnd*) m_pFullscreenWnd);
-
-	CDjViewApp::MessageBoxOptions mbo;
-	mbo.strCheckBox = LoadString(IDS_CHECK_UPDATES);
-	//mbo.pCheckValue = &theApp.GetAppSettings()->bCheckUpdates;
-	if (theApp.DoMessageBox(FormatString(IDS_NEW_VERSION_AVAILABLE, theApp.m_strNewVersion),
-			MB_ICONQUESTION | MB_YESNO, 0, mbo) == IDYES)
-	{
-		::ShellExecute(NULL, _T("open"), LoadString(IDS_WEBSITE_URL),
-				NULL, NULL, SW_SHOW);
-	}
-
-	if (pPushFrame != NULL)
-		delete pPushFrame;
-}
-
 void CMainFrame::OnNcDestroy()
 {
 	// From MFC:  CWnd::OnNcDestroy
@@ -2037,8 +2046,17 @@ void CMainFrame::OnUpdateViewCropPages(CCmdUI* pCmdUI)
 	pCmdUI->Enable(true);
 }
 
+// Icons are drawn for 16, 24 and 32 pixels. On a scaled display the next larger
+// ones are taken and made as large as needed.
+static int GetIconSourceSize(int nSize)
+{
+	int nScaled = ScalePixels(nSize);
+	return (nScaled <= 16 ? 16 : (nScaled <= 24 ? 24 : 32));
+}
+
 static UINT GetMainToolbarResID(int nSize, bool bGrayed)
 {
+	nSize = GetIconSourceSize(nSize);
 	if (nSize == 32)
 		return bGrayed ? IDR_TOOLBAR_32_GRAYED : IDR_TOOLBAR_32;
 	if (nSize == 24)
@@ -2048,6 +2066,7 @@ static UINT GetMainToolbarResID(int nSize, bool bGrayed)
 
 static UINT GetDictToolbarResID(int nSize, bool bGrayed)
 {
+	nSize = GetIconSourceSize(nSize);
 	if (nSize == 32)
 		return bGrayed ? IDR_DICT_BAR_32_GRAYED : IDR_DICT_BAR_32;
 	if (nSize == 24)
@@ -2055,28 +2074,40 @@ static UINT GetDictToolbarResID(int nSize, bool bGrayed)
 	return bGrayed ? IDR_DICT_BAR_GRAYED : IDR_DICT_BAR;
 }
 
+static HBITMAP LoadToolbarIcons(int nSize, UINT nID)
+{
+	HBITMAP hBitmap = LoadUiBitmap(nID);
+	int nSource = GetIconSourceSize(nSize), nScaled = ScalePixels(nSize);
+	if (hBitmap == NULL || nSource == nScaled)
+		return hBitmap;
+
+	HBITMAP hScaled = ScaleIcons(hBitmap, nSource, nSource, nScaled, nScaled, RGB(192, 192, 192));
+	::DeleteObject(hBitmap);
+	return hScaled;
+}
+
 static void CreateToolbarImageList(CImageList& imageList, int nSize, UINT nID)
 {
 	if (imageList.m_hImageList != NULL)
 		imageList.DeleteImageList();
 
-	HBITMAP hbm = LoadUiBitmap(nID);
+	HBITMAP hbm = LoadToolbarIcons(nSize, nID);
 	if (hbm == NULL)
 		return;
 
 	CBitmap bitmap;
 	bitmap.Attach(hbm);
 
-	imageList.Create(nSize, nSize, ILC_COLOR32, 0, 1);
+	imageList.Create(ScalePixels(nSize), ScalePixels(nSize), ILC_COLOR32, 0, 1);
 	imageList.Add(&bitmap, RGB(192, 192, 192));
 }
 
-static void ReloadIcons(CImageList& imageList, UINT nID)
+static void ReloadIcons(CImageList& imageList, int nSize, UINT nID)
 {
 	if (imageList.m_hImageList == NULL)
 		return;
 
-	HBITMAP hbm = LoadUiBitmap(nID);
+	HBITMAP hbm = LoadToolbarIcons(nSize, nID);
 	if (hbm == NULL)
 		return;
 
@@ -2094,11 +2125,11 @@ void CMainFrame::ApplyToolbarSize()
 	int nSize = (m_nToolbarIconSize == 24 || m_nToolbarIconSize == 32) ? m_nToolbarIconSize : 16;
 	m_nToolbarIconSize = nSize;
 
-	CSize szImg(nSize, nSize);
-	CSize szBtn(nSize == 16 ? 23 : nSize + 8, nSize + 6);
-	int nBarHeight = nSize + 14;
-	int nComboEditHeight = (nSize == 32) ? 20 : (nSize == 24 ? 18 : 16);
-	int nMainComboWidth = (nSize == 32) ? 126 : (nSize == 24 ? 118 : 110);
+	CSize szImg(ScalePixels(nSize), ScalePixels(nSize));
+	CSize szBtn(ScalePixels(nSize == 16 ? 23 : nSize + 8), ScalePixels(nSize + 6));
+	int nBarHeight = ScalePixels(nSize + 14);
+	int nComboEditHeight = ScalePixels((nSize == 32) ? 20 : (nSize == 24 ? 18 : 16));
+	int nMainComboWidth = ScalePixels((nSize == 32) ? 126 : (nSize == 24 ? 118 : 110));
 
 	// Main toolbar
 	m_wndToolBar.GetToolBarCtrl().SetImageList(NULL);
@@ -2120,7 +2151,7 @@ void CMainFrame::ApplyToolbarSize()
 		m_cboPage.SetItemHeight(-1, nComboEditHeight);
 	if (m_cboZoom.m_hWnd != NULL)
 		m_cboZoom.SetItemHeight(-1, nComboEditHeight);
-	m_wndToolBar.RepositionControls(400);
+	m_wndToolBar.RepositionControls(ScalePixels(400));
 
 	// Dictionary bar
 	m_wndDictBar.GetToolBarCtrl().SetImageList(NULL);
@@ -2135,9 +2166,9 @@ void CMainFrame::ApplyToolbarSize()
 	m_wndDictBar.GetToolBar().SetSizes(szBtn, szImg);
 	m_wndDictBar.GetToolBar().SetHeight(nBarHeight);
 	m_wndDictBar.UpdateLabelsWidth();
-	m_wndDictBar.SetControlWidth(IDC_LOOKUP, 135);
-	m_wndDictBar.SetControlWidth(IDC_LANGUAGE_LIST, 250);
-	m_wndDictBar.SetControlWidth(IDC_DICTIONARY, 350);
+	m_wndDictBar.SetControlWidth(IDC_LOOKUP, ScalePixels(135));
+	m_wndDictBar.SetControlWidth(IDC_LANGUAGE_LIST, ScalePixels(250));
+	m_wndDictBar.SetControlWidth(IDC_DICTIONARY, ScalePixels(350));
 	m_wndDictBar.GetToolBarCtrl().AutoSize();
 
 	if (m_cboLookup.m_hWnd != NULL)
@@ -2146,7 +2177,7 @@ void CMainFrame::ApplyToolbarSize()
 		m_cboLangs.SetItemHeight(-1, nComboEditHeight);
 	if (m_cboDict.m_hWnd != NULL)
 		m_cboDict.SetItemHeight(-1, nComboEditHeight);
-	m_wndDictBar.RepositionControls(160);
+	m_wndDictBar.RepositionControls(ScalePixels(160));
 
 	RecalcLayout();
 	m_wndToolBar.Invalidate();
@@ -2173,10 +2204,10 @@ void CMainFrame::UpdateToolbarIcons()
 		return;
 	m_bDarkIcons = IsDarkMode();
 
-	ReloadIcons(m_imageListBar, GetMainToolbarResID(m_nToolbarIconSize, false));
-	ReloadIcons(m_imageListGrayed, GetMainToolbarResID(m_nToolbarIconSize, true));
-	ReloadIcons(m_imageListDict, GetDictToolbarResID(m_nToolbarIconSize, false));
-	ReloadIcons(m_imageListDictGrayed, GetDictToolbarResID(m_nToolbarIconSize, true));
+	ReloadIcons(m_imageListBar, m_nToolbarIconSize, GetMainToolbarResID(m_nToolbarIconSize, false));
+	ReloadIcons(m_imageListGrayed, m_nToolbarIconSize, GetMainToolbarResID(m_nToolbarIconSize, true));
+	ReloadIcons(m_imageListDict, m_nToolbarIconSize, GetDictToolbarResID(m_nToolbarIconSize, false));
+	ReloadIcons(m_imageListDictGrayed, m_nToolbarIconSize, GetDictToolbarResID(m_nToolbarIconSize, true));
 
 	m_wndToolBar.GetToolBar().Invalidate();
 	m_wndDictBar.GetToolBar().Invalidate();
@@ -2202,9 +2233,7 @@ void CMainFrame::OnUpdateToolbarIconSize(CCmdUI* pCmdUI)
 void CMainFrame::OnViewDarkMode()
 {
 	CAppSettings* pAppSettings = theApp.GetAppSettings();
-	pAppSettings->bDarkMode = !pAppSettings->bDarkMode;
-	// Dark mode shows pages inverted; this can still be changed in the settings
-	theApp.GetDisplaySettings()->bInvertColors = pAppSettings->bDarkMode;
+	ToggleDarkMode(*pAppSettings, *theApp.GetDisplaySettings());
 
 	SetDarkMode(pAppSettings->bDarkMode);
 	theApp.UpdateObservers(APP_SETTINGS_CHANGED);
@@ -2215,6 +2244,17 @@ void CMainFrame::OnViewDarkMode()
 void CMainFrame::OnUpdateViewDarkMode(CCmdUI* pCmdUI)
 {
 	pCmdUI->SetCheck(IsDarkMode());
+}
+
+void CMainFrame::OnViewDarkPages()
+{
+	ToggleDarkPages(*theApp.GetAppSettings(), *theApp.GetDisplaySettings());
+	theApp.UpdateObservers(APP_SETTINGS_CHANGED);
+}
+
+void CMainFrame::OnUpdateViewDarkPages(CCmdUI* pCmdUI)
+{
+	pCmdUI->SetCheck(theApp.GetDisplaySettings()->IsInverted());
 }
 
 LRESULT CMainFrame::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)

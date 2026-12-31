@@ -367,6 +367,9 @@ protected:
 	bool m_bHoverIsCustom, m_bClickedCustom;
 	int m_nHoverPage;
 	Annotation* GetAnnotationFromPoint(const CPoint& point, int& nPage, bool& bCustom);
+	// Finds the clicked link or note in the document itself, shows a message if
+	// it cannot be changed
+	bool FindClickedLink(AnnoItems& items, int& nItem);
 	bool PtInAnnotation(const Annotation& anno, int nPage, const CPoint& point);
 	void UpdateHoverAnnotation(const CPoint& point);
 	void UpdateHoverAnnotation();
@@ -549,6 +552,10 @@ protected:
 	afx_msg void OnHighlight(UINT nID);
 	afx_msg void OnAddAnnotation();
 	afx_msg void OnUpdateHighlight(CCmdUI* pCmdUI);
+	afx_msg void OnAddLink();
+	afx_msg void OnEditLink();
+	afx_msg void OnDeleteLink();
+	afx_msg void OnUpdateLink(CCmdUI* pCmdUI);
 	afx_msg void OnEditAnnotation();
 	afx_msg void OnDeleteAnnotation();
 	afx_msg void OnDeleteAnnotationPage();

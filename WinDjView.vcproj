@@ -79,7 +79,7 @@
 			/>
 			<Tool
 				Name="VCLinkerTool"
-				AdditionalDependencies="libdjvu/libdjvu.lib msimg32.lib version.lib shlwapi.lib"
+				AdditionalDependencies="libdjvu/libdjvu.lib msimg32.lib version.lib shlwapi.lib wininet.lib"
 				LinkIncremental="1"
 				SuppressStartupBanner="true"
 				GenerateManifest="false"
@@ -174,7 +174,7 @@
 			/>
 			<Tool
 				Name="VCLinkerTool"
-				AdditionalDependencies="libdjvu/libdjvud.lib msimg32.lib version.lib shlwapi.lib"
+				AdditionalDependencies="libdjvu/libdjvud.lib msimg32.lib version.lib shlwapi.lib wininet.lib"
 				LinkIncremental="2"
 				SuppressStartupBanner="true"
 				GenerateManifest="false"
@@ -271,7 +271,7 @@
 			/>
 			<Tool
 				Name="VCLinkerTool"
-				AdditionalDependencies="libdjvu/libdjvu64.lib msimg32.lib version.lib shlwapi.lib"
+				AdditionalDependencies="libdjvu/libdjvu64.lib msimg32.lib version.lib shlwapi.lib wininet.lib"
 				LinkIncremental="1"
 				SuppressStartupBanner="true"
 				GenerateManifest="false"
@@ -366,7 +366,7 @@
 			/>
 			<Tool
 				Name="VCLinkerTool"
-				AdditionalDependencies="libdjvu/libdjvud64.lib msimg32.lib version.lib shlwapi.lib"
+				AdditionalDependencies="libdjvu/libdjvud64.lib msimg32.lib version.lib shlwapi.lib wininet.lib"
 				LinkIncremental="2"
 				SuppressStartupBanner="true"
 				GenerateManifest="false"
@@ -444,6 +444,18 @@
 			</File>
 			<File
 				RelativePath=".\DarkMode.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\ScreenDPI.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\AnnoEdit.cpp"
+				>
+			</File>
+			<File
+				RelativePath=".\LinkDlg.cpp"
 				>
 			</File>
 			<File
@@ -661,6 +673,10 @@
 				>
 			</File>
 			<File
+				RelativePath="Update.cpp"
+				>
+			</File>
+			<File
 				RelativePath="UpdateDlg.cpp"
 				>
 			</File>
@@ -711,6 +727,18 @@
 			</File>
 			<File
 				RelativePath=".\DarkMode.h"
+				>
+			</File>
+			<File
+				RelativePath=".\ScreenDPI.h"
+				>
+			</File>
+			<File
+				RelativePath=".\AnnoEdit.h"
+				>
+			</File>
+			<File
+				RelativePath=".\LinkDlg.h"
 				>
 			</File>
 			<File
@@ -891,6 +919,10 @@
 			</File>
 			<File
 				RelativePath="ThumbnailsView.h"
+				>
+			</File>
+			<File
+				RelativePath="Update.h"
 				>
 			</File>
 			<File

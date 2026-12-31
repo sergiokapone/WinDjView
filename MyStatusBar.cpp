@@ -17,6 +17,7 @@
 //	http://www.gnu.org/copyleft/gpl.html
 
 #include "stdafx.h"
+#include "resource.h"
 #include "MyStatusBar.h"
 
 #ifdef _DEBUG
@@ -39,6 +40,8 @@ CMyStatusBar::~CMyStatusBar()
 BEGIN_MESSAGE_MAP(CMyStatusBar, CStatusBar)
 	ON_MESSAGE(WM_SETTEXT, OnSetText)
 	ON_WM_PAINT()
+	ON_WM_LBUTTONUP()
+	ON_WM_SETCURSOR()
 	ON_WM_NCPAINT()
 	ON_WM_ERASEBKGND()
 END_MESSAGE_MAP()
@@ -92,6 +95,38 @@ void CMyStatusBar::DrawItem(LPDRAWITEMSTRUCT lpDrawItem)
 	dc.SelectObject(pOldBrush);
 
 	dc.Detach();
+}
+
+bool CMyStatusBar::IsOverUpdate(CPoint point)
+{
+	CRect rcItem;
+	int nPane = CommandToIndex(ID_INDICATOR_UPDATE);
+	if (nPane == -1 || (GetPaneStyle(nPane) & SBPS_DISABLED) != 0)
+		return false;
+	GetItemRect(nPane, rcItem);
+	return rcItem.PtInRect(point) != 0;
+}
+
+void CMyStatusBar::OnLButtonUp(UINT nFlags, CPoint point)
+{
+	// The window can be closed after this command, so do not wait for it here
+	if (IsOverUpdate(point))
+		GetParentFrame()->PostMessage(WM_COMMAND, ID_UPDATE_INSTALL);
+
+	CStatusBar::OnLButtonUp(nFlags, point);
+}
+
+BOOL CMyStatusBar::OnSetCursor(CWnd* pWnd, UINT nHitTest, UINT message)
+{
+	CPoint ptCursor;
+	::GetCursorPos(&ptCursor);
+	ScreenToClient(&ptCursor);
+	if (nHitTest == HTCLIENT && IsOverUpdate(ptCursor))
+	{
+		::SetCursor(::LoadCursor(NULL, IDC_HAND));
+		return true;
+	}
+	return CStatusBar::OnSetCursor(pWnd, nHitTest, message);
 }
 
 void CMyStatusBar::OnPaint()

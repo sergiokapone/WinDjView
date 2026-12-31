@@ -280,7 +280,7 @@ void CMyToolBar::OnUpdate(const Observable* source, const Message* message)
 		if (!m_labels.empty())
 		{
 			GetToolBarCtrl().AutoSize();
-			RepositionControls(160);
+			RepositionControls(ScalePixels(160));
 			Invalidate(false);
 		}
 	}

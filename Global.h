@@ -80,6 +80,8 @@ void MakeWString(const CString& strText, wstring& result);
 bool MakeWString(const GUTF8String& text, wstring& result);
 void MakeANSIString(const wstring& text, string& result);
 void MakeANSIString(const CString& strText, string& result);
+// Contents of a text file in UTF-8, with a mark in the beginning
+void MakeUTF8File(const wstring& text, string& result);
 CString MakeCString(const wstring& text);
 CString MakeCString(const GUTF8String& text);
 GUTF8String MakeUTF8String(const CString& strText);
@@ -97,8 +99,29 @@ CString AddFileType(const CString& strFilter, const CString& strOther);
 // Replaces "####" in the file name, and sets the extension of DjVu documents
 CString FillFileTemplate(const CString& strPathName, const CString& strText);
 GUTF8String MakeUTF8String(const wstring& strText);
+// Returns -1 if the text is damaged
+int ReadUTF8Character(const char* str, int& nBytes);
+
+// Reads a number with a dot or a comma, whatever the regional settings are
+bool ParseNumber(const CString& strText, double& fValue);
+// Reads the place on a page from a link: "x,y", "x;y" or only "y"
+void ParsePosition(const GUTF8String& strText, double& fX, double& fY);
+
+// File name for an exported page. The title can contain any characters.
+CString MakePageFileName(const CString& strTitle, int nPage, bool bSelection);
+
+// Web and mail addresses can be opened at once. Everything else (programs,
+// files, other protocols) comes from a document, which can not be trusted.
+bool IsWebLink(const CString& strURL);
+// Adds the missing "http://" and removes characters which can not be in an address
+CString NormalizeLink(const CString& strURL);
 
 bool MoveToTrash(LPCTSTR lpszFileName);
+// The old contents are replaced only after everything has been written to a
+// temporary file in the same folder, so they are never lost or cut
+bool WriteFileSafely(const CString& strPathName, const void* pData, size_t nLength);
+// Creates an empty file with an unused name in the same folder
+bool GetTempNameNear(const CString& strPathName, CString& strTemp);
 
 void CreateSystemDialogFont(CFont& font);
 void CreateSystemIconFont(CFont& font);
@@ -112,6 +135,7 @@ CRect GetMonitorRect(CWnd* pWnd);
 
 bool IsFromCurrentProcess(CWnd* pWnd);
 
+void ParseVersion(const CString& strVersion, vector<int>& result);
 int CompareVersions(const CString& strFirst, const CString& strSecond);
 CString FormatDouble(double fValue);
 void AFXAPI DDX_MyText(CDataExchange* pDX, int nIDC, double& value, double def = 0.0, LPCTSTR pszSuffix = NULL);
@@ -176,6 +200,7 @@ inline CSize GetClientSize(const CWnd& wnd)
 #define OUTLINE_CHANGED 33
 #define TEXT_ZONE_SELECTED 34
 #define TEXT_ZONE_CLICKED 35
+#define PAGE_ANNO_CHANGED 36
 
 class CDIB;
 struct Bookmark;

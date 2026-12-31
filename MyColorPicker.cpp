@@ -109,8 +109,8 @@ const int c_nColorTableSize = sizeof(colorTable)/sizeof(ColorPreset);
 const COLORREF COMBOBOX_DISABLED_COLOR_OUT = RGB(201, 199, 186);
 const COLORREF COMBOBOX_DISABLED_COLOR_IN = RGB(245, 244, 234);
 
-const int c_nArrowSizeX = 4;
-const int c_nArrowSizeY = 2;
+const int c_nArrowSizeX = 2*ScalePixels(2);
+const int c_nArrowSizeY = c_nArrowSizeX / 2;
 
 
 void AFXAPI DDX_Color(CDataExchange *pDX, int nIDC, COLORREF& color)
@@ -573,7 +573,7 @@ CMyColorPopup::CMyColorPopup()
 	: m_bFlatMenus(false), m_nColumns(0), m_nRows(0), m_nCurSel(INVALID_COLOR),
 	  m_nOrigSel(INVALID_COLOR)
 {
-	m_nBoxSize = 18;
+	m_nBoxSize = ScalePixels(18);
 	m_nMargin = ::GetSystemMetrics(SM_CXEDGE);
 	m_color = m_colorOrig = RGB(0, 0, 0);
 

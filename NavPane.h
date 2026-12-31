@@ -36,14 +36,11 @@ public:
 
 // Attributes
 public:
-	enum
-	{
-		s_nTabsWidth = 22,
-		s_nTabSize = 20,
-		s_nLeftMargin = 5,
-		s_nTopMargin = 22,
-		s_nMinExpandedWidth = 100
-	};
+	static const int s_nTabsWidth;
+	static const int s_nTabSize;
+	static const int s_nLeftMargin;
+	static const int s_nTopMargin;
+	static const int s_nMinExpandedWidth;
 
 // Operations
 public:

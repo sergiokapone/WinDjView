@@ -61,7 +61,7 @@ BOOL CMagnifyWnd::Create()
 	static CString strWndClass = AfxRegisterWndClass(CS_DBLCLKS,
 			::LoadCursor(NULL, IDC_ARROW));
 
-	m_rcPos = CRect(0, 0, 480, 320);
+	m_rcPos = CRect(0, 0, ScalePixels(480), ScalePixels(320));
 
 	DWORD dwExStyle = WS_EX_TOOLWINDOW;
 	if (m_pUpdateLayeredWindow != NULL)

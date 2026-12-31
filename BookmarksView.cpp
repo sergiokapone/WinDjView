@@ -61,13 +61,10 @@ int CBookmarksView::OnCreate(LPCREATESTRUCT lpCreateStruct)
 	if (CMyTreeView::OnCreate(lpCreateStruct) == -1)
 		return -1;
 
-	m_imageList.Create(16, 16, ILC_COLOR24 | ILC_MASK, 0, 1);
-	CBitmap bitmap;
-	bitmap.LoadBitmap(IDB_BOOKMARKS);
-	m_imageList.Add(&bitmap, RGB(192, 64, 32));
+	CreateIconList(m_imageList, LoadIconBitmap(IDB_BOOKMARKS), 16, 16, RGB(192, 64, 32));
 	SetImageList(&m_imageList, TVSIL_NORMAL);
 
-	SetItemHeight(20);
+	SetItemHeight(ScalePixels(20));
 	SetWrapLabels(theApp.GetAppSettings()->bWrapLongBookmarks);
 
 	theApp.AddObserver(this);

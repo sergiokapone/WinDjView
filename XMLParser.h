@@ -19,6 +19,10 @@
 #pragma once
 
 
+// Text for an attribute or contents of a tag. Characters which are not allowed in
+// XML at all, even as "&#11;", are removed: otherwise the file can not be read.
+GUTF8String EscapeXML(const GUTF8String& strText);
+
 struct XMLNode
 {
 private:
@@ -83,7 +87,8 @@ private:
 	int cur;
 
 	int nextChar();
-	int readReference();
+	int readReference();  // 0 if the character should be skipped
+	int checkReference(int c, bool bHasDigits);
 
 	void pushBack(int c);
 	vector<int> pushed;

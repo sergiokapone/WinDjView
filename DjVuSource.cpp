@@ -314,10 +314,10 @@ GUTF8String Annotation::GetXML() const
 	GUTF8String strURLAttr;
 	if (strURL.length() > 0)
 	{
-		strURLAttr = MakeUTF8String(CString(pszAttrURL)) + "=\"" + strURL.toEscaped() + "\" ";
+		strURLAttr = MakeUTF8String(CString(pszAttrURL)) + "=\"" + EscapeXML(strURL) + "\" ";
 	}
 
-	return MakeUTF8String(strBegin) + strComment.toEscaped() + "\" "
+	return MakeUTF8String(strBegin) + EscapeXML(strComment) + "\" "
 		+ strURLAttr + MakeUTF8String(strEnd);
 }
 
@@ -394,7 +394,8 @@ void Annotation::Load(const XMLNode& node)
 	UpdateBounds();
 }
 
-static void Rotate(const CSize& szPage, int nRotate, GRect& rect)
+// From the coordinates of the file to the page as it is shown, or back
+static void Rotate(const CSize& szPage, int nRotate, GRect& rect, bool bBack = false)
 {
 	GRect input(0, 0, szPage.cx, szPage.cy);
 	GRect output(0, 0, szPage.cx, szPage.cy);
@@ -407,7 +408,10 @@ static void Rotate(const CSize& szPage, int nRotate, GRect& rect)
 	mapper.set_input(input);
 	mapper.set_output(output);
 	mapper.rotate(nRotate);
-	mapper.unmap(rect);
+	if (bBack)
+		mapper.map(rect);
+	else
+		mapper.unmap(rect);
 }
 
 void Annotation::Init(GP<GMapArea> pArea, const CSize& szPage, int nRotate)
@@ -632,7 +636,7 @@ static void AppendBookmarkXML(const Bookmark& bm, string& out)
 {
 	GUTF8String s = MakeUTF8String(FormatString(_T("<%s %s=\""), pszTagBookmark, pszAttrTitle));
 	out.append((const char*) s, s.length());
-	s = bm.strTitle.toEscaped();
+	s = EscapeXML(bm.strTitle);
 	out.append((const char*) s, s.length());
 	s = MakeUTF8String(FormatString(_T("\" %s=\"%d\" "), pszAttrType, bm.nLinkType));
 	out.append((const char*) s, s.length());
@@ -655,7 +659,7 @@ static void AppendBookmarkXML(const Bookmark& bm, string& out)
 	{
 		s = MakeUTF8String(FormatString(_T("%s=\""), pszAttrURL));
 		out.append((const char*) s, s.length());
-		s = bm.strURL.toEscaped();
+		s = EscapeXML(bm.strURL);
 		out.append((const char*) s, s.length());
 		out.append("\" ", 2);
 	}
@@ -797,11 +801,13 @@ GUTF8String DocSettings::GetXML(bool skip_view_settings) const
 	{
 		wstring strAttrLastKnownLocation;
 		// The path may contain characters which are special in XML, such as '&'
-		MakeWString(MakeUTF8String(strLastKnownLocation).toEscaped(), strAttrLastKnownLocation);
-		strHead.Format(_T("<%s %s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%.2lf%%\"")
+		MakeWString(EscapeXML(MakeUTF8String(strLastKnownLocation)), strAttrLastKnownLocation);
+		CString strZoom = FormatString(_T("%.2lf"), fZoom);
+		strZoom.Replace(CString(localeconv()->decimal_point), _T("."));
+		strHead.Format(_T("<%s %s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%s%%\"")
 				_T(" %s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%d\" %s=\"%s\">\n"),
 				pszTagSettings, pszAttrStartPage, nPage, pszAttrOffsetX, ptOffset.x,
-				pszAttrOffsetY, ptOffset.y, pszAttrZoomType, nZoomType, pszAttrZoom, fZoom,
+				pszAttrOffsetY, ptOffset.y, pszAttrZoomType, nZoomType, pszAttrZoom, (LPCTSTR) strZoom,
 				pszAttrLayout, nLayout, pszAttrFirstPage, static_cast<int>(bFirstPageAlone),
 				pszAttrRightToLeft, static_cast<int>(bRightToLeft),
 				pszAttrDisplayMode, nDisplayMode, pszAttrRotate, nRotate,
@@ -1130,6 +1136,7 @@ void DictionaryInfo::ReadLocalizedStrings(vector<LocalizedString>& loc, const XM
 CCriticalSection DjVuSource::openDocumentsLock;
 map<CString, DjVuSource*> DjVuSource::openDocuments;
 map<MD5, DocSettings> DjVuSource::settings;
+set<CString> DjVuSource::replacedSettings;
 IApplication* DjVuSource::pApplication = NULL;
 
 static const char pszPageIndexKey[] = "page-index";
@@ -1258,9 +1265,14 @@ DjVuSource* DjVuSource::FromFile(const CString& strFileName)
 	DocSettings* pSettings = &settings[digest];
 	pSettings->strLastKnownLocation = pszName;
 
-	if (!bExisting && pApplication != NULL)
+	// The file could be changed since it was opened in this session
+	bool bLoaded = TakePreviousSettings(pszName, pSettings, !bExisting);
+	if (!bExisting && !bLoaded && pApplication != NULL)
+		bLoaded = pApplication->LoadDocSettings(digest.ToString(), pSettings);
+	pSettings->strLastKnownLocation = pszName;
+
+	if (bLoaded)
 	{
-		pApplication->LoadDocSettings(digest.ToString(), pSettings);
 
 		// Remove annotations for non-existing pages.
 		map<int, PageSettings>::iterator it;
@@ -1278,6 +1290,56 @@ DjVuSource* DjVuSource::FromFile(const CString& strFileName)
 	openDocuments.insert(make_pair(CString(pszName), pSource));
 
 	return pSource;
+}
+
+bool DjVuSource::TakePreviousSettings(const CString& strPathName, DocSettings* pSettings, bool bLoad)
+{
+	// One path must have only one record. Otherwise all of them are stored, and
+	// next time any of them can be found instead of the last one.
+	bool bLoaded = false;
+	for (map<MD5, DocSettings>::iterator it = settings.begin(); it != settings.end();)
+	{
+		DocSettings* pOld = &it->second;
+		if (pOld == pSettings || !AfxComparePath(pOld->strLastKnownLocation, strPathName))
+		{
+			++it;
+			continue;
+		}
+
+		bool bTaken = false;
+		if (bLoad && !bLoaded)
+		{
+			XMLParser parser;
+			stringstream sin((const char*) pOld->GetXML());
+			if (parser.Parse(sin))
+			{
+				pSettings->Load(*parser.GetRoot());
+				bLoaded = bTaken = true;
+			}
+		}
+
+		// Files with the same contents share a record, and it can be still in use
+		pOld->strLastKnownLocation.Empty();
+		bool bInUse = false;
+		map<CString, DjVuSource*>::const_iterator itSource;
+		for (itSource = openDocuments.begin(); itSource != openDocuments.end(); ++itSource)
+		{
+			if (itSource->second->m_pSettings == pOld)
+			{
+				pOld->strLastKnownLocation = itSource->first;
+				bInUse = true;
+			}
+		}
+
+		if (bTaken && !bInUse)
+		{
+			replacedSettings.insert(it->first.ToString());
+			settings.erase(it++);
+		}
+		else
+			++it;
+	}
+	return bLoaded;
 }
 
 bool DjVuSource::IsPageCached(int nPage, Observer* observer)
@@ -1769,6 +1831,17 @@ void DjVuSource::ReadAnnotations(GP<ByteStream> pInclStream,
 	}
 }
 
+static void WriteAnnoItems(const AnnoItems& items, const GP<ByteStream>& pAnnoStream)
+{
+	string strText = JoinAnnotations(items);
+	if (strText.empty())
+		return;
+	const GP<IFFByteStream> iffout = IFFByteStream::create(pAnnoStream);
+	iffout->put_chunk("ANTa");
+	iffout->get_bytestream()->writall(strText.data(), strText.length());
+	iffout->close_chunk();
+}
+
 PageInfo DjVuSource::ReadPageInfo(int nPage, bool bNeedText, bool bNeedAnno)
 {
 	ASSERT(nPage >= 0 && nPage < m_nPageCount);
@@ -1808,6 +1881,9 @@ PageInfo DjVuSource::ReadPageInfo(int nPage, bool bNeedText, bool bNeedAnno)
 		}
 
 		bool bHasIW44 = false;
+
+		map<int, AnnoItems>::const_iterator itAnno = m_edits.anno.find(nPage);
+		bool bEditedAnno = (bNeedAnno && itAnno != m_edits.anno.end()), bAnnoWritten = false;
 
 		// Find chunk with page info
 		while (iff->get_chunk(chkid) != 0)
@@ -1864,6 +1940,12 @@ PageInfo DjVuSource::ReadPageInfo(int nPage, bool bNeedText, bool bNeedAnno)
 			{
 				pAnnoStream->copy(*chunk_stream);
 			}
+			else if (bEditedAnno && IsAnnoChunk(chkid))
+			{
+				if (!bAnnoWritten)
+					WriteAnnoItems(itAnno->second, pAnnoStream);
+				bAnnoWritten = true;
+			}
 			else if (bNeedAnno && (chkid == "ANTa" || chkid == "ANTz"))
 			{
 				const GP<IFFByteStream> iffout = IFFByteStream::create(pAnnoStream);
@@ -1893,8 +1975,13 @@ PageInfo DjVuSource::ReadPageInfo(int nPage, bool bNeedText, bool bNeedAnno)
 		else if (bNeedText && pTextStream->tell())
 			pageInfo.DecodeText(pTextStream);
 
+		if (bEditedAnno && !bAnnoWritten)
+			WriteAnnoItems(itAnno->second, pAnnoStream);
 		if (bNeedAnno && pAnnoStream->tell())
 			pageInfo.DecodeAnno(pAnnoStream);
+		// If everything was deleted, do not take annotations from the image
+		if (bEditedAnno)
+			pageInfo.bAnnoDecoded = true;
 
 		UpdatePageTitle(pageInfo, nPage);
 
@@ -1940,6 +2027,9 @@ void DjVuSource::AddUndo(int nPage)
 	UndoItem& item = m_undo.back();
 	item.nPage = nPage;
 	item.bModified = m_bModified;
+	item.bExisted = false;
+	if (nPage == -2)
+		return;
 	if (nPage == -1)
 	{
 		item.bExisted = m_edits.bOutline;
@@ -1963,6 +2053,84 @@ void DjVuSource::ReloadText(int nPage)
 
 	// Do it now, otherwise the text can be taken from the decoded image
 	GetPageInfo(nPage, true);
+}
+
+void DjVuSource::ReloadAnno(int nPage)
+{
+	PageInfo& info = m_pages[nPage].info;
+	info.pAnt = NULL;
+	info.anno.clear();
+	info.bAnnoDecoded = false;
+	info.bAnnoCropped = false;
+
+	// The same as with the text
+	GetPageInfo(nPage, false, true);
+}
+
+GP<DataPool> DjVuSource::GetPageData(int nPage)
+{
+	try
+	{
+		return m_pDjVuDoc->request_data(NULL, m_pDjVuDoc->page_to_url(nPage));
+	}
+	catch (GException&)
+	{
+		return NULL;
+	}
+}
+
+bool DjVuSource::GetAnnoItems(int nPage, AnnoItems& items)
+{
+	CSingleLock lock(&m_lock, true);
+	map<int, AnnoItems>::const_iterator it = m_edits.anno.find(nPage);
+	if (it != m_edits.anno.end())
+	{
+		items = it->second;
+		return true;
+	}
+	GP<DataPool> pPage = GetPageData(nPage);
+	return pPage != NULL && ReadPageAnnotations(pPage, items);
+}
+
+void DjVuSource::SetAnnoItems(const map<int, AnnoItems>& changes)
+{
+	if (changes.empty())
+		return;
+
+	map<int, AnnoItems>::const_iterator it;
+	{
+		CSingleLock lock(&m_lock, true);
+		AddUndo(-2);
+		UndoItem& item = m_undo.back();
+		for (it = changes.begin(); it != changes.end(); ++it)
+		{
+			pair<bool, AnnoItems>& old = item.anno[it->first];
+			map<int, AnnoItems>::const_iterator itOld = m_edits.anno.find(it->first);
+			old.first = (itOld != m_edits.anno.end());
+			if (old.first)
+				old.second = itOld->second;
+			m_edits.anno[it->first] = it->second;
+			ReloadAnno(it->first);
+		}
+		m_bModified = true;
+	}
+	for (it = changes.begin(); it != changes.end(); ++it)
+		m_pSettings->UpdateObservers(PageMsg(PAGE_ANNO_CHANGED, it->first));
+}
+
+GRect DjVuSource::GetStoredRect(int nPage, const GRect& rect)
+{
+	GRect result = rect;
+	PageInfo original = ReadPageInfo(nPage);
+	if (GetCropPages())
+	{
+		CSingleLock lock(&m_lock, true);
+		const CRect& rcCrop = m_pages[nPage].info.rcCropPage;
+		result.translate(rcCrop.left, rcCrop.bottom);
+	}
+	if (original.nInitialRotate != 0)
+		Rotate(original.szPage, original.nInitialRotate, result, true);
+	return result;
 }
 
 void DjVuSource::NotifyChanged(int nPage)
@@ -2037,10 +2205,27 @@ void DjVuSource::Undo()
 		return;
 
 	int nPage = m_undo.back().nPage;
+	set<int> annoPages;
 	{
 		CSingleLock lock(&m_lock, true);
 		UndoItem& item = m_undo.back();
-		if (nPage == -1)
+		if (nPage == -2)
+		{
+			map<int, pair<bool, AnnoItems> >::const_iterator it;
+			for (it = item.anno.begin(); it != item.anno.end(); ++it)
+			{
+				AnnoItems original;
+				if (it->second.first)
+					m_edits.anno[it->first] = it->second.second;
+				else if (m_bSaved && ReadPageAnnotations(GetPageData(it->first), original))
+					m_edits.anno[it->first] = original;  // The file already has the change
+				else
+					m_edits.anno.erase(it->first);
+				ReloadAnno(it->first);
+				annoPages.insert(it->first);
+			}
+		}
+		else if (nPage == -1)
 		{
 			m_edits.bOutline = item.bExisted;
 			m_edits.outline = item.outline;
@@ -2068,7 +2253,10 @@ void DjVuSource::Undo()
 		m_bModified = item.bModified;
 		m_undo.pop_back();
 	}
-	NotifyChanged(nPage);
+	if (nPage != -2)
+		NotifyChanged(nPage);
+	for (set<int>::const_iterator it = annoPages.begin(); it != annoPages.end(); ++it)
+		m_pSettings->UpdateObservers(PageMsg(PAGE_ANNO_CHANGED, *it));
 }
 
 bool DjVuSource::WriteCopy(const CString& strTarget)

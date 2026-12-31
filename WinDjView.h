@@ -26,6 +26,8 @@
 #include "AppSettings.h"
 #include "Global.h"
 #include "DjVuSource.h"
+#include "Session.h"
+#include "UpdateDlg.h"
 
 class CDjVuDoc;
 class CMyDocTemplate;
@@ -50,8 +52,12 @@ public:
 	BOOL WriteProfileCompressed(LPCTSTR pszSection, LPCTSTR pszEntry, const GUTF8String& value);
 	BOOL GetProfileCompressed(LPCTSTR pszSection, LPCTSTR pszEntry, GUTF8String& value);
 	BOOL WriteProfileDocsSettings(LPCTSTR pszSection, const GUTF8String& value);
-	bool EnumProfileKeys(LPCTSTR pszSection, vector<CString>& keys);
+	bool EnumProfileKeys(LPCTSTR pszSection, vector<CString>& keys, vector<FILETIME>* pTimes = NULL);
 	bool DeleteProfileKey(LPCTSTR pszSection, LPCTSTR pszKey);
+	void DeleteReplacedSettings();
+	ClosedFiles& GetClosedFiles() { return m_closedFiles; }
+	void SaveProgramSettings();
+	void WriteProgramSettings();
 
 	virtual bool LoadDocSettings(const CString& strKey, DocSettings* pSettings);
 	virtual bool LoadDocSettingsFromRegistry(const CString& strKey, DocSettings* pSettings);
@@ -92,7 +98,9 @@ public:
 	CFindDlg* GetFindDlg(bool bCreate = true);
 	void UpdateFindDlg(CWnd* pNewParent = NULL);
 
-	static CString DownloadLastVersionString();
+	CUpdater& GetUpdater() { return m_updater; }
+	// Closes the program and starts it again with the same documents
+	void RestartProgram();
 	CString GetCustomZoomListString(CString strDlgResult);
 
 	// Dictionary API
@@ -185,7 +193,6 @@ public:
 
 	bool m_bInitialized;
 	bool m_bTopLevelDocs;
-	CString m_strNewVersion;
 
 // Implementation
 protected:
@@ -197,6 +204,11 @@ protected:
 	CMyDocTemplate* m_pDjVuTemplate;
 	CFindDlg* m_pFindDlg;
 	list<CMainFrame*> m_frames;
+	ClosedFiles m_closedFiles;
+	CUpdater m_updater;
+	bool m_bRestart;
+	vector<CString> m_restartFiles;
+	void StartAgain();
 	CCriticalSection m_mainWndLock;
 
 	void LoadSettings();
@@ -262,9 +274,6 @@ protected:
 	bool m_bOnlyRegisterTypes;
 	int m_nExitCode;
 
-	static unsigned int __stdcall CheckUpdateThreadProc(void* pvData);
-	HANDLE m_hUpdateThread;
-
 	// Generated message map functions
 	afx_msg void OnAppAbout();
 	afx_msg void OnAppExit();
@@ -272,7 +281,17 @@ protected:
 	afx_msg void OnFileOpenSession();
 	afx_msg void OnFileOpenLastSession();
 	afx_msg void OnUpdateFileOpenLastSession(CCmdUI* pCmdUI);
+	afx_msg void OnFileReopenClosed();
+	afx_msg void OnUpdateFileReopenClosed(CCmdUI* pCmdUI);
 	afx_msg void OnCheckForUpdate();
+	afx_msg void OnUpdateInstall();
+	afx_msg void OnUpdateUpdateInstall(CCmdUI* pCmdUI);
+	afx_msg void OnUpdateSkip();
+	afx_msg void OnUpdateUpdateSkip(CCmdUI* pCmdUI);
+	afx_msg void OnUpdateDaily();
+	afx_msg void OnUpdateUpdateDaily(CCmdUI* pCmdUI);
+	afx_msg void OnUpdateAuto();
+	afx_msg void OnUpdateUpdateAuto(CCmdUI* pCmdUI);
 	afx_msg BOOL OnOpenRecentFile(UINT nID);
 	afx_msg void OnSetLanguage(UINT nID);
 	afx_msg void OnUpdateLanguageList(CCmdUI *pCmdUI);

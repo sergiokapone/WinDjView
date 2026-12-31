@@ -68,6 +68,7 @@ CAppSettings::CAppSettings()
 	bInvertWheelZoom = false;
 	bCloseOnEsc = false;
 	bDarkMode = false;
+	bDarkPages = true;
 	bWrapLongBookmarks = true;
 	bProgramSettingsIntoRegistry = true;
 	bDocsSettingsIntoRegistry = true;
@@ -78,7 +79,8 @@ CAppSettings::CAppSettings()
 	bShowTextLayerTab = false;
 	bCustomZoomLevels = false;
 	strCustomZoomList = _T("10, 12.5, 25, 33.33, 50, 66.66, 75, 100, 125, 150, 200, 300, 400, 600, 800");
-	//bCheckUpdates = false;
+	bCheckUpdates = true;
+	bAutoUpdate = false;
 	nLastUpdateTime = 0;
 
 	nLanguage = 0x409;
@@ -105,4 +107,19 @@ CAppSettings::CAppSettings()
 
 	nActiveSettingsTab = 0;
 	nImageFormat = 2;  // png
+}
+
+void ToggleDarkMode(CAppSettings& app, CDisplaySettings& display)
+{
+	app.bDarkMode = !app.bDarkMode;
+	display.bInvertColors = app.bDarkMode && app.bDarkPages;
+}
+
+void ToggleDarkPages(CAppSettings& app, CDisplaySettings& display)
+{
+	display.bInvertColors = !display.IsInverted();
+	if (display.bInvertColors)
+		display.bWarmPaper = false;  // It would hide the change
+	if (app.bDarkMode)
+		app.bDarkPages = display.bInvertColors;
 }

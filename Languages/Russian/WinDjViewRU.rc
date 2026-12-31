@@ -200,6 +200,7 @@ BEGIN
         MENUITEM "&Открыть...\tCtrl+O",         ID_FILE_OPEN
         MENUITEM "О&ткрыть сеанс...",           ID_FILE_OPEN_SESSION
         MENUITEM "Откр&ыть последние документы", ID_FILE_OPEN_LAST_SESSION
+        MENUITEM "Вернуть з&акрытый документ\tCtrl+Shift+T", ID_FILE_REOPEN_CLOSED
         MENUITEM "&Настройки...\tCtrl+,",       ID_FILE_SETTINGS
         MENUITEM SEPARATOR
         MENUITEM "История",                     ID_FILE_MRU_FILE1, GRAYED
@@ -211,6 +212,7 @@ BEGIN
         MENUITEM "Пане&ль инструментов",        ID_VIEW_TOOLBAR
         MENUITEM "&Строка состояния",           ID_VIEW_STATUS_BAR
         MENUITEM "&Тёмный режим\tCtrl+I", ID_VIEW_DARK_MODE
+        MENUITEM "Тёмные страниц&ы\tD", ID_VIEW_DARK_PAGES
         MENUITEM "Тёплая &бумага\tC", ID_VIEW_WARM_PAPER
         POPUP "Размер &значков"
         BEGIN
@@ -227,6 +229,15 @@ BEGIN
     POPUP "По&мощь"
     BEGIN
         MENUITEM "&Команды и горячие клавиши...\tF1", ID_SHOW_COMMANDS
+        POPUP "О&бновления"
+        BEGIN
+            MENUITEM "&Проверить обновления...",    ID_CHECK_FOR_UPDATE
+            MENUITEM "&Установить новую версию...", ID_UPDATE_INSTALL
+            MENUITEM "П&ропустить эту версию",      ID_UPDATE_SKIP
+            MENUITEM SEPARATOR
+            MENUITEM "Проверять раз в &день",       ID_UPDATE_DAILY
+            MENUITEM "Устанавливать &автоматически", ID_UPDATE_AUTO
+        END
         MENUITEM SEPARATOR
         MENUITEM "&О программе WinDjView Extended", ID_APP_ABOUT
     END
@@ -240,6 +251,7 @@ BEGIN
         MENUITEM "О&ткрыть сеанс...",           ID_FILE_OPEN_SESSION
         MENUITEM "Со&хранить сеанс...",         ID_FILE_SAVE_SESSION
         MENUITEM "Откр&ыть последние документы", ID_FILE_OPEN_LAST_SESSION
+        MENUITEM "Вернуть з&акрытый документ\tCtrl+Shift+T", ID_FILE_REOPEN_CLOSED
         MENUITEM "Сохранить и&зменения\tCtrl+S", ID_FILE_SAVE_CHANGES
         MENUITEM "&Сохранить копию как...\tCtrl+Shift+S", ID_FILE_SAVE_COPY_AS
         MENUITEM "Сохранить стра&ницы...",      ID_FILE_SAVE_PAGES
@@ -292,6 +304,7 @@ BEGIN
         MENUITEM "Панель &вкладок",             ID_VIEW_TAB_BAR
         MENUITEM "&Строка состояния",           ID_VIEW_STATUS_BAR
         MENUITEM "&Тёмный режим\tCtrl+I", ID_VIEW_DARK_MODE
+        MENUITEM "Тёмные страниц&ы\tD", ID_VIEW_DARK_PAGES
         MENUITEM "Тёплая &бумага\tC", ID_VIEW_WARM_PAPER
         MENUITEM "&Боковая панель",             ID_VIEW_SIDEBAR
         POPUP "Размер &значков"
@@ -387,6 +400,15 @@ BEGIN
     POPUP "По&мощь"
     BEGIN
         MENUITEM "&Команды и горячие клавиши...\tF1", ID_SHOW_COMMANDS
+        POPUP "О&бновления"
+        BEGIN
+            MENUITEM "&Проверить обновления...",    ID_CHECK_FOR_UPDATE
+            MENUITEM "&Установить новую версию...", ID_UPDATE_INSTALL
+            MENUITEM "П&ропустить эту версию",      ID_UPDATE_SKIP
+            MENUITEM SEPARATOR
+            MENUITEM "Проверять раз в &день",       ID_UPDATE_DAILY
+            MENUITEM "Устанавливать &автоматически", ID_UPDATE_AUTO
+        END
         MENUITEM SEPARATOR
         MENUITEM "&О программе WinDjView Extended", ID_APP_ABOUT
     END
@@ -407,6 +429,9 @@ BEGIN
         MENUITEM "У&далить аннотации на странице", ID_ANNOTATION_DELETE_PAGE
         MENUITEM "Удалит&ь все аннотации",      ID_ANNOTATION_DELETE_ALL
         MENUITEM "У&становить цвет страниц",    ID_SET_PAGES_COLOR
+        MENUITEM "Создать сс&ылку в документе...", ID_LINK_ADD
+        MENUITEM "Изменить сс&ылку в документе...", ID_LINK_EDIT
+        MENUITEM "Удалить ссы&лку из документа", ID_LINK_DELETE
         MENUITEM SEPARATOR
         MENUITEM "Добавить &закладку...",       ID_BOOKMARK_ADD
         MENUITEM "Добавить в со&держание...", ID_OUTLINE_ADD
@@ -504,6 +529,7 @@ BEGIN
     "W",            ID_FILE_CLOSE,          VIRTKEY, CONTROL, NOINVERT
     "O",            ID_FILE_OPEN,           VIRTKEY, CONTROL, NOINVERT
     "T",            ID_FILE_OPEN,           VIRTKEY, CONTROL, NOINVERT
+    "T",            ID_FILE_REOPEN_CLOSED,  VIRTKEY, SHIFT, CONTROL, NOINVERT
     VK_DELETE,      ID_FILE_DELETE,         VIRTKEY, CONTROL, NOINVERT
     "U",            ID_FILE_RELOAD,         VIRTKEY, CONTROL, NOINVERT
     "P",            ID_FILE_PRINT,          VIRTKEY, CONTROL, NOINVERT
@@ -726,12 +752,47 @@ BEGIN
     LTEXT           "Поиск на странице 1 из 10...",IDC_SEARCH_STATUS,7,53,214,9,NOT WS_VISIBLE
 END
 
-IDD_UPDATE DIALOGEX 0, 0, 210, 34
+IDD_LINK DIALOGEX 0, 0, 240, 252
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+FONT 8, "MS Shell Dlg", 0, 0, 0x0
+BEGIN
+    CONTROL         "&Без ссылки",IDC_LINK_NONE,"Button",BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP,7,8,140,11
+    CONTROL         "&Страница:",IDC_LINK_PAGE,"Button",BS_AUTORADIOBUTTON,7,25,58,11
+    EDITTEXT        IDC_PAGE,68,24,40,13,ES_AUTOHSCROLL | WS_GROUP
+    LTEXT           "",IDC_PAGE_COUNT,113,24,120,13,SS_CENTERIMAGE
+    CONTROL         "&Адрес:",IDC_LINK_ADDRESS,"Button",BS_AUTORADIOBUTTON,7,42,58,11
+    EDITTEXT        IDC_LINK_URL,68,41,165,13,ES_AUTOHSCROLL | WS_GROUP
+    LTEXT           "&Текст:",IDC_STATIC,7,60,58,12,SS_CENTERIMAGE
+    EDITTEXT        IDC_COMMENT,68,60,165,40,ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL
+    LTEXT           "&Рамка",IDC_STATIC,7,109,40,9
+    CONTROL         "",IDC_STATIC,"Static",SS_GRAYFRAME,50,113,183,1,WS_EX_STATICEDGE
+    LTEXT           "Тип:",IDC_STATIC,18,122,46,12,SS_CENTERIMAGE
+    COMBOBOX        IDC_BORDER_TYPE,68,122,89,90,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Цвет:",IDC_STATIC,164,122,26,12,SS_CENTERIMAGE
+    PUSHBUTTON      "",IDC_BORDER_COLOR,192,121,41,15
+    CONTROL         "&Видна всегда, а не только под курсором",IDC_BORDER_VISIBLE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,68,140,165,11
+    LTEXT           "&Заливка",IDC_STATIC,7,158,40,9
+    CONTROL         "",IDC_STATIC,"Static",SS_GRAYFRAME,50,162,183,1,WS_EX_STATICEDGE
+    LTEXT           "Тип:",IDC_STATIC,18,171,46,12,SS_CENTERIMAGE
+    COMBOBOX        IDC_FILL_TYPE,68,171,89,64,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Цвет:",IDC_STATIC,164,171,26,12,SS_CENTERIMAGE
+    PUSHBUTTON      "",IDC_FILL_COLOR,192,170,41,15
+    LTEXT           "Про&зрачность:",IDC_STATIC,18,189,50,12,SS_CENTERIMAGE
+    CONTROL         "Slider1",IDC_FILL_TRANSPARENCY,"msctls_trackbar32",TBS_NOTICKS | WS_TABSTOP,68,190,141,12
+    RTEXT           "100%",IDC_FILL_TRANSPARENCY_TEXT,212,189,20,12,SS_CENTERIMAGE
+    LTEXT           "При&менить вид:",IDC_STATIC,7,210,58,12,SS_CENTERIMAGE
+    COMBOBOX        IDC_LINK_SCOPE,68,210,165,64,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    DEFPUSHBUTTON   "OK",IDOK,129,231,50,14
+    PUSHBUTTON      "Отмена",IDCANCEL,183,231,50,14
+END
+
+IDD_UPDATE DIALOGEX 0, 0, 230, 54
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP
 FONT 8, "MS Shell Dlg", 0, 0, 0xCC
 BEGIN
-    LTEXT           "Поиск обновлений. Пожалуйста, подождите...",IDC_STATIC,39,10,164,11
+    LTEXT           "",IDC_UPDATE_TEXT,39,10,184,18
     ICON            IDR_MAINFRAME,IDC_STATIC,7,7,21,20
+    PUSHBUTTON      "Отмена",IDCANCEL,173,33,50,14
 END
 
 IDD_SAVE_PAGES DIALOGEX 0, 0, 190, 82
@@ -1046,8 +1107,8 @@ END
 
 #ifndef EMBEDDED_RU
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 4,2,1,0
- PRODUCTVERSION 4,2,1,0
+ FILEVERSION 4,2,2,0
+ PRODUCTVERSION 4,2,2,0
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -1065,12 +1126,12 @@ BEGIN
             VALUE "Comments", "Русский"
             VALUE "CompanyName", "N.M.E."
             VALUE "FileDescription", "WinDjView Extended Localized Resources"
-            VALUE "FileVersion", "4.2.1"
+            VALUE "FileVersion", "4.2.2"
             VALUE "InternalName", "WinDjViewRU.dll"
             VALUE "LegalCopyright", "Copyright (C) 2026 sergiokapone, 2014-2025 N.M.E., 2004-2012 Andrew Zhezherun. All rights reserved."
             VALUE "OriginalFilename", "WinDjViewRU.dll"
             VALUE "ProductName", "WinDjView Extended"
-            VALUE "ProductVersion", "4.2.1"
+            VALUE "ProductVersion", "4.2.2"
         END
     END
     BLOCK "VarFileInfo"
@@ -1140,9 +1201,9 @@ BEGIN
     IDD_UPDATE, DIALOG
     BEGIN
         LEFTMARGIN, 7
-        RIGHTMARGIN, 203
+        RIGHTMARGIN, 223
         TOPMARGIN, 7
-        BOTTOMMARGIN, 27
+        BOTTOMMARGIN, 47
     END
 
     IDD_GOTO_PAGE, DIALOG
@@ -1334,7 +1395,6 @@ BEGIN
     IDS_CANNOT_WRITE_TO_FILE "Невозможно произвести запись в файл ""%s""."
     IDS_REGISTRY_FILTER     "Файлы реестра (*.reg)|*.reg|Все файлы (*.*)|*.*||"
     IDS_BACKUP_BOOKMARKS    "Сохранить закладки"
-    IDS_CHECK_UPDATES       "Автоматически проверять наличие обновлений"
     IDS_ABOUT_LICENSE       "Эта программа является свободным программным обеспечением. Вы вправе распространять её и/или модифицировать, соблюдая условия Открытого лицензионного соглашения GNU (GPL), опубликованного Free Software Foundation; либо версии 2 Соглашения, либо (по вашему выбору) любой более поздней версии."
     IDS_IMAGE_FILTER        "Картинки BMP (*.bmp)|*.bmp|Картинки PNG (*.png)|*.png|Картинки GIF (*.gif)|*.gif|Картинки TIFF (*.tif;*.tiff)|*.tif;*.tiff|Картинки JPEG (*.jpg;*.jpeg)|*.jpg;*.jpeg||"
     IDS_ERROR_EXPORTING_PAGE "Ошибка при записи картинки в файл."
@@ -1361,8 +1421,7 @@ BEGIN
     IDS_NO_UPDATES_AVAILABLE 
                             "Вы используете самую новую версию. Пожалуйста, проверьте обновления позже."
     IDS_NEW_VERSION_AVAILABLE 
-                            "Вышла новая версия: %s. Открыть веб-страницу с обновлениями?"
-    IDS_VERSION_URL         "https://windjview.sourceforge.net/version.txt"
+                            "Вышла версия %s, у вас %s. Скачать и установить её сейчас?\n\nПрограмма запустится заново с теми же документами."
     IDS_WEBSITE_URL         "https://github.com/sergiokapone/WinDjView"
     IDS_DJVULIBRE_URL       "http://djvu.sourceforge.net"
     IDS_DONATE_URL          "https://sourceforge.net/donate/index.php?group_id=114927"
@@ -1394,6 +1453,9 @@ BEGIN
     ID_TEXT_DELETE "Удалить выделенный текст"
     ID_FILE_SAVE_CHANGES "Сохранить изменения в файл, исходный файл останется с расширением .bak"
     ID_TEXT_POSITION "Изменить выделенный текст и его место на странице"
+    ID_LINK_ADD "Записать в сам документ ссылку для выделенного места"
+    ID_LINK_EDIT "Изменить адрес, текст или вид этой ссылки или пометки в самом документе"
+    ID_LINK_DELETE "Удалить эту ссылку или пометку из самого документа"
     ID_OUTLINE_ADD "Добавить пункт для текущей страницы в содержание документа"
     ID_OUTLINE_IN "Сделать пункт вложенным в предыдущий"
     ID_OUTLINE_OUT "Поднять пункт на уровень выше"
@@ -1482,6 +1544,8 @@ BEGIN
     ID_CROP_PAGES           "Отобразить диалог обрезки полей страниц/nОбрезать поля страниц"
     ID_VIEW_CROPPAGES       "Включить или выключить режим отображения обрезанных полей документа\nСкрыть обрезанные поля"
     ID_VIEW_DARK_MODE       "Включить или выключить тёмный режим\nТёмный режим"
+    ID_VIEW_DARK_PAGES      "Показывать тёмные или белые страницы, выбор для тёмного режима запоминается\nТёмные страницы"
+    ID_FILE_REOPEN_CLOSED   "Открыть документ, который был закрыт последним\nВернуть закрытый документ"
     ID_VIEW_WARM_PAPER      "Показывать страницы на кремовой бумаге\nТёплая бумага"
     ID_TOOLBAR_SIZE_SMALL   "Использовать мелкие значки панели (16x16)\nМелкие значки панели"
     ID_TOOLBAR_SIZE_MEDIUM  "Использовать средние значки панели (24x24)\nСредние значки панели"
@@ -1560,7 +1624,7 @@ BEGIN
     IDS_PAPER_SIZE          "%s x %s %s"
     IDS_VERSION_INFO        "WinDjView Extended %s\n"
     IDS_VERSION_ABOUT       "WinDjView Extended %s"
-    IDS_CURRENT_VERSION     "4.2.1"
+    IDS_CURRENT_VERSION     "4.2.2"
     IDS_FATAL_ERROR         "Произошла серьёзная ошибка.\n\nОна могла быть вызвана повреждённым документом. После этой ошибки программа может работать\nнекорректно. Вам настоятельно рекомендуется перезапустить программу.\n\nНажмите OK, чтобы выйти из программы, или Cancel, чтобы вернуться к открытым документам."
     IDS_WARN_CLOSE_MULTIPLE "Выход из программы приведёт к закрытию %d документов. Продолжить?"
     IDS_OPENFILE            "Открыть"
@@ -1622,7 +1686,12 @@ BEGIN
     ID_MODE_SELECT_RECT     "Включить режим выделения области\nВыделить область"
     ID_MODE_ZOOM_RECT       "Включить режим масштабирования по выделению\nВыделить и масштабировать"
     ID_FILE_EXPORT_TEXT     "Извлечь текст из документа и сохранить как текстовый файл"
-    ID_CHECK_FOR_UPDATE     "Проверить наличие обновлений на странице программы в интернете\nПроверить обновления"
+    ID_CHECK_FOR_UPDATE     "Проверить, нет ли новой версии на странице программы\nПроверить обновления"
+    ID_UPDATE_INSTALL       "Загрузить новую версию и запустить её с теми же документами\nУстановить новую версию"
+    ID_UPDATE_SKIP          "Больше не предлагать эту версию\nПропустить эту версию"
+    ID_UPDATE_DAILY         "Раз в день проверять, нет ли новой версии, без всяких окон\nПроверять раз в день"
+    ID_UPDATE_AUTO          "Загружать новые версии и устанавливать их при закрытии программы\nУстанавливать обновления автоматически"
+    ID_INDICATOR_UPDATE     "  Есть версия %s  "
 	ID_DISPLAY_COLOR        "Показать документ в исходных цветах\nЦветной"
     ID_DISPLAY_BW           "Показать чёрно-белый вариант документа\nЧёрно-белый"
     ID_DISPLAY_BACKGROUND   "Показать задний план документа\nЗадний план"
@@ -1741,7 +1810,22 @@ BEGIN
     IDS_TEXT_NO_TEXT "Страница %d: нет текста"
     IDS_TEXT_COLUMN "Колонка %d"
     IDS_TEXT_REGION "Область %d"
+    IDS_CREATE_LINK "Новая ссылка в документе"
+    IDS_EDIT_LINK "Ссылка в документе"
+    IDS_SHADOW_BORDERS "Вдавленная,Выпуклая,Бороздка,Валик"
+    IDS_LINK_SCOPES "только к этой ссылке\nко всем ссылкам на странице\nко всем ссылкам в документе"
+    IDS_NOTE_SCOPES "только к этой пометке\nко всем пометкам на странице\nко всем пометкам в документе"
+    IDS_CANNOT_EDIT_LINK "Эта ссылка или пометка записана сразу для нескольких страниц или неизвестным способом, поэтому изменить её нельзя."
+    IDS_LINKS_SKIPPED "Страниц, на которых ссылки изменить не удалось: %d"
+    IDS_ENTER_ADDRESS "Введите адрес ссылки."
     IDS_CANNOT_EDIT_DOCUMENT "Документ состоит из нескольких файлов или записан в старом формате, поэтому изменить его нельзя."
+    IDS_PROMPT_OPEN_LINK    "Эта ссылка ведёт не на веб-страницу. Она откроет файл или программу:\n\n%s\n\nОткрывайте, только если доверяете этому документу. Открыть?"
+    IDS_UPDATE_SEARCH       "Поиск обновлений. Пожалуйста, подождите..."
+    IDS_UPDATE_DOWNLOAD     "Загрузка версии %s. Пожалуйста, подождите..."
+    IDS_UPDATE_MENU         "&Установить версию %s..."
+    IDS_UPDATE_BAD_FILE     "Не удалось установить новую версию: загруженный файл повреждён или не запускается на этом компьютере.\n\nОткрыть страницу загрузки?"
+    IDS_UPDATE_NO_ACCESS    "Не удалось установить новую версию: программа не имеет права изменять свою папку, или файлы заняты.\n\nОткрыть страницу загрузки?"
+    IDS_UPDATE_INSTALLED    "Новая версия уже установлена. Она запустится при следующем старте программы."
     IDS_PROMPT_SAVE_CHANGES "Сохранить изменения в документе ""%s""?"
     IDS_SAVE_CHANGES_ERROR "Не удалось сохранить изменения. Файл остался прежним. Возможно, он доступен только для чтения или занят другой программой.\n\n%s"
     IDS_TEXT_PARAGRAPH "Абзац %d"

@@ -199,6 +199,7 @@ struct CAppSettings
 	bool bInvertWheelZoom;
 	bool bCloseOnEsc;
 	bool bDarkMode;
+	bool bDarkPages;  // Pages in dark mode are dark too, or white if it is false
 	bool bWrapLongBookmarks;
 	bool bProgramSettingsIntoRegistry;
 	bool bDocsSettingsIntoRegistry;
@@ -215,8 +216,11 @@ struct CAppSettings
 	bool bFullscreenHideScroll;
 	bool bFullscreenContinuousScroll;
 
-	//bool bCheckUpdates;
+	bool bCheckUpdates;  // Once a day
+	bool bAutoUpdate;  // Download and install without questions
 	__int64 nLastUpdateTime;
+	CString strNewRelease;  // See ReleaseInfo::Save()
+	CString strSkippedRelease;  // Its tag
 
 	DWORD nLanguage;
 
@@ -254,3 +258,8 @@ struct CAppSettings
 	int nActiveSettingsTab;
 	int nImageFormat;
 };
+
+// "Dark mode" and "Dark pages" commands. The choice made for pages in dark mode
+// is used each time dark mode is switched on.
+void ToggleDarkMode(CAppSettings& app, CDisplaySettings& display);
+void ToggleDarkPages(CAppSettings& app, CDisplaySettings& display);

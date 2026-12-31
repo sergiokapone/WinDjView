@@ -24,7 +24,7 @@ GUTF8String MakeSessionXML(const vector<CString>& files)
 	strXML += "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<session>\n";
 	for (size_t i = 0; i < files.size(); ++i)
 	{
-		GUTF8String escaped = MakeUTF8String(files[i]).toEscaped();
+		GUTF8String escaped = EscapeXML(MakeUTF8String(files[i]));
 		strXML += "<file path=\"";
 		strXML.append((const char*) escaped, escaped.length());
 		strXML += "\" />\n";
@@ -45,4 +45,38 @@ void ReadSessionFiles(const XMLNode& root, vector<CString>& files)
 		if (child.tagName == L"file" && child.GetAttribute(_T("path"), path) && !path.empty())
 			files.push_back(MakeCString(path));
 	}
+}
+
+
+// ClosedFiles
+
+void ClosedFiles::Add(const CString& strPathName)
+{
+	if (strPathName.IsEmpty())
+		return;
+
+	Remove(strPathName);
+	const size_t nMaxFiles = 100;
+	if (m_files.size() >= nMaxFiles)
+		m_files.erase(m_files.begin());
+	m_files.push_back(strPathName);
+}
+
+void ClosedFiles::Remove(const CString& strPathName)
+{
+	for (size_t i = m_files.size(); i > 0; --i)
+		if (AfxComparePath(m_files[i - 1], strPathName))
+			m_files.erase(m_files.begin() + (i - 1));
+}
+
+CString ClosedFiles::TakeLast()
+{
+	while (!m_files.empty())
+	{
+		CString strPathName = m_files.back();
+		m_files.pop_back();
+		if (PathFileExists(strPathName))
+			return strPathName;
+	}
+	return CString();
 }
