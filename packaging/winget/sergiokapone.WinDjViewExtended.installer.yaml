@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: sergiokapone.WinDjViewExtended
+PackageVersion: 4.2.2
+MinimumOSVersion: 10.0.0.0
+ReleaseDate: 2026-12-31
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+- RelativeFilePath: WinDjView.exe
+  PortableCommandAlias: windjview
+Commands:
+- windjview
+FileExtensions:
+- djv
+- djvu
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/sergiokapone/WinDjView/releases/download/v4.2.2/WinDjView-Extended-4.2.2-x64.zip
+  InstallerSha256: BAD52CE9E8854C89F5EE29D47483B4B0E428DBE00DBEF00294C8E781A4FBB7A7
+- Architecture: x86
+  InstallerUrl: https://github.com/sergiokapone/WinDjView/releases/download/v4.2.2/WinDjView-Extended-4.2.2-x86.zip
+  InstallerSha256: 9574DD2CE051C9CFFB6FC78F978D412B3D4F11A5CF59C2444FC8992B166CBE66
+ManifestType: installer
+ManifestVersion: 1.6.0

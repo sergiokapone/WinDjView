@@ -1,0 +1,60 @@
+name: Build
+
+# Builds the program and runs the tests in the same way as build.cmd and tests\test.cmd do on a
+# computer. Nothing is published here: releases are made by hand, see packaging/README.md.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  program:
+    name: Program ${{ matrix.arch }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86, folder: Release }
+          - { arch: x64, folder: Release_x64 }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        shell: cmd
+        run: build.cmd ${{ matrix.arch }}
+
+      - name: Start the program
+        shell: pwsh
+        run: packaging/check-program.ps1 -Program ${{ matrix.folder }}/WinDjView.exe -Document tests/data/djvu2spec.djvu
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinDjView-${{ matrix.arch }}
+          path: ${{ matrix.folder }}/WinDjView.exe
+
+  tests:
+    name: Tests ${{ matrix.args || 'x86' }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        args: ["", x64, asan]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run
+        shell: cmd
+        run: tests\test.cmd ${{ matrix.args }}
+
+      - name: Results of rendering
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests-${{ matrix.args || 'x86' }}
+          path: tests/out/*.txt
+          if-no-files-found: ignore

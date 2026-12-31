@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: sergiokapone.WinDjViewExtended
+PackageVersion: 4.2.2
+PackageLocale: en-US
+Publisher: sergiokapone
+PublisherUrl: https://github.com/sergiokapone
+PublisherSupportUrl: https://github.com/sergiokapone/WinDjView/issues
+PackageName: WinDjView Extended
+PackageUrl: https://sergiokapone.github.io/WinDjView/
+License: GPL-2.0-or-later
+LicenseUrl: https://github.com/sergiokapone/WinDjView/blob/main/LICENSE
+ShortDescription: Fast DjVu viewer and editor in one file
+Description: WinDjView Extended is a maintained fork of WinDjView, a small and fast viewer of DjVu documents for Windows. It has a dark mode and warm paper for reading, and it edits the contents, the text layer and the links of a document. One portable file with an English and a Russian interface.
+Tags:
+- djvu
+- djvu-viewer
+- djvu-editor
+- ebook-reader
+- portable
+ReleaseNotesUrl: https://github.com/sergiokapone/WinDjView/releases/tag/v4.2.2
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

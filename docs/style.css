@@ -1,0 +1,37 @@
+:root{--bg:#fff;--fg:#1d2430;--muted:#5b6678;--line:#e3e7ee;--accent:#4a45b5;--button:#4a45b5;--card:#f6f8fb}
+@media (prefers-color-scheme:dark){:root{--bg:#10141b;--fg:#e6eaf1;--muted:#9aa5b8;--line:#263041;--accent:#a6a2ff;--button:#5a55c8;--card:#161c26}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 system-ui,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+a{color:var(--accent)}
+img{max-width:100%;height:auto}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+header{border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:12px;min-height:56px;flex-wrap:wrap}
+header b{font-size:18px}
+header nav{margin-left:auto;display:flex;gap:6px 18px;font-size:15px;flex-wrap:wrap}
+header nav a{text-decoration:none;color:var(--muted)}
+header nav a:hover{color:var(--fg)}
+.hero{padding-top:52px;padding-bottom:32px;text-align:center}
+h1{font-size:42px;line-height:1.15;margin:0 0 12px}
+.lead{font-size:20px;color:var(--muted);max-width:720px;margin:0 auto 26px}
+.btn{display:inline-block;padding:12px 22px;border-radius:8px;background:var(--button);color:#fff;text-decoration:none;font-weight:600;margin:4px}
+.btn.donate{background:#fc0;color:#000}
+.btn.alt{background:transparent;color:var(--fg);border:1px solid var(--line)}
+.small{font-size:14px;color:var(--muted)}
+figure{margin:32px 0 0}
+figure img{display:block;margin:0 auto;border:1px solid var(--line);border-radius:8px}
+figcaption{font-size:14px;color:var(--muted);margin-top:8px;text-align:center}
+section{padding:44px 0;border-top:1px solid var(--line)}
+h2{font-size:28px;margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.card h3{margin:0 0 6px;font-size:17px}
+.card p{margin:0;color:var(--muted);font-size:15px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+.two figure{margin:0}
+table{border-collapse:collapse;width:100%}
+td{padding:7px 12px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+kbd{font:14px ui-monospace,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 6px;white-space:nowrap}
+code{font:14px ui-monospace,Consolas,monospace}
+footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-size:14px}
+@media(max-width:800px){.two{grid-template-columns:1fr}h1{font-size:32px}header .wrap{padding-top:8px;padding-bottom:8px}header nav{margin-left:0}}

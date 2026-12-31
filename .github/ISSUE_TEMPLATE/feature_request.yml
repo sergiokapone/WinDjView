@@ -1,0 +1,19 @@
+name: Feature request
+description: An idea for the program
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: You can write in English, Ukrainian or Russian.
+  - type: textarea
+    id: task
+    attributes:
+      label: What would you like to do?
+      description: The task is more important than the way to solve it.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: A menu item, a key, an example from another program.

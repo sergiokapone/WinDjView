@@ -1,0 +1,44 @@
+{
+    "version": "4.2.2",
+    "description": "Fast DjVu viewer and editor in one file: dark mode, warm paper, editing of contents, text layer and links",
+    "homepage": "https://sergiokapone.github.io/WinDjView/",
+    "license": "GPL-2.0-or-later",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/sergiokapone/WinDjView/releases/download/v4.2.2/WinDjView-Extended-4.2.2-x64.zip",
+            "hash": "bad52ce9e8854c89f5ee29d47483b4b0e428dbe00dbef00294c8e781a4fbb7a7"
+        },
+        "32bit": {
+            "url": "https://github.com/sergiokapone/WinDjView/releases/download/v4.2.2/WinDjView-Extended-4.2.2-x86.zip",
+            "hash": "9574dd2ce051c9cffb6fc78f978d412b3d4f11a5cf59c2444fc8992b166cbe66"
+        }
+    },
+    "pre_install": "if (!(Test-Path \"$persist_dir\\WinDjView.ini\")) { New-Item \"$dir\\WinDjView.ini\" -ItemType File | Out-Null }",
+    "bin": "WinDjView.exe",
+    "shortcuts": [
+        [
+            "WinDjView.exe",
+            "WinDjView Extended"
+        ]
+    ],
+    "persist": [
+        "WinDjView.ini",
+        "Documents"
+    ],
+    "checkver": {
+        "github": "https://github.com/sergiokapone/WinDjView"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/sergiokapone/WinDjView/releases/download/v$version/WinDjView-Extended-$version-x64.zip"
+            },
+            "32bit": {
+                "url": "https://github.com/sergiokapone/WinDjView/releases/download/v$version/WinDjView-Extended-$version-x86.zip"
+            }
+        },
+        "hash": {
+            "url": "$baseurl/SHA256SUMS.txt"
+        }
+    }
+}

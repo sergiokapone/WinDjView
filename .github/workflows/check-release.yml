@@ -1,0 +1,47 @@
+name: Check release
+
+# Downloads the archives of a release on a clean Windows machine in the same way as the program
+# updates itself: exact file names, SHA256SUMS.txt, a program that starts. Run it by hand after
+# a release was published (Actions -> Check release -> Run workflow). Works since version 4.2.2.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (empty = latest)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          $tag = $env:TAG
+          if (!$tag) { $tag = gh release view --json tagName --jq .tagName }
+          gh release download $tag -D dl
+          if ($LASTEXITCODE) { throw "cannot download $tag" }
+          Get-ChildItem dl | Format-Table Name, Length
+          "TAG=$tag" >> $env:GITHUB_ENV
+
+      - name: Names, checksums and programs
+        shell: pwsh
+        run: |
+          $version = $env:TAG.TrimStart('v')
+          $sums = Get-Content dl/SHA256SUMS.txt
+          foreach ($arch in 'x64', 'x86') {
+            $name = "WinDjView-Extended-$version-$arch.zip"
+            $hash = (Get-FileHash "dl/$name" -Algorithm SHA256).Hash
+            if (!($sums -match "^$hash[ *]+$([regex]::Escape($name))\s*$")) { throw "$name is not in SHA256SUMS.txt or has another checksum" }
+            Expand-Archive "dl/$name" "app/$arch"
+            packaging/check-program.ps1 -Program "app/$arch/WinDjView.exe" -Document tests/data/djvu2spec.djvu -Version $version
+          }

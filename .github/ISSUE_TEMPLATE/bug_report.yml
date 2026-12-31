@@ -1,0 +1,40 @@
+name: Bug report
+description: Something works in a wrong way or the program closes by itself
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: You can write in English, Ukrainian or Russian.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What to do to see it. If it happens with one document only, please attach the document or say where to get it.
+      placeholder: |
+        1. Open ...
+        2. Press ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the program
+      description: Help → About. Is it x64 or x86?
+      placeholder: 4.2.2 x64
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Version of Windows and scale of the display
+      placeholder: Windows 11 24H2, 150 %
+  - type: textarea
+    id: more
+    attributes:
+      label: Screenshots and other details
