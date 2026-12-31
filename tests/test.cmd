@@ -22,7 +22,7 @@ link /nologo /dll /noentry /machine:x86 /out:out\ui_ru.dll out\ui_ru%SUF%.res ||
 set "DEFS=/D_UNICODE /DUNICODE /DWIN32 /D_CONSOLE /D_WINDOWS"
 set "SRC=tests.cpp ..\AppSettings.cpp ..\CommandList.cpp ..\DocEdit.cpp ..\AnnoEdit.cpp ..\DjVuSource.cpp ..\Global.cpp ..\XMLParser.cpp ..\Session.cpp ..\Scaling.cpp ..\MyGdiPlus.cpp ..\MyTheme.cpp ..\DarkMode.cpp ..\ScreenDPI.cpp ..\DarkDialogs.cpp ..\Update.cpp ..\stdafx.cpp"
 set "LIBS=msimg32.lib version.lib shlwapi.lib wininet.lib"
-set "LINKOPTS=/subsystem:console /entry:wmainCRTStartup /nodefaultlib:msvcrt.lib"
+set "LINKOPTS=/subsystem:console /entry:wmainCRTStartup /manifest:embed /nodefaultlib:msvcrt.lib"
 set "EXE=out\tests%SUF%.exe"
 if defined ASAN goto asan
 

@@ -28,7 +28,7 @@ HBITMAP ScaleIcons(HBITMAP hBitmap, int cx, int cy, int cxNew, int cyNew, COLORR
 
 // Fills the list with icons, cx by cy pixels each, scaled for the display.
 // Deletes the bitmap.
-bool CreateIconList(CImageList& imageList, HBITMAP hBitmap, int cx, int cy, COLORREF crMask);
+bool CreateIconList(CImageList& imageList, HBITMAP hBitmap, int cx, int cy, COLORREF crMask, int nDPI = GetScreenDPI());
 
 // Bitmap from the resources of the program, without changes for dark mode
 HBITMAP LoadIconBitmap(UINT nID);

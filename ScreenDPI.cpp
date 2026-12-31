@@ -139,7 +139,7 @@ HBITMAP ScaleIcons(HBITMAP hBitmap, int cx, int cy, int cxNew, int cyNew, COLORR
 	return hResult;
 }
 
-bool CreateIconList(CImageList& imageList, HBITMAP hBitmap, int cx, int cy, COLORREF crMask)
+bool CreateIconList(CImageList& imageList, HBITMAP hBitmap, int cx, int cy, COLORREF crMask, int nDPI)
 {
 	if (hBitmap == NULL)
 		return false;
@@ -150,21 +150,13 @@ bool CreateIconList(CImageList& imageList, HBITMAP hBitmap, int cx, int cy, COLO
 	CBitmap bitmap;
 	bitmap.Attach(hBitmap);
 
-	int cxNew = ScalePixels(cx), cyNew = ScalePixels(cy);
-	if (cxNew != cx || cyNew != cy)
-	{
-		HBITMAP hScaled = ScaleIcons(hBitmap, cx, cy, cxNew, cyNew, crMask);
-		if (hScaled != NULL)
-		{
-			CBitmap scaled;
-			scaled.Attach(hScaled);
-			return imageList.Create(cxNew, cyNew, ILC_COLOR32, 0, 1)
-					&& imageList.Add(&scaled, crMask) != -1;
-		}
-	}
-
-	return imageList.Create(cx, cy, ILC_COLOR24 | ILC_MASK, 0, 1)
-			&& imageList.Add(&bitmap, crMask) != -1;
+	// CImageList::Add does not find the mask color in most bitmaps with a palette, so
+	// transparent pixels are always marked here, also when the size stays the same
+	int cxNew = ConvertPixels(cx, c_nDefaultDPI, nDPI), cyNew = ConvertPixels(cy, c_nDefaultDPI, nDPI);
+	CBitmap icons;
+	return icons.Attach(ScaleIcons(hBitmap, cx, cy, cxNew, cyNew, crMask))
+			&& imageList.Create(cxNew, cyNew, ILC_COLOR32, 0, 1)
+			&& imageList.Add(&icons, crMask) != -1;
 }
 
 HBITMAP LoadIconBitmap(UINT nID)

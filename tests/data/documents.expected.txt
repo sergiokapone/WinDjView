@@ -21,9 +21,9 @@ file synthetic.djvu
     1/3 color=088F0F0E bw=172C90EC fg=3F6DD533 bg=812CF7A9
     1/5 color=67F0E8C6 bw=7DE542F1 fg=F1DA5F04 bg=0A296811
   page 4 800x1000 dpi=200 rot=0 title= text=- zones=- meta=-
-    1/1 color=8781F4C9 bw=4B18C4FA fg=B74F134A bg=F2A3FE94
-    1/3 color=DB3F24F0 bw=172C90EC fg=76207068 bg=91629CF8
-    1/5 color=F5CA0270 bw=7DE542F1 fg=6D11BC2C bg=D0148781
+    1/1 color=jpeg bw=4B18C4FA fg=B74F134A bg=jpeg
+    1/3 color=jpeg bw=172C90EC fg=76207068 bg=jpeg
+    1/5 color=jpeg bw=7DE542F1 fg=6D11BC2C bg=jpeg
 file lizard2002.djvu
   pages 2 metadata -
   page 1 2539x3295 dpi=300 rot=0 title= text=9EA124B5 zones=F979C210 meta=-

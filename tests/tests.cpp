@@ -23,6 +23,9 @@
 #include <cstdio>
 #include <fstream>
 
+// The same version of common controls as in the program, image lists are different in the old one
+#pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
+
 static int g_nChecks = 0, g_nFailed = 0;
 
 #define CHECK(cond) do { ++g_nChecks; if (!(cond)) { ++g_nFailed; \
@@ -529,18 +532,78 @@ static string SinglePageData(const TCHAR* pszFile)
 	return data.substr(0, 4) == "AT&T" ? data : "AT&T" + data;
 }
 
+// Pictures in JPEG are decoded by Windows, and its versions round colors differently.
+// Such a page is checked in TestJPEG.
+static const int s_nPageJPEG = 3;
+
+static void HideJPEG(string& dump)
+{
+	size_t nPos = dump.find("\n  page 4 ", dump.find("file synthetic.djvu"));
+	for (int i = 0; i < 3 && nPos != string::npos; ++i)
+	{
+		const char* names[] = { " color=", " bg=" };
+		for (int j = 0; j < 2 && nPos != string::npos; ++j)
+		{
+			nPos = dump.find(names[j], nPos);
+			if (nPos != string::npos)
+				dump.replace(nPos + strlen(names[j]), 8, "jpeg");
+		}
+	}
+}
+
 static void TestDocuments()
 {
 	const TCHAR* files[] = { _T("synthetic"), _T("lizard2002"), _T("lizard2007"), _T("djvu2spec") };
 	string actual;
 	for (size_t i = 0; i < sizeof(files)/sizeof(files[0]); ++i)
 		actual += DumpFile(FormatString(_T("data\\%s.djvu"), files[i]), 5);
+	HideJPEG(actual);
 
 	ofstream("out\\documents.actual.txt", ios::binary) << actual;
 	bool bSame = (actual == ReadAll("data\\documents.expected.txt"));
 	CHECK(bSame);
 	if (!bSame)
 		printf("  compare tests\\out\\documents.actual.txt with tests\\data\\documents.expected.txt\n");
+}
+
+// Average colors of a 4 x 4 grid: the picture is the right one, only rounding may differ
+static void TestJPEG()
+{
+	static const int expected[4][4][3] =
+	{
+		{ { 41, 12, 191 }, { 26, 15, 229 }, { 53, 17, 222 }, { 41, 35, 211 } },
+		{ { 88, 10, 162 }, { 101, 11, 156 }, { 108, 36, 159 }, { 93, 40, 154 } },
+		{ { 153, 21, 85 }, { 167, 11, 80 }, { 138, 33, 120 }, { 133, 20, 76 } },
+		{ { 216, 13, 18 }, { 200, 11, 47 }, { 190, 11, 36 }, { 187, 12, 19 } },
+	};
+	DjVuSource* p = DjVuSource::FromFile(_T("data\\synthetic.djvu"));
+	GP<DjVuImage> image = p->GetPage(s_nPageJPEG);
+	GRect rect(0, 0, 160, 200);
+	GP<GPixmap> pm = image->get_bg_pixmap(rect, rect);
+	CHECK(pm != NULL && pm->columns() == 160 && pm->rows() == 200);
+	int nMaxDiff = 0;
+	for (int y = 0; y < 4; ++y)
+	{
+		for (int x = 0; x < 4; ++x)
+		{
+			int sum[3] = { 0, 0, 0 };
+			for (int j = 0; j < 50; ++j)
+			{
+				const GPixel* row = (*pm)[y*50 + j] + x*40;
+				for (int i = 0; i < 40; ++i)
+				{
+					sum[0] += row[i].r;
+					sum[1] += row[i].g;
+					sum[2] += row[i].b;
+				}
+			}
+			for (int c = 0; c < 3; ++c)
+				nMaxDiff = max(nMaxDiff, abs(sum[c]/2000 - expected[y][x][c]));
+		}
+	}
+	printf("  largest difference of average colors: %d\n", nMaxDiff);
+	CHECK(nMaxDiff <= 2);
+	p->Release();
 }
 
 // Damages some bytes of the file; decoding may fail but must not crash or hang
@@ -2759,6 +2822,85 @@ static void TestScreenDPI()
 	::DeleteObject(hBitmap);
 }
 
+// The 32-bit image list of Windows makes some colors darker by one when it blends an icon
+static bool IsSameColor(DWORD dwColor1, DWORD dwColor2)
+{
+	return abs(GetRValue(dwColor1) - GetRValue(dwColor2)) <= 1 && abs(GetGValue(dwColor1) - GetGValue(dwColor2)) <= 1
+			&& abs(GetBValue(dwColor1) - GetBValue(dwColor2)) <= 1;
+}
+
+// All icons of the program: the mask color is never seen, everything else is as in the file
+static void TestIcons()
+{
+	static const struct { const char* pszName; UINT nID; int cx, cy, nIcons; COLORREF crMask; } icons[] =
+	{
+		{ "bookmarks", IDB_BOOKMARKS, 16, 16, 3, RGB(192, 64, 32) },
+		{ "hourglass", IDB_HOURGLASS, 15, 24, 2, RGB(192, 0, 32) },
+		{ "close", IDB_CLOSE, 10, 10, 1, RGB(192, 192, 192) },
+		{ "settings", IDB_SETTINGS, 10, 10, 1, RGB(255, 255, 255) },
+		{ "close tab", IDB_CLOSE_TAB, 14, 14, 4, RGB(0, 0, 255) },
+	};
+	const DWORD dwPaper = 0xFFF1D6;
+	HMODULE hLib = ::LoadLibraryEx(_T("out\\ui_en.dll"), NULL, LOAD_LIBRARY_AS_DATAFILE);
+	HDC hScreen = ::GetDC(NULL);
+	CDC dc;
+	dc.Attach(::CreateCompatibleDC(hScreen));
+
+	for (int i = 0; i < sizeof(icons)/sizeof(icons[0]); ++i)
+	{
+		int cx = icons[i].cx, cy = icons[i].cy, nWidth = cx*icons[i].nIcons;
+		HBITMAP hBitmap = (HBITMAP) ::LoadImage(hLib, MAKEINTRESOURCE(icons[i].nID), IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION);
+		BITMAP bm = { 0 };
+		CHECK(::GetObject(hBitmap, sizeof(bm), &bm) != 0 && bm.bmWidth == nWidth && bm.bmHeight == cy);
+		BITMAPINFO bmi = { { sizeof(BITMAPINFOHEADER), nWidth, -cy, 1, 32, BI_RGB } };
+		vector<DWORD> source(nWidth*cy);
+		CHECK(::GetDIBits(hScreen, hBitmap, 0, cy, &source[0], &bmi, DIB_RGB_COLORS) == cy);
+		::DeleteObject(hBitmap);
+		DWORD dwMask = RGB(GetBValue(icons[i].crMask), GetGValue(icons[i].crMask), GetRValue(icons[i].crMask));
+
+		for (int nScale = 1; nScale <= 2; ++nScale)
+		{
+			CImageList list;
+			CHECK(CreateIconList(list, (HBITMAP) ::LoadImage(hLib, MAKEINTRESOURCE(icons[i].nID), IMAGE_BITMAP, 0, 0,
+					LR_CREATEDIBSECTION), cx, cy, icons[i].crMask, 96*nScale));
+			CHECK(list.GetImageCount() == icons[i].nIcons);
+
+			bmi.bmiHeader.biWidth = nWidth*nScale;
+			bmi.bmiHeader.biHeight = -cy*nScale;
+			DWORD* pBits = NULL;
+			HBITMAP hResult = ::CreateDIBSection(NULL, &bmi, DIB_RGB_COLORS, (void**) &pBits, NULL, 0);
+			fill(pBits, pBits + nWidth*cy*nScale*nScale, dwPaper);
+			HGDIOBJ hOld = ::SelectObject(dc.m_hDC, hResult);
+			for (int k = 0; k < icons[i].nIcons; ++k)
+				list.Draw(&dc, k, CPoint(k*cx*nScale, 0), ILD_NORMAL);
+			::GdiFlush();
+
+			int nMasked = 0, nMaskSeen = 0, nOther = 0;
+			for (int y = 0; y < cy*nScale; ++y)
+			{
+				for (int x = 0; x < nWidth*nScale; ++x)
+				{
+					DWORD dwSource = source[(y/nScale)*nWidth + x/nScale] & 0xFFFFFF;
+					DWORD dwResult = pBits[y*nWidth*nScale + x] & 0xFFFFFF;
+					nMasked += (dwSource == dwMask);
+					if (dwSource == dwMask)
+						nMaskSeen += (dwResult != dwPaper);
+					else
+						nOther += !IsSameColor(dwResult, dwSource);
+				}
+			}
+			if (nMaskSeen != 0 || nOther != 0)
+				printf("  %s, %d%%: %d of %d transparent pixels are seen, %d others are wrong\n", icons[i].pszName, nScale*100, nMaskSeen, nMasked, nOther);
+			CHECK(nMasked > 0 && nMaskSeen == 0 && nOther == 0);
+			::SelectObject(dc.m_hDC, hOld);
+			::DeleteObject(hResult);
+		}
+	}
+
+	::ReleaseDC(NULL, hScreen);
+	::FreeLibrary(hLib);
+}
+
 static AreaChange MakeLink(const char* pszURL, const char* pszComment, const GRect& rect)
 {
 	AreaChange change(AreaChange::All);
@@ -3365,6 +3507,7 @@ int wmain(int argc, wchar_t** argv)
 		{ "Crop rotation", TestCropRotation },
 		{ "MMR overflow (CVE-2025-53367)", TestMMROverflow },
 		{ "Documents", TestDocuments },
+		{ "JPEG", TestJPEG },
 		{ "Page numbers", TestPageNumbers },
 		{ "Page number", TestPageNumber },
 		{ "Destinations", TestDestinations },
@@ -3400,6 +3543,7 @@ int wmain(int argc, wchar_t** argv)
 		{ "Closed files", TestClosedFiles },
 		{ "Dark pages", TestDarkPages },
 		{ "Scaled displays", TestScreenDPI },
+		{ "Icons", TestIcons },
 		{ "Text of annotations", TestLinkItems },
 		{ "Links of all documents", TestLinkDocuments },
 		{ "Damaged annotations", TestDamagedLinks },
